@@ -13,17 +13,15 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
-  pages: write
-  id-token: write
+  contents: write
 
 concurrency:
   group: pages
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
-  build:
-    name: Build Pages site
+  deploy:
+    name: Build and publish Pages site
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -31,35 +29,28 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
       - name: Install dependencies
         run: npm ci
-      - name: Configure Pages
-        id: pages
-        uses: actions/configure-pages@v6
-        with:
-          enablement: true
       - name: Build shared contracts
         run: npm run build -w @hacinghub/shared
       - name: Build static client
         env:
-          VITE_BASE: ${{ steps.pages.outputs.base_path }}/app/
+          VITE_BASE: /HacingHub/app/
         run: npm run build:pages -w @hacinghub/web
       - name: Assemble Pages site
         run: node scripts/assemble-pages.mjs
-      - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v5
-        with:
-          path: site
-  deploy:
-    name: Deploy Pages site
-    needs: build
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v5
+      - name: Publish gh-pages branch
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd site
+          touch .nojekyll
+          git init -q
+          git checkout -q -b gh-pages
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Deploy ${GITHUB_SHA}"
+          git push --force "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" gh-pages

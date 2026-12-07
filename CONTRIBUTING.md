@@ -11,7 +11,7 @@ Thanks for helping improve HacingHub. This guide covers the local workflow, the 
 
 ## Development setup
 
-Prerequisites: Node.js 22.5+, Python 3.11+, PHP 8.2+ with cURL, and the .NET 8 SDK.
+Prerequisites: Node.js 24+, Python 3.11+, PHP 8.2+ with cURL, and the .NET 8 SDK.
 
 ```bash
 npm install

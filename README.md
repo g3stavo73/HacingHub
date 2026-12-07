@@ -64,7 +64,7 @@ flowchart LR
 | Desktop shell | Electron 45 | Local API process, window management and release packaging |
 | Mobile client | Capacitor 9 / Android | Native shell for the standalone web client |
 | Web host | ASP.NET Core 8 / Kestrel | Static delivery, SPA fallback, security and cache headers, streaming API proxy |
-| API and runtime | Node 22, TypeScript, Fastify | Auth, persistence, provider adapters, chat, comparison, orchestration, tools, SSE |
+| API and runtime | Node 24, TypeScript, Fastify | Auth, persistence, provider adapters, chat, comparison, orchestration, tools, SSE |
 | AI worker | Python 3, FastAPI | Deterministic evaluation, token analytics, sandboxed Python execution |
 | Provider gateway | PHP 8, cURL | External adapter host for Ollama and OpenAI-compatible providers |
 | Policy engine | C# / .NET 8 | Tool authorization, approval requirements, quotas, agent graph validation |
@@ -74,7 +74,7 @@ The API is a modular monolith. Python, PHP and .NET are separate processes with 
 
 ## Quick start
 
-Prerequisites: Node.js 22.5+, Python 3.11+, PHP 8.2+ with cURL, and the .NET 8 SDK.
+Prerequisites: Node.js 24+, Python 3.11+, PHP 8.2+ with cURL, and the .NET 8 SDK.
 
 ```bash
 git clone https://github.com/g3stavo73/HacingHub.git
