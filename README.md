@@ -183,7 +183,7 @@ scripts/                    Development stack and verification entrypoints
 
 ## Security
 
-Authentication uses signed bearer tokens and hashed API keys. Every resource query is scoped by user id. Provider credentials are encrypted with the instance key. Tool calls are authorized by the .NET policy engine, sensitive tools require explicit approval, `http_fetch` blocks private networks by default, and file tools are confined to a per-user workspace. The ASP.NET web host adds frame denial, MIME sniffing protection, referrer and permissions policies, immutable caching for hashed assets and no-cache for the shell.
+Authentication uses signed bearer tokens and hashed API keys. Every resource query is scoped by user id. Social sign-in (Google, Microsoft, GitHub) goes through Firebase Authentication for project `hacinghub`: the frontend exchanges a verified Firebase ID token at `POST /api/auth/firebase` for the same HacingHub session. Provider credentials are encrypted with the instance key. Tool calls are authorized by the .NET policy engine, sensitive tools require explicit approval, `http_fetch` blocks private networks by default, and file tools are confined to a per-user workspace. The ASP.NET web host adds frame denial, MIME sniffing protection, referrer and permissions policies, immutable caching for hashed assets and no-cache for the shell.
 
 Read [docs/security.md](docs/security.md) for the threat model and known gaps. Report vulnerabilities according to [SECURITY.md](SECURITY.md).
 

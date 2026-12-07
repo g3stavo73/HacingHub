@@ -39,6 +39,15 @@ export const loginSchema = z.object({
 });
 export type LoginInput = z.infer<typeof loginSchema>;
 
+/** Firebase ID token exchanged for a HacingHub session. */
+export const firebaseLoginSchema = z.object({
+  idToken: z.string().min(1).max(8192),
+});
+export type FirebaseLoginInput = z.infer<typeof firebaseLoginSchema>;
+
+export const firebaseProviderSchema = z.enum(['google', 'microsoft', 'github']);
+export type FirebaseProvider = z.infer<typeof firebaseProviderSchema>;
+
 export interface PublicUser {
   id: string;
   email: string;

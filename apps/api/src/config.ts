@@ -19,6 +19,9 @@ export interface AppConfig {
   logLevel: string;
   maxBodyBytes: number;
   runWorkers: boolean;
+  firebaseProjectId: string;
+  /** Test-only override for the JWKS endpoint used to verify Firebase ID tokens. */
+  firebaseJwksUrl: string | null;
 }
 
 interface Secrets {
@@ -84,5 +87,7 @@ export function loadConfig(): AppConfig {
     logLevel: process.env.HACINGHUB_LOG_LEVEL ?? (isProduction ? 'info' : 'debug'),
     maxBodyBytes: Number(process.env.HACINGHUB_MAX_BODY_BYTES ?? 2_000_000),
     runWorkers: process.env.HACINGHUB_RUN_WORKERS !== '0',
+    firebaseProjectId: process.env.FIREBASE_PROJECT_ID ?? 'hacinghub',
+    firebaseJwksUrl: process.env.FIREBASE_JWKS_URL?.trim() ? process.env.FIREBASE_JWKS_URL : null,
   };
 }

@@ -14,7 +14,8 @@ Out of scope: a compromised host, a malicious operator with database access, and
 - Sessions are HS256 JWTs signed with the instance secret, issuer `hacinghub`, 12-hour expiry.
 - API keys have the form `hh_<8 hex>_<secret>`. Only a SHA-256 hash and prefix are stored; the raw key is returned once on creation.
 - The first registered account becomes `admin`; later accounts are `user`.
-- Public routes are limited to register and login. All other `/api/*` routes require a session or API key.
+- Social sign-in (Google, Microsoft, GitHub) goes through Firebase Authentication for project `hacinghub`. The frontend signs in with the Firebase JS SDK and exchanges the Firebase ID token at `POST /api/auth/firebase`, which verifies the RS256 signature against Google's JWKS for `securetoken.google.com/hacinghub`, pins issuer and audience to the project, requires a verified email and a `google.com`, `microsoft.com` or `github.com` sign-in provider, then links the identity in `oauth_identities` (or creates a local user) and issues the same HacingHub JWT as password login. Social-only users have a NULL `password_hash` and cannot sign in with a password. The Firebase web config (`VITE_FIREBASE_*`) is public client configuration, not a secret; provider client secrets stay in the Firebase console and are never stored in this repo. A live end-to-end social login still needs a manual click-through test, because no automated test can complete a provider consent screen.
+- Public routes are limited to register, login and Firebase login (`/api/auth/firebase`). All other `/api/*` routes require a session or API key.
 - Auth endpoints have stricter per-route rate limits; the global default is 300 requests per minute per user/IP.
 
 ## Authorization and isolation

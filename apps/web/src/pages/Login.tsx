@@ -1,5 +1,11 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
+import {
+  getRedirectResult,
+  signInWithPopup,
+  signInWithRedirect,
+  type AuthProvider as FirebaseAuthProvider,
+} from 'firebase/auth';
 import {
   Boxes,
   Columns3,
@@ -12,6 +18,42 @@ import {
 } from 'lucide-react';
 import { useAuth, useToast } from '../store';
 import { ApiError, getApiBase, setApiBase } from '../api';
+import {
+  firebaseAuth,
+  githubProvider,
+  googleProvider,
+  microsoftProvider,
+} from '../firebase';
+
+const SOCIAL_PROVIDERS: Array<{ label: string; provider: FirebaseAuthProvider }> = [
+  { label: 'Continue with Google', provider: googleProvider },
+  { label: 'Continue with Microsoft', provider: microsoftProvider },
+  { label: 'Continue with GitHub', provider: githubProvider },
+];
+
+/** Turn Firebase Auth (and API) errors into something a user can act on. */
+function friendlySocialError(error: unknown): string {
+  const code = (error as { code?: string }).code;
+  switch (code) {
+    case 'auth/account-exists-with-different-credential':
+      return 'An account already exists with this email using a different sign-in method. Sign in with that method first.';
+    case 'auth/popup-closed-by-user':
+      return 'The sign-in window was closed before completing. Try again.';
+    case 'auth/cancelled-popup-request':
+      return 'Another sign-in window is already open.';
+    case 'auth/popup-blocked':
+      return 'The browser blocked the sign-in popup. Allow popups for this site and try again.';
+    case 'auth/unauthorized-domain':
+      return 'This domain is not authorized for Firebase sign-in. Add it under Firebase Authentication > Settings > Authorized domains.';
+    case 'auth/operation-not-allowed':
+      return 'This sign-in provider is not enabled in Firebase Authentication yet.';
+    case 'auth/network-request-failed':
+      return 'Network error while contacting the sign-in provider. Check your connection and try again.';
+    default:
+      if (error instanceof ApiError) return error.message;
+      return error instanceof Error ? error.message : 'Social sign-in failed';
+  }
+}
 
 const FEATURES = [
   { icon: MessagesSquare, label: 'Multi-model conversations' },
@@ -29,11 +71,73 @@ export function Login() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
+  const [socialBusy, setSocialBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [server, setServer] = useState(getApiBase());
-  const { login, register } = useAuth();
+  const { login, register, loginWithFirebase } = useAuth();
   const { push } = useToast();
   const navigate = useNavigate();
+
+  // Complete a redirect-based social sign-in (used when the popup was
+  // blocked or the browser does not support popups).
+  useEffect(() => {
+    let cancelled = false;
+    void getRedirectResult(firebaseAuth)
+      .then(async (result) => {
+        if (!result || cancelled) return;
+        setBusy(true);
+        try {
+          const idToken = await result.user.getIdToken();
+          await loginWithFirebase(idToken);
+          push('success', 'Welcome back');
+          navigate('/');
+        } catch (caught) {
+          if (!cancelled) setError(friendlySocialError(caught));
+        } finally {
+          if (!cancelled) setBusy(false);
+        }
+      })
+      .catch((caught: unknown) => {
+        if (!cancelled) setError(friendlySocialError(caught));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [loginWithFirebase, navigate, push]);
+
+  const handleSocial = async (provider: FirebaseAuthProvider, label: string) => {
+    setError(null);
+    if (standalone && !getApiBase().trim()) {
+      setError('Enter your HacingHub server address below first, then use a social sign-in.');
+      return;
+    }
+    setBusy(true);
+    setSocialBusy(label);
+    try {
+      let credential;
+      try {
+        credential = await signInWithPopup(firebaseAuth, provider);
+      } catch (popupError) {
+        const code = (popupError as { code?: string }).code;
+        if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported') {
+          // Fall back to a full-page redirect; the result is picked up by
+          // the getRedirectResult effect above when Firebase returns.
+          await signInWithRedirect(firebaseAuth, provider);
+          return;
+        }
+        throw popupError;
+      }
+      const idToken = await credential.user.getIdToken();
+      await loginWithFirebase(idToken);
+      push('success', 'Welcome back');
+      navigate('/');
+    } catch (caught) {
+      setError(friendlySocialError(caught));
+    } finally {
+      setBusy(false);
+      setSocialBusy(null);
+    }
+  };
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -108,9 +212,26 @@ export function Login() {
           <h2>{mode === 'login' ? 'Enter the control room' : 'Start your HacingHub workspace'}</h2>
           <p className="sub">
             {mode === 'login'
-              ? 'Use the account you created on this instance.'
-              : 'Accounts and data stay inside this HacingHub deployment. Use a password of at least 10 characters.'}
+              ? 'Use the account you created on this instance, or continue with Google, Microsoft or GitHub.'
+              : 'Accounts and data stay inside this HacingHub deployment. Use a password of at least 10 characters, or continue with Google, Microsoft or GitHub.'}
           </p>
+          <div className="col" style={{ gap: 9 }}>
+            {SOCIAL_PROVIDERS.map(({ label, provider }) => (
+              <button
+                key={label}
+                type="button"
+                className="btn btn-lg social-btn"
+                disabled={busy}
+                onClick={() => void handleSocial(provider, label)}
+              >
+                {socialBusy === label ? <span className="spinner" /> : label}
+              </button>
+            ))}
+          </div>
+          {error && <div className="error-text" style={{ marginTop: 13 }}>{error}</div>}
+          <div className="login-divider" aria-hidden="true">
+            <span>or continue with email</span>
+          </div>
           <form onSubmit={submit} className="col" style={{ gap: 13 }}>
             {standalone && (
               <div className="field">
@@ -168,7 +289,6 @@ export function Login() {
                 autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
               />
             </div>
-            {error && <div className="error-text">{error}</div>}
             <button className="btn btn-primary btn-lg" type="submit" disabled={busy}>
               {busy ? <span className="spinner" /> : mode === 'login' ? 'Sign in' : 'Create workspace'}
             </button>

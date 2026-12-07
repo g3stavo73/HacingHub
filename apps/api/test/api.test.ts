@@ -1,9 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
+import { createServer, type Server } from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import type { FastifyInstance } from 'fastify';
+import { exportJWK, generateKeyPair, SignJWT, type KeyLike } from 'jose';
 import type { AppConfig } from '../src/config.js';
 import { Database } from '../src/db/database.js';
 import { migrate } from '../src/db/migrate.js';
@@ -25,6 +27,42 @@ let app: FastifyInstance;
 let owner: Session;
 let outsider: Session;
 let models: Model[];
+
+// Local JWKS stand-in for Google's Firebase keys, so the /api/auth/firebase
+// route is exercised with real RS256 verification (no network, no Firebase).
+let jwksServer: Server;
+let jwksUrl: string;
+let firebasePrivateKey: KeyLike;
+
+async function mintFirebaseToken(options: {
+  uid?: string;
+  email?: string;
+  name?: string;
+  provider?: string;
+  audience?: string;
+  issuer?: string;
+  emailVerified?: boolean;
+  expiresInSeconds?: number;
+} = {}): Promise<string> {
+  const {
+    uid = 'firebase-uid-1',
+    email = 'firebase@example.test',
+    name = 'Firebase User',
+    provider = 'google.com',
+    audience = 'hacinghub',
+    issuer = 'https://securetoken.google.com/hacinghub',
+    emailVerified = true,
+    expiresInSeconds = 3600,
+  } = options;
+  return new SignJWT({ email, email_verified: emailVerified, name, firebase: { sign_in_provider: provider } })
+    .setProtectedHeader({ alg: 'RS256', kid: 'test-key-1' })
+    .setIssuer(issuer)
+    .setAudience(audience)
+    .setSubject(uid)
+    .setIssuedAt()
+    .setExpirationTime(Math.floor(Date.now() / 1000) + expiresInSeconds)
+    .sign(firebasePrivateKey);
+}
 
 async function request(
   method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
@@ -62,6 +100,20 @@ async function waitFor<T>(read: () => Promise<T>, done: (value: T) => boolean, l
 }
 
 beforeAll(async () => {
+  const keyPair = await generateKeyPair('RS256');
+  firebasePrivateKey = keyPair.privateKey;
+  const jwk = await exportJWK(keyPair.publicKey);
+  jwksServer = createServer((_request, response) => {
+    response.writeHead(200, { 'content-type': 'application/json' });
+    response.end(JSON.stringify({ keys: [{ ...jwk, kid: 'test-key-1', alg: 'RS256', use: 'sig' }] }));
+  });
+  await new Promise<void>((resolve) => {
+    jwksServer.listen(0, '127.0.0.1', () => resolve());
+  });
+  const address = jwksServer.address();
+  if (!address || typeof address === 'string') throw new Error('JWKS server did not start');
+  jwksUrl = `http://127.0.0.1:${address.port}/jwks`;
+
   dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hacinghub-test-'));
   const config: AppConfig = {
     env: 'test',
@@ -80,6 +132,8 @@ beforeAll(async () => {
     logLevel: 'silent',
     maxBodyBytes: 2_000_000,
     runWorkers: false,
+    firebaseProjectId: 'hacinghub',
+    firebaseJwksUrl: jwksUrl,
   };
   db = new Database(config.dbPath);
   migrate(db);
@@ -109,6 +163,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await app?.close();
   db?.close();
+  jwksServer?.close();
   if (dataDir) fs.rmSync(dataDir, { recursive: true, force: true });
 });
 
@@ -144,6 +199,84 @@ describe('authentication and isolation', () => {
     expect(me.statusCode).toBe(200);
     const listed = await request('GET', '/api/keys', undefined, owner.token);
     expect(JSON.stringify(listed.json())).not.toContain(key.key);
+  });
+});
+
+describe('firebase authentication', () => {
+  it('is a public route: a missing idToken is a 400 from the route, not a 401 from auth middleware', async () => {
+    const response = await request('POST', '/api/auth/firebase', {});
+    expect(response.statusCode).toBe(400);
+    expect((response.json() as { error: { code: string } }).error.code).toBe('bad_request');
+  });
+
+  it('rejects a malformed Firebase token with 401', async () => {
+    const response = await request('POST', '/api/auth/firebase', { idToken: 'not-a-jwt' });
+    expect(response.statusCode).toBe(401);
+    expect((response.json() as { error: { code: string } }).error.code).toBe('unauthorized');
+  });
+
+  it('rejects a token issued for another Firebase project', async () => {
+    const token = await mintFirebaseToken({ audience: 'other-project' });
+    const response = await request('POST', '/api/auth/firebase', { idToken: token });
+    expect(response.statusCode).toBe(401);
+  });
+
+  it('rejects an expired token and a password-provider token', async () => {
+    const expired = await mintFirebaseToken({ expiresInSeconds: -60 });
+    expect((await request('POST', '/api/auth/firebase', { idToken: expired })).statusCode).toBe(401);
+    const passwordToken = await mintFirebaseToken({ provider: 'password', uid: 'firebase-uid-pw' });
+    expect((await request('POST', '/api/auth/firebase', { idToken: passwordToken })).statusCode).toBe(401);
+  });
+
+  it('creates a local user on first social login and returns a working HacingHub session', async () => {
+    const token = await mintFirebaseToken();
+    const response = await request('POST', '/api/auth/firebase', { idToken: token });
+    expect(response.statusCode).toBe(201);
+    const session = response.json() as Session;
+    expect(session.user.email).toBe('firebase@example.test');
+
+    const me = await request('GET', '/api/auth/me', undefined, session.token);
+    expect(me.statusCode).toBe(200);
+    expect((me.json() as { email: string }).email).toBe('firebase@example.test');
+
+    const identities = db.all('SELECT * FROM oauth_identities WHERE provider = ? AND provider_user_id = ?', 'google', 'firebase-uid-1');
+    expect(identities).toHaveLength(1);
+
+    // The social-only user has no usable password.
+    const badPassword = await request('POST', '/api/auth/login', {
+      email: 'firebase@example.test',
+      password: 'anything-at-all',
+    });
+    expect(badPassword.statusCode).toBe(401);
+  });
+
+  it('links a repeat social login to the same local user', async () => {
+    const first = await request('POST', '/api/auth/firebase', {
+      idToken: await mintFirebaseToken(),
+    });
+    const second = await request('POST', '/api/auth/firebase', {
+      idToken: await mintFirebaseToken(),
+    });
+    expect(second.statusCode).toBe(200);
+    expect((second.json() as Session).user.id).toBe((first.json() as Session).user.id);
+    const identities = db.all('SELECT * FROM oauth_identities WHERE provider = ? AND provider_user_id = ?', 'google', 'firebase-uid-1');
+    expect(identities).toHaveLength(1);
+  });
+
+  it('links a social identity to an existing password account with the same email', async () => {
+    const existing = await register('link@example.test');
+    const token = await mintFirebaseToken({
+      uid: 'github-uid-9',
+      email: 'link@example.test',
+      name: 'Link User',
+      provider: 'github.com',
+    });
+    const response = await request('POST', '/api/auth/firebase', { idToken: token });
+    expect(response.statusCode).toBe(200);
+    expect((response.json() as Session).user.id).toBe(existing.user.id);
+    const identities = db.all('SELECT * FROM oauth_identities WHERE provider = ? AND provider_user_id = ?', 'github', 'github-uid-9');
+    expect(identities).toHaveLength(1);
+    expect((identities[0] as { user_id: string }).user_id).toBe(existing.user.id);
   });
 });
 

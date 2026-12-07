@@ -8,8 +8,10 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { signOut } from 'firebase/auth';
 import type { AuthSession, ModelView, ProviderView, PublicUser, ToolView } from '@hacinghub/shared';
 import { api, getToken, setToken } from './api';
+import { firebaseAuth } from './firebase';
 
 interface AuthState {
   user: PublicUser | null;
@@ -17,6 +19,8 @@ interface AuthState {
   ready: boolean;
   login: (email: string, password: string) => Promise<void>;
   register: (name: string, email: string, password: string) => Promise<void>;
+  /** Exchange a Firebase ID token for a HacingHub session (social sign-in). */
+  loginWithFirebase: (idToken: string) => Promise<void>;
   logout: () => void;
 }
 
@@ -88,15 +92,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(session.user);
   }, []);
 
+  const loginWithFirebase = useCallback(async (idToken: string) => {
+    const session = await api<AuthSession>('/auth/firebase', {
+      method: 'POST',
+      body: { idToken },
+      auth: false,
+    });
+    setToken(session.token);
+    setTokenState(session.token);
+    setUser(session.user);
+  }, []);
+
   const logout = useCallback(() => {
     setToken(null);
     setTokenState(null);
     setUser(null);
+    // Drop the Firebase session too, so the next visit does not silently
+    // re-authenticate as the previous social account.
+    void signOut(firebaseAuth).catch(() => undefined);
   }, []);
 
   const value = useMemo(
-    () => ({ user, token, ready, login, register, logout }),
-    [user, token, ready, login, register, logout],
+    () => ({ user, token, ready, login, register, loginWithFirebase, logout }),
+    [user, token, ready, login, register, loginWithFirebase, logout],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

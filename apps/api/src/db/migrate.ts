@@ -320,6 +320,34 @@ const MIGRATIONS: string[] = [
      SET title = rtrim(substr(title, 1, instr(title, char(10) || '…[truncated') - 1))
    WHERE instr(title, char(10) || '…[truncated') > 0;
   `,
+  `
+  -- Firebase social sign-in: link a Firebase provider identity (uid) to a
+  -- local user, and let social-only users exist without a usable password.
+  CREATE TABLE oauth_identities (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    provider TEXT NOT NULL,
+    provider_user_id TEXT NOT NULL,
+    email TEXT,
+    created_at TEXT NOT NULL,
+    UNIQUE(provider, provider_user_id)
+  );
+  CREATE INDEX idx_oauth_identities_user ON oauth_identities(user_id);
+  CREATE INDEX idx_oauth_identities_provider ON oauth_identities(provider, provider_user_id);
+
+  CREATE TABLE users_new (
+    id TEXT PRIMARY KEY,
+    email TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL,
+    password_hash TEXT,
+    role TEXT NOT NULL DEFAULT 'user',
+    created_at TEXT NOT NULL
+  );
+  INSERT INTO users_new (id, email, name, password_hash, role, created_at)
+    SELECT id, email, name, password_hash, role, created_at FROM users;
+  DROP TABLE users;
+  ALTER TABLE users_new RENAME TO users;
+  `,
 ];
 
 export function migrate(db: Database): void {

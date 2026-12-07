@@ -27,7 +27,7 @@ export interface BuiltApp {
   ctx: AppContext;
 }
 
-const PUBLIC_PATHS = new Set(['/api/auth/login', '/api/auth/register']);
+const PUBLIC_PATHS = new Set(['/api/auth/login', '/api/auth/register', '/api/auth/firebase']);
 
 export async function buildApp(config: AppConfig, db: Database): Promise<BuiltApp> {
   const app = Fastify({
