@@ -17,7 +17,7 @@
     "dev:web": "npm run dev -w @hacinghub/web",
     "build": "npm run build -w @hacinghub/shared && npm run build -w @hacinghub/api && npm run build -w @hacinghub/web && npm run build -w @hacinghub/cli && npm run webhost:build",
     "typecheck": "npm run build -w @hacinghub/shared && npm run typecheck -w @hacinghub/api && npm run typecheck -w @hacinghub/web && npm run typecheck -w @hacinghub/cli",
-    "test": "npm run build -w @hacinghub/shared && vitest run",
+    "test": "npm run build -w @hacinghub/shared && VITE_FIREBASE_API_KEY=test-dummy-key vitest run",
     "test:watch": "vitest",
     "start": "npm run start -w @hacinghub/api",
     "webhost:build": "dotnet build services/web-host/HacingHub.WebHost.csproj -c Release --nologo",
