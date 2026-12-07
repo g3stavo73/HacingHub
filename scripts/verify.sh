@@ -17,7 +17,7 @@ run() {
 
 run "TypeScript typecheck" npm run typecheck
 run "Production build" npm run build
-run "Node/API/frontend tests" npx vitest run
+run "Node/API/frontend tests" npm test
 run "ASP.NET web host" node scripts/verify-webhost.mjs
 run "PHP adapter tests" php services/provider-gateway/tests/run.php
 run ".NET policy tests" dotnet test services/policy-engine/tests/HacingHub.PolicyEngine.Tests.csproj --nologo
