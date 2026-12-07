@@ -24,6 +24,7 @@ import { useAuth, usePlatform, useToast } from '../store';
 import { initials } from '../lib/format';
 import { CommandPalette } from './CommandPalette';
 import { KeyboardShortcuts } from './KeyboardShortcuts';
+import { UserAvatar } from './ui';
 
 const NAV = [
   {
@@ -114,11 +115,14 @@ export function Layout() {
   const [open, setOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
-  const { user, logout } = useAuth();
+  const { user, socialProfile, logout } = useAuth();
   const { services } = usePlatform();
   const { toasts, dismiss } = useToast();
   const location = useLocation();
   const navigate = useNavigate();
+  // Social-only session (no server yet): fall back to the Firebase account.
+  const displayName = user?.name ?? socialProfile?.displayName ?? 'Operator';
+  const displayEmail = user?.email ?? socialProfile?.email ?? '';
 
   useEffect(() => {
     setOpen(false);
@@ -214,11 +218,12 @@ export function Layout() {
               {!services && <span className="tiny dim">Connecting to services…</span>}
             </div>
           </div>
-          <div className="sidebar-user">
-            <div className="agent-avatar">{initials(user?.name ?? 'HH')}</div>
+          <div className="divider" style={{ margin: '2px 0' }} />
+          <div className="row" style={{ gap: 9 }}>
+            <UserAvatar name={displayName} photoUrl={socialProfile?.photoUrl} size={28} />
             <div className="grow" style={{ minWidth: 0 }}>
-              <div className="small truncate strong">{user?.name ?? 'Operator'}</div>
-              <div className="tiny dim truncate">{user?.email}</div>
+              <div className="small truncate strong">{displayName}</div>
+              <div className="tiny dim truncate">{displayEmail}</div>
             </div>
             <button
               className="icon-btn"
@@ -262,9 +267,7 @@ export function Layout() {
             >
               <HelpCircle size={16} />
             </button>
-            <div className="agent-avatar" title={user?.email}>
-              {initials(user?.name ?? 'HH')}
-            </div>
+            <UserAvatar name={displayName} photoUrl={socialProfile?.photoUrl} size={28} />
           </div>
         </header>
         <main className="content">

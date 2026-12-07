@@ -10,8 +10,51 @@ export function setToken(token: string | null): void {
   else localStorage.removeItem(TOKEN_KEY);
 }
 
+/**
+ * Resolve the HacingHub API origin, in priority order:
+ * 1. the address saved in this browser (localStorage override),
+ * 2. `VITE_HACINGHUB_API_URL`, baked in at build time,
+ * 3. '' — same-origin `/api` for the non-standalone web-host build.
+ *
+ * There is no public hosted HacingHub API yet, so the build-time default
+ * stays empty until Gustavo deploys one and sets `VITE_HACINGHUB_API_URL`
+ * when building the standalone/Pages bundle. Never hard-code an API URL
+ * that does not exist.
+ */
+export function resolveApiBase(saved: string | null, envDefault?: string | null): string {
+  const fromSaved = normalizeApiBase(saved);
+  if (fromSaved) return fromSaved;
+  return normalizeApiBase(envDefault ?? null);
+}
+
 export function getApiBase(): string {
-  return localStorage.getItem(API_BASE_KEY) ?? '';
+  return resolveApiBase(
+    localStorage.getItem(API_BASE_KEY),
+    import.meta.env.VITE_HACINGHUB_API_URL as string | undefined,
+  );
+}
+
+/** True when an API origin is configured (saved override or build-time default). */
+export function hasConfiguredApiBase(): boolean {
+  return getApiBase().trim() !== '';
+}
+
+/** True for the standalone / GitHub Pages build (see apps/web/vite.config.ts). */
+export function isStandaloneBuild(): boolean {
+  try {
+    return typeof __HACINGHUB_STANDALONE__ !== 'undefined' && __HACINGHUB_STANDALONE__;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * True when API calls have somewhere to go: the non-standalone web-host
+ * build always serves `/api` itself, while a standalone build needs a
+ * configured origin (saved override or `VITE_HACINGHUB_API_URL`).
+ */
+export function hasServer(): boolean {
+  return !isStandaloneBuild() || hasConfiguredApiBase();
 }
 
 export function normalizeApiBase(base: string | null): string {
@@ -22,6 +65,9 @@ export function setApiBase(base: string | null): void {
   const normalized = normalizeApiBase(base);
   if (normalized) localStorage.setItem(API_BASE_KEY, normalized);
   else localStorage.removeItem(API_BASE_KEY);
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('hacinghub:api-base-changed'));
+  }
 }
 
 function apiUrl(path: string): string {

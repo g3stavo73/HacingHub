@@ -17,6 +17,7 @@ import type { ApiKeyView, AuthProvidersView, SettingsView } from '@hacinghub/sha
 import { api } from '../api';
 import { useAuth, usePlatform, useToast } from '../store';
 import { Badge, CopyButton, EmptyState, ErrorBanner, Field, Modal, PageHead, Spinner } from '../components/ui';
+import { ServerConnect } from '../components/ServerConnect';
 import { applyTheme, type ThemeChoice } from '../lib/theme';
 import { timeAgo } from '../lib/format';
 import { getGithubBinding } from '../lib/github';
@@ -31,7 +32,7 @@ interface SettingsForm {
 }
 
 export function Settings() {
-  const { user, refresh } = useAuth();
+  const { user, refresh, serverConnected } = useAuth();
   const { models, services } = usePlatform();
   const { push } = useToast();
   const [form, setForm] = useState<SettingsForm | null>(null);
@@ -76,8 +77,9 @@ export function Settings() {
   }, []);
 
   useEffect(() => {
+    if (!serverConnected) return;
     void load();
-  }, [load]);
+  }, [load, serverConnected]);
 
   useEffect(() => {
     if (!form || form.theme !== 'system') return;
@@ -177,6 +179,21 @@ export function Settings() {
       setUnlinkingGithub(false);
     }
   };
+
+  // Without a server there is no settings API to load; offer the connect
+  // step here too instead of spinning forever on a form that cannot load.
+  if (!serverConnected) {
+    return (
+      <>
+        <PageHead
+          eyebrow="Platform · Settings"
+          title="Workspace settings"
+          description="Conecte um servidor HacingHub para ver e alterar as configurações desta instalação."
+        />
+        <ServerConnect />
+      </>
+    );
+  }
 
   if (loading || !form) {
     return (

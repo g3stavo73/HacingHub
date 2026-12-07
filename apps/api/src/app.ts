@@ -35,6 +35,7 @@ export interface BuiltApp {
 const PUBLIC_PATHS = new Set([
   '/api/auth/login',
   '/api/auth/register',
+  '/api/auth/firebase',
   '/api/auth/providers',
   '/api/auth/github/start',
   '/api/auth/github/callback',

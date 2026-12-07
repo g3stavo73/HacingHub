@@ -1752,6 +1752,122 @@ pre,
 .login-card h2 { font-size: 22px; letter-spacing: -0.03em; }
 .login-card .sub { color: var(--muted); margin: 6px 0 22px; font-size: 13px; }
 
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.social-btn {
+  width: 100%;
+  justify-content: flex-start;
+  gap: 11px;
+  padding: 0 16px;
+  font-weight: 620;
+}
+
+.social-btn .brand-icon {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+
+.social-btn svg.brand-icon {
+  width: 18px;
+  height: 18px;
+}
+
+.login-alert {
+  margin-top: 13px;
+  padding: 10px 12px;
+  border: 1px solid rgba(251, 113, 133, 0.35);
+  border-radius: 9px;
+  background: rgba(251, 113, 133, 0.09);
+  color: var(--danger);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.login-status {
+  margin-top: 13px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.login-note {
+  margin-top: 18px;
+  text-align: center;
+  font-size: 11.5px;
+  color: var(--dim);
+  line-height: 1.5;
+}
+
+.login-advanced {
+  border: 1px solid var(--line-soft);
+  border-radius: 9px;
+  padding: 10px 12px;
+}
+
+.login-advanced summary {
+  cursor: pointer;
+  font-size: 12.5px;
+  font-weight: 620;
+  color: var(--muted);
+}
+
+.login-advanced summary:hover {
+  color: var(--text);
+}
+
+.server-connect-card {
+  margin-bottom: 20px;
+  border-color: rgba(94, 234, 212, 0.35);
+}
+
+.account-card {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 20px;
+  flex-wrap: wrap;
+}
+
+.account-name {
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.user-avatar-img {
+  object-fit: cover;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  flex: none;
+}
+
+.login-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--dim);
+  font-size: 11.5px;
+  margin: 18px 0 2px;
+}
+
+.login-divider::before,
+.login-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--line-soft);
+}
+
 .login-switch {
   text-align: center;
   font-size: 12px;

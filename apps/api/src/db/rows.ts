@@ -2,12 +2,22 @@ export interface UserRow {
   id: string;
   email: string;
   name: string;
-  password_hash: string;
+  /** NULL for social-only accounts created through Firebase; they cannot sign in with a password. */
+  password_hash: string | null;
   role: string;
   created_at: string;
   github_id: string | null;
   github_login: string | null;
   avatar_url: string | null;
+}
+
+export interface OAuthIdentityRow {
+  id: string;
+  user_id: string;
+  provider: string;
+  provider_user_id: string;
+  email: string | null;
+  created_at: string;
 }
 
 export interface ProviderRow {

@@ -1,5 +1,11 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
+import {
+  getRedirectResult,
+  signInWithPopup,
+  signInWithRedirect,
+  type AuthProvider as FirebaseAuthProvider,
+} from 'firebase/auth';
 import {
   Boxes,
   Columns3,
@@ -11,26 +17,140 @@ import {
   Sparkles,
   Workflow,
 } from 'lucide-react';
-import type { AuthProvidersView } from '@hacinghub/shared';
 import { useAuth, useToast } from '../store';
-import { ApiError, api, getApiBase, setApiBase } from '../api';
-import { getGithubBinding, githubErrorMessage } from '../lib/github';
+import { ApiError, getApiBase, hasServer, setApiBase } from '../api';
+import {
+  firebaseAuth,
+  githubProvider,
+  googleProvider,
+  microsoftProvider,
+} from '../firebase';
 
-const FEATURES = [
-  { icon: MessagesSquare, label: 'Multi-model conversations' },
-  { icon: Columns3, label: 'Side-by-side comparisons' },
-  { icon: Workflow, label: 'Multi-agent orchestration' },
-  { icon: Boxes, label: 'Custom agent graph builder' },
-  { icon: Plug, label: 'Extensible provider adapters' },
-  { icon: ShieldCheck, label: 'Approval-gated tools' },
+/** Brand marks for the social buttons (Google "G" and Microsoft tiles). */
+function GoogleMark() {
+  return (
+    <svg className="brand-icon" viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        fill="#4285F4"
+        d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"
+      />
+      <path
+        fill="#34A853"
+        d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"
+      />
+      <path
+        fill="#EA4335"
+        d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09C6.22 6.86 8.87 4.75 12 4.75z"
+      />
+    </svg>
+  );
+}
+
+function MicrosoftMark() {
+  return (
+    <svg className="brand-icon" viewBox="0 0 24 24" aria-hidden="true">
+      <rect width="11" height="11" fill="#f35325" />
+      <rect x="13" width="11" height="11" fill="#81bc06" />
+      <rect y="13" width="11" height="11" fill="#05a6f0" />
+      <rect x="13" y="13" width="11" height="11" fill="#ffba08" />
+    </svg>
+  );
+}
+
+const SOCIAL_PROVIDERS: Array<{
+  id: string;
+  label: string;
+  busyLabel: string;
+  provider: FirebaseAuthProvider;
+  icon: ReactNode;
+}> = [
+  {
+    id: 'google',
+    label: 'Continuar com o Google',
+    busyLabel: 'Entrando com o Google…',
+    provider: googleProvider,
+    icon: <GoogleMark />,
+  },
+  {
+    id: 'microsoft',
+    label: 'Continuar com a Microsoft',
+    busyLabel: 'Entrando com a Microsoft…',
+    provider: microsoftProvider,
+    icon: <MicrosoftMark />,
+  },
+  {
+    id: 'github',
+    label: 'Continuar com o GitHub',
+    busyLabel: 'Entrando com o GitHub…',
+    provider: githubProvider,
+    icon: <Github className="brand-icon" aria-hidden="true" />,
+  },
 ];
 
-function cleanGithubErrorParam(): void {
-  const url = new URL(window.location.href);
-  if (!url.searchParams.has('github_error')) return;
-  url.searchParams.delete('github_error');
-  window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+/** Turn Firebase Auth (and API) errors into something a user can act on. */
+function friendlySocialError(error: unknown): string {
+  const code = (error as { code?: string }).code;
+  switch (code) {
+    case 'auth/account-exists-with-different-credential':
+      return 'Já existe uma conta com este e-mail usando outro método de login. Entre com esse método primeiro e depois vincule esta conta.';
+    case 'auth/popup-closed-by-user':
+      return 'A janela de login foi fechada antes de concluir. Tente novamente.';
+    case 'auth/cancelled-popup-request':
+      return 'Já existe outra janela de login aberta. Feche-a e tente novamente.';
+    case 'auth/popup-blocked':
+      return 'O navegador bloqueou a janela de login. Permita pop-ups para este site e tente novamente.';
+    case 'auth/operation-not-allowed':
+      return 'Este provedor ainda não está ativado no Firebase Authentication. Ative-o no console do Firebase e tente novamente.';
+    case 'auth/unauthorized-domain':
+      return 'Este domínio não está autorizado para login com o Firebase. Adicione-o em Authentication > Configurações > Domínios autorizados no console do Firebase.';
+    case 'auth/network-request-failed':
+      return 'Falha de rede ao falar com o provedor. Verifique sua conexão e tente novamente.';
+    case 'auth/user-disabled':
+      return 'Esta conta foi desativada. Fale com o administrador desta instalação.';
+    case 'auth/too-many-requests':
+      return 'Muitas tentativas em pouco tempo. Aguarde alguns minutos e tente novamente.';
+    case 'auth/invalid-credential':
+    case 'auth/user-not-found':
+    case 'auth/wrong-password':
+      return 'E-mail ou senha inválidos. Confira os dados e tente novamente.';
+    case 'auth/invalid-email':
+      return 'Digite um e-mail válido.';
+    case 'auth/email-already-in-use':
+      return 'Já existe uma conta com este e-mail. Faça login em vez de criar outra.';
+    case 'auth/weak-password':
+      return 'A senha precisa ter pelo menos 10 caracteres.';
+    default:
+      if (error instanceof ApiError) return friendlyApiError(error.message);
+      return error instanceof Error ? error.message : 'Não foi possível concluir o login. Tente novamente.';
+  }
 }
+
+/** Backend messages are in English; show the Portuguese equivalent. */
+function friendlyApiError(message: string): string {
+  switch (message) {
+    case 'Invalid email or password':
+      return 'E-mail ou senha inválidos. Confira os dados e tente novamente.';
+    case 'Invalid Firebase ID token':
+      return 'A sessão do provedor expirou ou é inválida. Tente entrar novamente.';
+    case 'An account with that email already exists':
+      return 'Já existe uma conta com este e-mail. Faça login em vez de criar outra.';
+    default:
+      return message;
+  }
+}
+
+const FEATURES = [
+  { icon: MessagesSquare, label: 'Conversas multi-modelo' },
+  { icon: Columns3, label: 'Comparações lado a lado' },
+  { icon: Workflow, label: 'Orquestração multi-agente' },
+  { icon: Boxes, label: 'Construtor de grafos de agentes' },
+  { icon: Plug, label: 'Adaptadores de provedores' },
+  { icon: ShieldCheck, label: 'Ferramentas com aprovação' },
+];
 
 export function Login() {
   const standalone = __HACINGHUB_STANDALONE__;
@@ -39,84 +159,124 @@ export function Login() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
+  const [socialBusy, setSocialBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [status, setStatus] = useState<string | null>(null);
   const [server, setServer] = useState(getApiBase());
-  const [githubEnabled, setGithubEnabled] = useState(false);
-  const { login, register } = useAuth();
+  const { login, register, loginWithFirebase } = useAuth();
   const { push } = useToast();
   const navigate = useNavigate();
 
-  const refreshProviders = useCallback(async () => {
-    try {
-      const providers = await api<AuthProvidersView>('/auth/providers', { auth: false });
-      setGithubEnabled(providers.github.enabled);
-    } catch {
-      setGithubEnabled(false);
-    }
-  }, []);
-
+  // Complete a redirect-based social sign-in (used when the popup was
+  // blocked or the browser does not support popups).
   useEffect(() => {
-    const url = new URL(window.location.href);
-    const code = url.searchParams.get('github_error');
-    if (code) {
-      setError(githubErrorMessage(code));
-      cleanGithubErrorParam();
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!standalone || getApiBase()) void refreshProviders();
-  }, [standalone, refreshProviders]);
-
-  const rememberServer = (): string | null => {
-    const value = server.trim().replace(/\/+$/, '');
-    if (!/^https?:\/\/.+/i.test(value)) {
-      setError('Enter the full http:// or https:// address of your HacingHub server.');
-      return null;
-    }
-    setApiBase(value);
-    return value;
-  };
-
-  const startGithub = async () => {
-    setError(null);
-    if (standalone && !rememberServer()) return;
-    setBusy(true);
-    try {
-      const providers = await api<AuthProvidersView>('/auth/providers', { auth: false });
-      if (!providers.github.enabled) {
-        setGithubEnabled(false);
-        setError('GitHub sign-in is not configured on this server.');
-        return;
-      }
-      const started = await api<{ url: string }>('/auth/github/start', {
-        method: 'POST',
-        body: { redirect: window.location.href, binding: getGithubBinding() },
-        auth: false,
+    let cancelled = false;
+    void getRedirectResult(firebaseAuth)
+      .then(async (result) => {
+        if (!result || cancelled) return;
+        setBusy(true);
+        setStatus('Voltando do provedor… concluindo seu login.');
+        try {
+          const idToken = await result.user.getIdToken();
+          const exchanged = await loginWithFirebase(idToken);
+          if (!exchanged) {
+            push('info', 'Login social concluído', 'Conecte um servidor HacingHub na tela inicial para liberar a plataforma.');
+          } else {
+            push('success', 'Bem-vindo(a) de volta');
+          }
+          navigate('/');
+        } catch (caught) {
+          if (!cancelled) setError(friendlySocialError(caught));
+        } finally {
+          if (!cancelled) {
+            setBusy(false);
+            setStatus(null);
+          }
+        }
+      })
+      .catch((caught: unknown) => {
+        if (!cancelled) setError(friendlySocialError(caught));
       });
-      window.location.assign(started.url);
+    return () => {
+      cancelled = true;
+    };
+  }, [loginWithFirebase, navigate, push]);
+
+  const handleSocial = async (provider: FirebaseAuthProvider, id: string) => {
+    setError(null);
+    setStatus(null);
+    // Social sign-in never needs a server first: Firebase authenticates
+    // the user, and the HacingHub token exchange only runs when a server
+    // is configured (see store.loginWithFirebase). Without one, the user
+    // lands on home in the "no server connected yet" state.
+    setBusy(true);
+    setSocialBusy(id);
+    try {
+      let credential;
+      try {
+        credential = await signInWithPopup(firebaseAuth, provider);
+      } catch (popupError) {
+        const code = (popupError as { code?: string }).code;
+        if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported') {
+          // Fall back to a full-page redirect; the result is picked up by
+          // the getRedirectResult effect above when Firebase returns.
+          setStatus('A janela foi bloqueada — voltando para o provedor em tela cheia…');
+          await signInWithRedirect(firebaseAuth, provider);
+          return;
+        }
+        throw popupError;
+      }
+      const idToken = await credential.user.getIdToken();
+      const exchanged = await loginWithFirebase(idToken);
+      if (!exchanged) {
+        push('info', 'Login social concluído', 'Conecte um servidor HacingHub na tela inicial para liberar a plataforma.');
+      } else {
+        push('success', 'Bem-vindo(a) de volta');
+      }
+      navigate('/');
     } catch (caught) {
-      const message =
-        caught instanceof ApiError ? caught.message : caught instanceof Error ? caught.message : 'Request failed';
-      setError(message);
+      setError(friendlySocialError(caught));
     } finally {
       setBusy(false);
+      setSocialBusy(null);
     }
   };
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     setError(null);
-    if (standalone && !rememberServer()) return;
+    setStatus(null);
+    // The server field lives in the collapsed "advanced" section; if the
+    // user typed one there, save it first. Email/password accounts only
+    // exist on a backend, so without a server that login cannot work —
+    // say so plainly instead of a generic error.
+    if (standalone && server.trim()) {
+      const value = server.trim().replace(/\/+$/, '');
+      if (!/^https?:\/\/.+/i.test(value)) {
+        setError('Informe o endereço completo (http:// ou https://) do seu servidor HacingHub.');
+        return;
+      }
+      setApiBase(value);
+    }
+    if (!hasServer()) {
+      setError(
+        'O login com e-mail e senha precisa de um servidor HacingHub conectado. Conecte um servidor em “Avançado — trocar servidor” abaixo ou entre com Google, Microsoft ou GitHub, que funcionam sem servidor.',
+      );
+      return;
+    }
     setBusy(true);
     try {
       if (mode === 'login') await login(email, password);
       else await register(name, email, password);
-      push('success', mode === 'login' ? 'Welcome back' : 'Workspace created');
+      push('success', mode === 'login' ? 'Bem-vindo(a) de volta' : 'Conta criada');
       navigate('/');
     } catch (caught) {
       const message =
-        caught instanceof ApiError ? caught.message : caught instanceof Error ? caught.message : 'Request failed';
+        caught instanceof ApiError
+          ? friendlyApiError(caught.message)
+          : caught instanceof Error
+            ? caught.message
+            : 'Não foi possível concluir. Tente novamente.';
       setError(message);
     } finally {
       setBusy(false);
@@ -130,19 +290,19 @@ export function Login() {
           <div className="brand-mark">HH</div>
           <div>
             <div className="brand-name">HacingHub</div>
-            <div className="brand-sub">Multi-model AI control room</div>
+            <div className="brand-sub">Sala de controle de IA multi-modelo</div>
           </div>
         </div>
         <div>
-          <div className="eyebrow">Connect · Compare · Coordinate · Compose</div>
+          <div className="eyebrow">Conectar · Comparar · Coordenar · Compor</div>
           <h1>
-            Operate every model.
+            Opere todos os modelos.
             <br />
-            Coordinate <span>every agent.</span>
+            Coordene <span>todos os agentes.</span>
           </h1>
           <p>
-            One platform for independent conversations, model comparisons, multi-agent orchestration,
-            provider integrations and fully custom agent architectures.
+            Uma só plataforma para conversas independentes, comparação de modelos, orquestração
+            multi-agente, integração com provedores e arquiteturas de agentes totalmente personalizadas.
           </p>
           <div className="login-features">
             {FEATURES.map((feature) => {
@@ -157,7 +317,7 @@ export function Login() {
           </div>
         </div>
         <div className="row tiny dim" style={{ gap: 8 }}>
-          <Cpu size={13} /> React 19.3.1 · ASP.NET web host · Python evaluation worker · PHP provider gateway · .NET policy engine
+          <Cpu size={13} /> React 19 · Host ASP.NET · Worker Python · Gateway PHP · Motor de políticas .NET
         </div>
       </div>
 
@@ -165,61 +325,81 @@ export function Login() {
         <div className="login-card">
           <div className="eyebrow">
             <Sparkles size={12} style={{ display: 'inline', marginRight: 4 }} />
-            {mode === 'login' ? 'Sign in' : 'Create workspace'}
+            {mode === 'login' ? 'Entrar' : 'Criar conta'}
           </div>
-          <h2>{mode === 'login' ? 'Enter the control room' : 'Start your HacingHub workspace'}</h2>
+          <h2>{mode === 'login' ? 'Entre na sala de controle' : 'Crie sua conta no HacingHub'}</h2>
           <p className="sub">
             {mode === 'login'
-              ? 'Use the account you created on this instance.'
-              : 'Accounts and data stay inside this HacingHub deployment. Use a password of at least 10 characters.'}
+              ? 'Continue com Google, Microsoft ou GitHub — o login social não precisa de servidor — ou use a conta de e-mail e senha desta instalação.'
+              : 'Suas contas e seus dados ficam dentro desta instalação do HacingHub. Use uma senha com pelo menos 10 caracteres, ou continue com Google, Microsoft ou GitHub.'}
           </p>
-          {githubEnabled && (
-            <>
+          <div className="col" style={{ gap: 9 }} role="group" aria-label="Entrar com uma conta social">
+            {SOCIAL_PROVIDERS.map(({ id, label, busyLabel, provider, icon }) => (
               <button
+                key={id}
                 type="button"
-                className="btn btn-lg"
-                style={{ width: '100%', justifyContent: 'center' }}
-                onClick={() => void startGithub()}
+                className="btn btn-lg social-btn"
                 disabled={busy}
+                aria-busy={socialBusy === id}
+                onClick={() => void handleSocial(provider, id)}
               >
-                <Github size={16} /> Continue with GitHub
+                {socialBusy === id ? (
+                  <>
+                    <span className="spinner" aria-hidden="true" />
+                    {busyLabel}
+                  </>
+                ) : (
+                  <>
+                    {icon}
+                    {label}
+                  </>
+                )}
               </button>
-              <div className="row" style={{ gap: 10, margin: '16px 0' }}>
-                <div style={{ flex: 1, height: 1, background: 'var(--line)' }} />
-                <span className="tiny dim">or use a password</span>
-                <div style={{ flex: 1, height: 1, background: 'var(--line)' }} />
-              </div>
-            </>
+            ))}
+          </div>
+          {status && !error && (
+            <div className="login-status" role="status">
+              <span className="spinner" aria-hidden="true" />
+              {status}
+            </div>
           )}
+          {error && (
+            <div className="login-alert" role="alert">
+              {error}
+            </div>
+          )}
+          <div className="login-divider" aria-hidden="true">
+            <span>ou continue com e-mail</span>
+          </div>
           <form onSubmit={submit} className="col" style={{ gap: 13 }}>
             {standalone && (
-              <div className="field">
-                <label>HacingHub server</label>
-                <input
-                  className="input"
-                  type="url"
-                  value={server}
-                  onChange={(event) => setServer(event.target.value)}
-                  onBlur={() => {
-                    const value = server.trim().replace(/\/+$/, '');
-                    if (/^https?:\/\/.+/i.test(value)) {
-                      setApiBase(value);
-                      void refreshProviders();
-                    }
-                  }}
-                  placeholder="https://hub.example.com"
-                  required
-                  autoComplete="url"
-                />
-                <div className="tiny dim" style={{ marginTop: 6 }}>
-                  This standalone build connects to a HacingHub API you control. Enter its origin; the app calls /api.
+              <details className="login-advanced">
+                <summary>Avançado — trocar servidor</summary>
+                <div className="field" style={{ marginTop: 10 }}>
+                  <label htmlFor="login-server">Servidor HacingHub</label>
+                  <input
+                    id="login-server"
+                    className="input"
+                    type="url"
+                    value={server}
+                    onChange={(event) => setServer(event.target.value)}
+                    placeholder="https://hub.exemplo.com"
+                    autoComplete="url"
+                  />
+                  <div className="tiny dim" style={{ marginTop: 6 }}>
+                    A maioria das pessoas não precisa mexer aqui: o login social funciona sem
+                    servidor, e a conta de e-mail e senha só existe no servidor desta instalação.
+                    Esta versão standalone se conecta a uma API HacingHub que você controla; o app
+                    chama /api na origem informada.
+                  </div>
                 </div>
-              </div>
+              </details>
             )}
             {mode === 'register' && (
               <div className="field">
-                <label>Name</label>
+                <label htmlFor="login-name">Nome</label>
                 <input
+                  id="login-name"
                   className="input"
                   value={name}
                   onChange={(event) => setName(event.target.value)}
@@ -231,46 +411,56 @@ export function Login() {
               </div>
             )}
             <div className="field">
-              <label>Email</label>
+              <label htmlFor="login-email">E-mail</label>
               <input
+                id="login-email"
                 className="input"
                 type="email"
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
-                placeholder="you@example.com"
+                placeholder="voce@exemplo.com"
                 required
                 autoComplete="email"
               />
             </div>
             <div className="field">
-              <label>Password</label>
+              <label htmlFor="login-password">Senha</label>
               <input
+                id="login-password"
                 className="input"
                 type="password"
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
-                placeholder={mode === 'register' ? 'At least 10 characters' : 'Your password'}
+                placeholder={mode === 'register' ? 'Pelo menos 10 caracteres' : 'Sua senha'}
                 required
                 minLength={mode === 'register' ? 10 : 1}
                 autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
               />
             </div>
-            {error && <div className="error-text">{error}</div>}
             <button className="btn btn-primary btn-lg" type="submit" disabled={busy}>
-              {busy ? <span className="spinner" /> : mode === 'login' ? 'Sign in' : 'Create workspace'}
+              {busy && socialBusy === null ? (
+                <span className="spinner" aria-hidden="true" />
+              ) : null}
+              {mode === 'login' ? 'Entrar' : 'Criar conta'}
             </button>
           </form>
           <div className="login-switch">
-            {mode === 'login' ? 'New to this instance?' : 'Already have an account?'}{' '}
+            {mode === 'login' ? 'Novo por aqui?' : 'Já tem uma conta?'}{' '}
             <button
+              type="button"
               onClick={() => {
                 setMode(mode === 'login' ? 'register' : 'login');
                 setError(null);
+                setStatus(null);
               }}
             >
-              {mode === 'login' ? 'Create an account' : 'Sign in'}
+              {mode === 'login' ? 'Criar uma conta' : 'Entrar'}
             </button>
           </div>
+          <p className="login-note">
+            O login social usa o Firebase Authentication (projeto hacinghub). Nenhuma senha de
+            provedor é guardada no HacingHub.
+          </p>
         </div>
       </div>
     </div>
