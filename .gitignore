@@ -1,0 +1,17 @@
+node_modules/
+dist/
+build/
+data/
+*.log
+.env
+.env.*
+!.env.example
+coverage/
+__pycache__/
+*.pyc
+.venv/
+bin/
+obj/
+.vite/
+.DS_Store
+.openhands/

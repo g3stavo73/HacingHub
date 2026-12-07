@@ -1,0 +1,662 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import {
+  Activity,
+  ArrowRight,
+  Ban,
+  Boxes,
+  BrainCircuit,
+  CheckCircle2,
+  GitBranch,
+  Layers,
+  MessageCircle,
+  Network,
+  Play,
+  RefreshCw,
+  ShieldCheck,
+  Trash2,
+  Users,
+  Workflow,
+  XCircle,
+} from 'lucide-react';
+import type {
+  AgentSpec,
+  OrchestrationRunView,
+  OrchestrationStrategy,
+} from '@hacinghub/shared';
+import { api, streamSse } from '../api';
+import { usePlatform, useToast } from '../store';
+import { AgentEditor, makeAgent } from '../components/AgentEditor';
+import { Badge, EmptyState, ErrorBanner, Field, PageHead, Spinner, StatusBadge } from '../components/ui';
+import { Markdown } from '../components/Markdown';
+import { formatCost, formatMs, formatNumber, timeAgo } from '../lib/format';
+
+const STRATEGIES: Array<{
+  value: OrchestrationStrategy;
+  label: string;
+  description: string;
+  icon: typeof Workflow;
+}> = [
+  {
+    value: 'sequential',
+    label: 'Sequential',
+    description: 'Each agent receives the previous result and builds on it in order.',
+    icon: ArrowRight,
+  },
+  {
+    value: 'parallel',
+    label: 'Parallel',
+    description: 'Every agent works on the objective at the same time; results are merged.',
+    icon: Layers,
+  },
+  {
+    value: 'coordinator',
+    label: 'Coordinator',
+    description: 'The first agent decomposes the objective, assigns work and consolidates.',
+    icon: Network,
+  },
+  {
+    value: 'collaborative',
+    label: 'Collaborative',
+    description: 'Agents share a discussion transcript and contribute from multiple perspectives.',
+    icon: Users,
+  },
+  {
+    value: 'review',
+    label: 'Review',
+    description: 'Producers draft, a designated reviewer validates, then results are consolidated.',
+    icon: ShieldCheck,
+  },
+];
+
+interface LaunchForm {
+  objective: string;
+  strategy: OrchestrationStrategy;
+  agents: AgentSpec[];
+  reviewAgentKey: string;
+  maxSteps: string;
+  maxTokens: string;
+  timeoutMs: string;
+  retries: string;
+}
+
+function initialForm(): LaunchForm {
+  return {
+    objective: '',
+    strategy: 'sequential',
+    agents: [makeAgent(1), makeAgent(2)],
+    reviewAgentKey: '',
+    maxSteps: '24',
+    maxTokens: '400000',
+    timeoutMs: '600000',
+    retries: '1',
+  };
+}
+
+export function Orchestration() {
+  const { models } = usePlatform();
+  const { push } = useToast();
+  const [runs, setRuns] = useState<OrchestrationRunView[]>([]);
+  const [active, setActive] = useState<OrchestrationRunView | null>(null);
+  const [form, setForm] = useState<LaunchForm>(initialForm);
+  const [composerOpen, setComposerOpen] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const [tab, setTab] = useState<'tasks' | 'messages'>('tasks');
+  const pollRef = useRef<number | undefined>(undefined);
+
+  const enabledModels = useMemo(() => models.filter((model) => model.enabled), [models]);
+
+  useEffect(() => {
+    if (!enabledModels.length) return;
+    setForm((current) => {
+      let changed = false;
+      const agents = current.agents.map((agent) => {
+        if (agent.modelRecordId) return agent;
+        changed = true;
+        return { ...agent, modelRecordId: enabledModels[0]?.id ?? '' };
+      });
+      return changed ? { ...current, agents } : current;
+    });
+  }, [enabledModels]);
+
+  const loadRuns = useCallback(async () => {
+    try {
+      const list = await api<OrchestrationRunView[]>('/orchestrations?limit=50');
+      setRuns(list);
+      return list;
+    } catch (caught) {
+      setError(caught);
+      return [];
+    }
+  }, []);
+
+  const loadRun = useCallback(async (id: string) => {
+    try {
+      const run = await api<OrchestrationRunView>(`/orchestrations/${id}`);
+      setActive(run);
+      return run;
+    } catch (caught) {
+      setError(caught);
+      return null;
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadRuns();
+    return () => window.clearInterval(pollRef.current);
+  }, [loadRuns]);
+
+  useEffect(() => {
+    const run = active;
+    if (!run || !['queued', 'running'].includes(run.status)) return;
+    const controller = new AbortController();
+    let debounce: number | undefined;
+    const refetch = () => {
+      window.clearTimeout(debounce);
+      debounce = window.setTimeout(() => {
+        void loadRun(run.id).then((next) => {
+          if (next && !['queued', 'running'].includes(next.status)) void loadRuns();
+        });
+      }, 220);
+    };
+    void streamSse(`/orchestrations/${run.id}/events`, { signal: controller.signal }, {
+      onEvent: () => refetch(),
+    }).catch(() => undefined);
+    pollRef.current = window.setInterval(refetch, 2500);
+    return () => {
+      controller.abort();
+      window.clearInterval(pollRef.current);
+      window.clearTimeout(debounce);
+    };
+  }, [active?.id, active?.status, loadRun, loadRuns]);
+
+  const launch = async () => {
+    setError(null);
+    if (!form.objective.trim()) {
+      setError(new Error('An objective is required'));
+      return;
+    }
+    if (form.agents.length === 0) {
+      setError(new Error('Add at least one agent'));
+      return;
+    }
+    for (const agent of form.agents) {
+      if (!agent.modelRecordId) {
+        setError(new Error(`Agent ${agent.name || agent.key} has no model`));
+        return;
+      }
+    }
+    const keys = new Set<string>();
+    for (const agent of form.agents) {
+      if (keys.has(agent.key)) {
+        setError(new Error(`Duplicate agent key: ${agent.key}`));
+        return;
+      }
+      keys.add(agent.key);
+    }
+    if (form.strategy === 'review' && !keys.has(form.reviewAgentKey)) {
+      setError(new Error('Select a reviewer agent for the review strategy'));
+      return;
+    }
+    setBusy(true);
+    try {
+      const run = await api<OrchestrationRunView>('/orchestrations', {
+        method: 'POST',
+        body: {
+          objective: form.objective.trim(),
+          strategy: form.strategy,
+          agents: form.agents,
+          reviewAgentKey: form.strategy === 'review' ? form.reviewAgentKey : undefined,
+          limits: {
+            maxSteps: Number(form.maxSteps) || 24,
+            maxTokens: Number(form.maxTokens) || 400_000,
+            timeoutMs: Number(form.timeoutMs) || 600_000,
+            maxToolCalls: 60,
+            retries: Number(form.retries) || 0,
+          },
+        },
+      });
+      setActive(run);
+      setComposerOpen(false);
+      await loadRuns();
+      push('success', 'Orchestration launched', `${run.agents.length} agents · ${run.strategy}`);
+    } catch (caught) {
+      setError(caught);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const cancel = async () => {
+    if (!active) return;
+    try {
+      await api(`/orchestrations/${active.id}/cancel`, { method: 'POST' });
+      await loadRun(active.id);
+      await loadRuns();
+      push('info', 'Cancellation requested');
+    } catch (caught) {
+      setError(caught);
+    }
+  };
+
+  const restart = async () => {
+    if (!active) return;
+    try {
+      const run = await api<OrchestrationRunView>(`/orchestrations/${active.id}/start`, { method: 'POST' });
+      setActive(run);
+      await loadRuns();
+      push('info', 'Run restarted');
+    } catch (caught) {
+      setError(caught);
+    }
+  };
+
+  const remove = async () => {
+    if (!active) return;
+    if (!window.confirm('Delete this orchestration run and its tasks?')) return;
+    try {
+      await api(`/orchestrations/${active.id}`, { method: 'DELETE' });
+      setActive(null);
+      await loadRuns();
+      push('success', 'Run deleted');
+    } catch (caught) {
+      setError(caught);
+    }
+  };
+
+  const updateForm = (patch: Partial<LaunchForm>) => setForm((current) => ({ ...current, ...patch }));
+
+  const duration = (run: OrchestrationRunView) => {
+    if (!run.startedAt) return '—';
+    const end = run.finishedAt ? new Date(run.finishedAt).getTime() : Date.now();
+    const ms = Math.max(0, end - new Date(run.startedAt).getTime());
+    return formatMs(ms);
+  };
+
+  const completedTasks = active?.tasks.filter((task) => task.status === 'succeeded').length ?? 0;
+
+  return (
+    <>
+      <PageHead
+        eyebrow="2.3 · Orchestration"
+        title="Multi-agent collaboration"
+        description="Give HacingHub an objective and a collaboration strategy. The runtime assigns tasks, shares context, records every agent message and consolidates the result."
+        actions={
+          <>
+            <Link className="btn" to="/systems">
+              <Boxes /> Custom systems
+            </Link>
+            <button className="btn btn-primary" onClick={() => setComposerOpen((open) => !open)}>
+              <Workflow /> New orchestration
+            </button>
+          </>
+        }
+      />
+
+      {error && (
+        <div style={{ marginBottom: 14 }}>
+          <ErrorBanner error={error} onRetry={() => void loadRuns()} />
+        </div>
+      )}
+
+      <div className="run-layout">
+        <aside className="col" style={{ gap: 10 }}>
+          <div className="row-between">
+            <div className="section-title" style={{ margin: 0 }}>
+              Run history
+            </div>
+            <Badge>{runs.length}</Badge>
+          </div>
+          <div className="run-list">
+            {runs.length ? (
+              runs.map((run) => (
+                <div
+                  key={run.id}
+                  className={`run-item ${active?.id === run.id ? 'active' : ''}`}
+                  onClick={() => { setComposerOpen(false); void loadRun(run.id); }}
+                >
+                  <div className="row-between" style={{ gap: 7 }}>
+                    <span className="small truncate" style={{ fontWeight: 620 }}>
+                      {run.objective}
+                    </span>
+                    <StatusBadge status={run.status} />
+                  </div>
+                  <div className="row-between">
+                    <span className="tiny dim">
+                      {run.strategy} · {run.agents.length} agents · {run.tasks.length} tasks
+                    </span>
+                    <span className="tiny dim">{timeAgo(run.createdAt)}</span>
+                  </div>
+                </div>
+              ))
+            ) : (
+              <div className="muted small" style={{ padding: 8 }}>
+                No orchestration runs yet.
+              </div>
+            )}
+          </div>
+        </aside>
+
+        <section className="col" style={{ gap: 16 }}>
+          <div className="card">
+            <div className="card-head">
+              <h3>
+                <GitBranch size={14} style={{ verticalAlign: -2, marginRight: 6, color: 'var(--accent-2)' }} />
+                Orchestration composer
+              </h3>
+              <button className="btn btn-sm btn-ghost" onClick={() => setComposerOpen((open) => !open)}>
+                {composerOpen ? 'Hide' : 'Show'}
+              </button>
+            </div>
+            {composerOpen && (
+              <div className="card-body col" style={{ gap: 15 }}>
+                <Field label="Objective" hint="what the team must accomplish">
+                  <textarea
+                    className="textarea"
+                    value={form.objective}
+                    onChange={(event) => updateForm({ objective: event.target.value })}
+                    placeholder="e.g. Research the trade-offs of three database options and produce a decision memo"
+                    maxLength={100_000}
+                    style={{ minHeight: 92 }}
+                  />
+                </Field>
+
+                <div>
+                  <div className="small" style={{ fontWeight: 620, marginBottom: 8 }}>
+                    Collaboration strategy
+                  </div>
+                  <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 8 }}>
+                    {STRATEGIES.map((strategy) => {
+                      const Icon = strategy.icon;
+                      const selected = form.strategy === strategy.value;
+                      return (
+                        <button
+                          key={strategy.value}
+                          type="button"
+                          className={`card card-pad ${selected ? 'reveal' : ''}`}
+                          onClick={() => updateForm({ strategy: strategy.value })}
+                          style={{
+                            cursor: 'pointer',
+                            textAlign: 'left',
+                            borderColor: selected ? 'rgba(94,234,212,0.5)' : undefined,
+                            background: selected ? 'rgba(94,234,212,0.06)' : 'var(--bg-soft)',
+                            color: 'inherit',
+                          }}
+                        >
+                          <div className="row-between">
+                            <Icon size={15} style={{ color: selected ? 'var(--accent)' : 'var(--muted)' }} />
+                            {selected && <Badge tone="accent">selected</Badge>}
+                          </div>
+                          <div className="small mt-8" style={{ fontWeight: 650 }}>
+                            {strategy.label}
+                          </div>
+                          <div className="tiny dim mt-8">{strategy.description}</div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {form.strategy === 'review' && (
+                  <Field label="Reviewer agent" hint="must be one of the agent keys below">
+                    <select
+                      className="select"
+                      value={form.reviewAgentKey}
+                      onChange={(event) => updateForm({ reviewAgentKey: event.target.value })}
+                    >
+                      <option value="">Select reviewer</option>
+                      {form.agents.map((agent) => (
+                        <option key={agent.key} value={agent.key}>
+                          {agent.name} ({agent.key})
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                )}
+
+                <div>
+                  <div className="row-between" style={{ marginBottom: 8 }}>
+                    <span className="small" style={{ fontWeight: 620 }}>
+                      Agents
+                    </span>
+                    <span className="tiny dim">
+                      {form.strategy === 'coordinator' ? 'First agent coordinates the team' : 'Each agent runs with its own model and tools'}
+                    </span>
+                  </div>
+                  <AgentEditor agents={form.agents} onChange={(agents) => updateForm({ agents })} />
+                </div>
+
+                <details className="card card-pad" style={{ background: 'var(--bg-soft)' }}>
+                  <summary className="small" style={{ cursor: 'pointer', fontWeight: 620 }}>
+                    Execution limits
+                  </summary>
+                  <div className="form-grid mt-12">
+                    <Field label="Max steps">
+                      <input
+                        className="input"
+                        type="number"
+                        min={1}
+                        value={form.maxSteps}
+                        onChange={(event) => updateForm({ maxSteps: event.target.value })}
+                      />
+                    </Field>
+                    <Field label="Max tokens">
+                      <input
+                        className="input"
+                        type="number"
+                        min={0}
+                        value={form.maxTokens}
+                        onChange={(event) => updateForm({ maxTokens: event.target.value })}
+                      />
+                    </Field>
+                    <Field label="Timeout (ms)">
+                      <input
+                        className="input"
+                        type="number"
+                        min={1000}
+                        value={form.timeoutMs}
+                        onChange={(event) => updateForm({ timeoutMs: event.target.value })}
+                      />
+                    </Field>
+                    <Field label="Retries per task">
+                      <input
+                        className="input"
+                        type="number"
+                        min={0}
+                        max={5}
+                        value={form.retries}
+                        onChange={(event) => updateForm({ retries: event.target.value })}
+                      />
+                    </Field>
+                  </div>
+                </details>
+
+                <div className="row-between">
+                  <span className="tiny dim">
+                    {enabledModels.length
+                      ? 'Runs are recorded with per-task output, usage, cost and agent messages.'
+                      : 'Add a provider and model before launching an orchestration.'}
+                  </span>
+                  <button className="btn btn-primary" onClick={() => void launch()} disabled={busy}>
+                    {busy ? <span className="spinner" /> : <Play size={14} />} Launch orchestration
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {active ? (
+            <>
+              <div className="card">
+                <div className="card-head">
+                  <div style={{ minWidth: 0 }}>
+                    <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+                      <StatusBadge status={active.status} />
+                      <Badge tone="violet">{active.strategy}</Badge>
+                      <span className="tiny dim">
+                        {completedTasks}/{active.tasks.length} tasks · {formatNumber(active.usage.totalTokens)} tokens ·{' '}
+                        {formatCost(active.costUsd)} · {duration(active)}
+                      </span>
+                    </div>
+                    <h3 className="mt-8" style={{ fontSize: 15 }}>
+                      {active.objective}
+                    </h3>
+                    <div className="tiny dim mt-8">
+                      Started {active.startedAt ? timeAgo(active.startedAt) : '—'} ·{' '}
+                      {active.agents.length} agents
+                    </div>
+                  </div>
+                  <div className="row" style={{ gap: 5 }}>
+                    {['queued', 'running'].includes(active.status) ? (
+                      <button className="btn btn-sm btn-danger" onClick={() => void cancel()}>
+                        <Ban size={13} /> Cancel
+                      </button>
+                    ) : (
+                      <button className="btn btn-sm" onClick={() => void restart()}>
+                        <RefreshCw size={13} /> Re-run
+                      </button>
+                    )}
+                    <button className="icon-btn" onClick={() => void remove()} title="Delete run">
+                      <Trash2 />
+                    </button>
+                  </div>
+                </div>
+                <div className="card-body">
+                  {active.result ? (
+                    <>
+                      <div className="section-title">
+                        <CheckCircle2 size={13} style={{ color: 'var(--ok)' }} /> Consolidated result
+                      </div>
+                      <div
+                        className="card card-pad"
+                        style={{ background: 'var(--bg-soft)', maxHeight: 420, overflowY: 'auto' }}
+                      >
+                        <Markdown content={active.result} />
+                      </div>
+                    </>
+                  ) : active.error ? (
+                    <div className="card card-pad" style={{ borderColor: 'rgba(251,113,133,0.35)' }}>
+                      <div className="row" style={{ gap: 7, color: 'var(--danger)' }}>
+                        <XCircle size={15} />
+                        <span className="small" style={{ fontWeight: 620 }}>
+                          Run failed
+                        </span>
+                      </div>
+                      <p className="tiny mono mt-8" style={{ whiteSpace: 'pre-wrap' }}>
+                        {active.error}
+                      </p>
+                    </div>
+                  ) : ['queued', 'running'].includes(active.status) ? (
+                    <div className="row" style={{ gap: 10 }}>
+                      <Spinner />
+                      <span className="small muted">
+                        The team is executing. Tasks and messages update live via SSE.
+                      </span>
+                    </div>
+                  ) : (
+                    <span className="small muted">No result was produced.</span>
+                  )}
+                </div>
+              </div>
+
+              <div className="card">
+                <div className="card-head">
+                  <div className="tabs" style={{ margin: 0, borderBottom: 0 }}>
+                    <button className={`tab ${tab === 'tasks' ? 'active' : ''}`} onClick={() => setTab('tasks')}>
+                      Tasks ({active.tasks.length})
+                    </button>
+                    <button
+                      className={`tab ${tab === 'messages' ? 'active' : ''}`}
+                      onClick={() => setTab('messages')}
+                    >
+                      Agent messages ({active.messages.length})
+                    </button>
+                  </div>
+                  <Badge tone={active.status === 'running' ? 'accent' : 'neutral'} dot>
+                    {active.status === 'running' ? 'live' : 'recorded'}
+                  </Badge>
+                </div>
+                <div className="card-body">
+                  {tab === 'tasks' ? (
+                    active.tasks.length ? (
+                      <div className="timeline">
+                        {active.tasks.map((task, index) => (
+                          <div
+                            className={`tl-item ${
+                              task.status === 'succeeded'
+                                ? 'ok'
+                                : task.status === 'failed'
+                                  ? 'fail'
+                                  : task.status === 'running'
+                                    ? 'run'
+                                    : ''
+                            }`}
+                            key={task.id}
+                          >
+                            <div className="tl-marker">{index + 1}</div>
+                            <div className="tl-card">
+                              <div className="tl-head">
+                                <div style={{ minWidth: 0 }}>
+                                  <div className="tl-title truncate">{task.title}</div>
+                                  <div className="tiny dim">
+                                    {task.agentName} ({task.agentKey}) · attempt {task.attempts || 1}
+                                  </div>
+                                </div>
+                                <StatusBadge status={task.status} />
+                              </div>
+                              {task.error && <div className="error-text mt-8">{task.error}</div>}
+                              {task.output && (
+                                <div className="tl-body">
+                                  <Markdown content={task.output} />
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <EmptyState icon={<Activity />} title="No tasks yet" description="Tasks appear as the orchestrator plans work." />
+                    )
+                  ) : active.messages.length ? (
+                    <div className="message-feed">
+                      {active.messages.map((message) => (
+                        <div className="feed-msg" key={message.id}>
+                          <div className="feed-msg-head">
+                            <BrainCircuit size={12} />
+                            <strong>{message.fromAgent}</strong>
+                            {message.toAgent && (
+                              <>
+                                <ArrowRight size={11} /> <strong>{message.toAgent}</strong>
+                              </>
+                            )}
+                            <Badge tone="blue">{message.kind}</Badge>
+                          </div>
+                          <div className="feed-msg-body">{message.content}</div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <EmptyState
+                      icon={<MessageCircle />}
+                      title="No agent messages"
+                      description="Inter-agent communication is recorded here when agents delegate or share context."
+                    />
+                  )}
+                </div>
+              </div>
+            </>
+          ) : (
+            <div className="card">
+              <EmptyState
+                icon={<Workflow />}
+                title="No orchestration selected"
+                description="Launch a team or pick a previous run. Every strategy reports per-task status, usage and the consolidated result."
+              />
+            </div>
+          )}
+        </section>
+      </div>
+    </>
+  );
+}

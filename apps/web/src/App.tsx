@@ -1,0 +1,154 @@
+import { Component, useEffect, type ErrorInfo, type ReactNode } from 'react';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import type { SettingsView } from '@hacinghub/shared';
+import { api } from './api';
+import { AuthProvider, PlatformProvider, ToastProvider, useAuth } from './store';
+import { applyTheme } from './lib/theme';
+import { Layout } from './components/Layout';
+import { Login } from './pages/Login';
+import { Dashboard } from './pages/Dashboard';
+import { MultiChat } from './pages/MultiChat';
+import { Comparison } from './pages/Comparison';
+import { Orchestration } from './pages/Orchestration';
+import { AgentSystems } from './pages/AgentSystems';
+import { AgentSystemEditor } from './pages/AgentSystemEditor';
+import { Providers } from './pages/Providers';
+import { Tools } from './pages/Tools';
+import { Usage } from './pages/Usage';
+import { Settings } from './pages/Settings';
+
+function Splash() {
+  return (
+    <div
+      style={{
+        minHeight: '100vh',
+        display: 'grid',
+        placeItems: 'center',
+        background: 'var(--bg)',
+        position: 'relative',
+        zIndex: 1,
+      }}
+    >
+      <div className="col" style={{ alignItems: 'center', gap: 14 }}>
+        <div className="brand-mark" style={{ width: 52, height: 52, fontSize: 19 }}>
+          HH
+        </div>
+        <div className="brand-name" style={{ fontSize: 18 }}>
+          HacingHub
+        </div>
+        <span className="spinner" />
+        <span className="tiny dim">Connecting to the control room…</span>
+      </div>
+    </div>
+  );
+}
+
+function ThemeSync() {
+  const { user } = useAuth();
+  useEffect(() => {
+    if (!user) {
+      applyTheme('dark');
+      return;
+    }
+    let cancelled = false;
+    void api<SettingsView>('/settings')
+      .then((settings) => {
+        if (!cancelled) applyTheme(settings.theme);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
+  return null;
+}
+
+function Protected({ children }: { children: ReactNode }) {
+  const { user, ready } = useAuth();
+  const location = useLocation();
+  if (!ready) return <Splash />;
+  if (!user) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+  return <>{children}</>;
+}
+
+function PublicOnly({ children }: { children: ReactNode }) {
+  const { user, ready } = useAuth();
+  if (!ready) return <Splash />;
+  if (user) return <Navigate to="/" replace />;
+  return <>{children}</>;
+}
+
+class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
+  override state = { error: null as Error | null };
+
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+
+  override componentDidCatch(error: Error, info: ErrorInfo) {
+    console.error('HacingHub UI error', error, info);
+  }
+
+  override render() {
+    if (this.state.error) {
+      return (
+        <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', padding: 24 }}>
+          <div className="card card-pad" style={{ maxWidth: 520 }}>
+            <div className="eyebrow">Interface error</div>
+            <h2 style={{ fontSize: 18 }}>Something broke while rendering this view</h2>
+            <p className="small muted mt-8">{this.state.error.message}</p>
+            <button className="btn btn-primary mt-16" onClick={() => window.location.reload()}>
+              Reload HacingHub
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+export function App() {
+  return (
+    <ErrorBoundary>
+      <BrowserRouter>
+        <ToastProvider>
+          <AuthProvider>
+            <PlatformProvider>
+              <ThemeSync />
+              <Routes>
+                <Route
+                  path="/login"
+                  element={
+                    <PublicOnly>
+                      <Login />
+                    </PublicOnly>
+                  }
+                />
+                <Route
+                  element={
+                    <Protected>
+                      <Layout />
+                    </Protected>
+                  }
+                >
+                  <Route index element={<Dashboard />} />
+                  <Route path="chat" element={<MultiChat />} />
+                  <Route path="compare" element={<Comparison />} />
+                  <Route path="orchestrate" element={<Orchestration />} />
+                  <Route path="systems" element={<AgentSystems />} />
+                  <Route path="systems/:id" element={<AgentSystemEditor />} />
+                  <Route path="providers" element={<Providers />} />
+                  <Route path="tools" element={<Tools />} />
+                  <Route path="usage" element={<Usage />} />
+                  <Route path="settings" element={<Settings />} />
+                </Route>
+                <Route path="*" element={<Navigate to="/" replace />} />
+              </Routes>
+            </PlatformProvider>
+          </AuthProvider>
+        </ToastProvider>
+      </BrowserRouter>
+    </ErrorBoundary>
+  );
+}

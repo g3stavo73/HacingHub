@@ -1,0 +1,140 @@
+const TOKEN_KEY = 'hacinghub.token';
+
+export function getToken(): string | null {
+  return localStorage.getItem(TOKEN_KEY);
+}
+
+export function setToken(token: string | null): void {
+  if (token) localStorage.setItem(TOKEN_KEY, token);
+  else localStorage.removeItem(TOKEN_KEY);
+}
+
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    public code: string,
+    message: string,
+    public details?: unknown,
+  ) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
+
+interface RequestOptions {
+  method?: string;
+  body?: unknown;
+  signal?: AbortSignal;
+  auth?: boolean;
+}
+
+async function request(path: string, options: RequestOptions = {}): Promise<Response> {
+  const headers: Record<string, string> = {};
+  if (options.body !== undefined) headers['content-type'] = 'application/json';
+  if (options.auth !== false) {
+    const token = getToken();
+    if (token) headers.authorization = `Bearer ${token}`;
+  }
+  const response = await fetch(`/api${path}`, {
+    method: options.method ?? (options.body === undefined ? 'GET' : 'POST'),
+    headers,
+    body: options.body === undefined ? undefined : JSON.stringify(options.body),
+    signal: options.signal,
+  });
+  if (!response.ok) {
+    let code = 'request_failed';
+    let message = `Request failed with HTTP ${response.status}`;
+    let details: unknown;
+    try {
+      const body = (await response.json()) as { error?: { code?: string; message?: string; details?: unknown } };
+      code = body.error?.code ?? code;
+      message = body.error?.message ?? message;
+      details = body.error?.details;
+    } catch {
+      /* non-JSON error body */
+    }
+    if (response.status === 401) {
+      setToken(null);
+      window.dispatchEvent(new CustomEvent('hacinghub:unauthorized'));
+    }
+    throw new ApiError(response.status, code, message, details);
+  }
+  return response;
+}
+
+export async function api<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const response = await request(path, options);
+  if (response.status === 204) return undefined as T;
+  return (await response.json()) as T;
+}
+
+export async function downloadFile(path: string, filename: string): Promise<void> {
+  const response = await request(path);
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
+}
+
+export interface SseHandlers {
+  onEvent: (event: string, data: unknown) => void;
+  onError?: (error: Error) => void;
+}
+
+export async function streamSse(
+  path: string,
+  options: RequestOptions,
+  handlers: SseHandlers,
+): Promise<void> {
+  try {
+    const response = await request(path, {
+      ...options,
+      method: options.method ?? (options.body === undefined ? 'GET' : 'POST'),
+    });
+    const reader = response.body?.getReader();
+    if (!reader) throw new Error('Streaming is not supported by this browser');
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let closed = false;
+    while (!closed) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, '\n');
+      let separator = buffer.indexOf('\n\n');
+      while (separator !== -1) {
+        const block = buffer.slice(0, separator);
+        buffer = buffer.slice(separator + 2);
+        separator = buffer.indexOf('\n\n');
+        if (!block.trim() || block.startsWith(':')) continue;
+        let event = 'message';
+        const dataLines: string[] = [];
+        for (const line of block.split('\n')) {
+          if (line.startsWith('event:')) event = line.slice(6).trim();
+          else if (line.startsWith('data:')) dataLines.push(line.slice(5).trimStart());
+        }
+        if (dataLines.length === 0) continue;
+        let data: unknown = dataLines.join('\n');
+        try {
+          data = JSON.parse(dataLines.join('\n'));
+        } catch {
+          /* keep raw string */
+        }
+        handlers.onEvent(event, data);
+        if (event === 'done' || event === 'error' || event === 'run_finished') {
+          // The server closes these streams itself; keep reading until EOF.
+        }
+      }
+    }
+    closed = true;
+    await reader.cancel().catch(() => undefined);
+  } catch (error) {
+    if ((error as Error).name === 'AbortError') return;
+    handlers.onError?.(error as Error);
+    throw error;
+  }
+}

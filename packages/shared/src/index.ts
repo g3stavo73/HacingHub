@@ -1,0 +1,654 @@
+import { z } from 'zod';
+
+/* ------------------------------------------------------------------ */
+/* Primitives                                                          */
+/* ------------------------------------------------------------------ */
+
+export const idSchema = z.string().min(1).max(64);
+export const isoDateSchema = z.string().datetime();
+
+export const roleSchema = z.enum(['admin', 'user']);
+export type Role = z.infer<typeof roleSchema>;
+
+export const paginationSchema = z.object({
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+  offset: z.coerce.number().int().min(0).default(0),
+});
+
+export interface Page<T> {
+  items: T[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+/* ------------------------------------------------------------------ */
+/* Auth                                                                */
+/* ------------------------------------------------------------------ */
+
+export const registerSchema = z.object({
+  email: z.string().email().max(254),
+  password: z.string().min(10).max(200),
+  name: z.string().min(1).max(80),
+});
+export type RegisterInput = z.infer<typeof registerSchema>;
+
+export const loginSchema = z.object({
+  email: z.string().email().max(254),
+  password: z.string().min(1).max(200),
+});
+export type LoginInput = z.infer<typeof loginSchema>;
+
+export interface PublicUser {
+  id: string;
+  email: string;
+  name: string;
+  role: Role;
+  createdAt: string;
+}
+
+export interface AuthSession {
+  token: string;
+  user: PublicUser;
+  expiresAt: string;
+}
+
+export interface ApiKeyView {
+  id: string;
+  name: string;
+  prefix: string;
+  createdAt: string;
+  lastUsedAt: string | null;
+  revokedAt: string | null;
+}
+
+/* ------------------------------------------------------------------ */
+/* Providers & models                                                  */
+/* ------------------------------------------------------------------ */
+
+export const providerKindSchema = z.enum([
+  'openai',
+  'anthropic',
+  'gemini',
+  'mock',
+  'external',
+]);
+export type ProviderKind = z.infer<typeof providerKindSchema>;
+
+export const providerInputSchema = z.object({
+  name: z.string().min(1).max(80),
+  kind: providerKindSchema,
+  baseUrl: z.string().url().max(500).optional(),
+  apiKey: z.string().max(4000).optional(),
+  organization: z.string().max(200).optional(),
+  headers: z.record(z.string().max(200), z.string().max(2000)).optional(),
+  config: z.record(z.unknown()).optional(),
+  enabled: z.boolean().optional(),
+});
+export type ProviderInput = z.infer<typeof providerInputSchema>;
+
+export interface ProviderView {
+  id: string;
+  name: string;
+  kind: ProviderKind;
+  baseUrl: string | null;
+  organization: string | null;
+  headers: Record<string, string>;
+  config: Record<string, unknown>;
+  enabled: boolean;
+  hasCredential: boolean;
+  credentialHint: string | null;
+  createdAt: string;
+  updatedAt: string;
+  modelCount: number;
+}
+
+export const capabilitySchema = z.enum([
+  'streaming',
+  'tools',
+  'vision',
+  'json',
+  'reasoning',
+]);
+export type Capability = z.infer<typeof capabilitySchema>;
+
+export const modelInputSchema = z.object({
+  providerId: idSchema,
+  modelId: z.string().min(1).max(200),
+  displayName: z.string().min(1).max(120),
+  contextWindow: z.number().int().min(0).max(100_000_000).default(0),
+  maxOutputTokens: z.number().int().min(0).max(10_000_000).default(0),
+  inputPricePerMTok: z.number().min(0).max(1_000_000).default(0),
+  outputPricePerMTok: z.number().min(0).max(1_000_000).default(0),
+  capabilities: z.array(capabilitySchema).default(['streaming']),
+  enabled: z.boolean().default(true),
+  metadata: z.record(z.unknown()).optional(),
+});
+export type ModelInput = z.infer<typeof modelInputSchema>;
+
+export interface ModelView {
+  id: string;
+  providerId: string;
+  providerName: string;
+  providerKind: ProviderKind;
+  modelId: string;
+  displayName: string;
+  contextWindow: number;
+  maxOutputTokens: number;
+  inputPricePerMTok: number;
+  outputPricePerMTok: number;
+  capabilities: Capability[];
+  enabled: boolean;
+  metadata: Record<string, unknown>;
+  createdAt: string;
+}
+
+export interface DiscoveredModel {
+  modelId: string;
+  displayName: string;
+  contextWindow?: number;
+  maxOutputTokens?: number;
+  capabilities?: Capability[];
+  metadata?: Record<string, unknown>;
+}
+
+/* ------------------------------------------------------------------ */
+/* Chat                                                                */
+/* ------------------------------------------------------------------ */
+
+export const chatRoleSchema = z.enum(['system', 'user', 'assistant', 'tool']);
+export type ChatRole = z.infer<typeof chatRoleSchema>;
+
+export interface ChatMessage {
+  role: ChatRole;
+  content: string;
+  name?: string;
+}
+
+export const chatParamsSchema = z.object({
+  temperature: z.number().min(0).max(2).optional(),
+  topP: z.number().min(0).max(1).optional(),
+  maxTokens: z.number().int().min(1).max(1_000_000).optional(),
+  stop: z.array(z.string().max(200)).max(8).optional(),
+});
+export type ChatParams = z.infer<typeof chatParamsSchema>;
+
+export const conversationInputSchema = z.object({
+  title: z.string().min(1).max(200).optional(),
+  modelRecordId: idSchema.optional(),
+  systemPrompt: z.string().max(50_000).optional(),
+  params: chatParamsSchema.optional(),
+  pinned: z.boolean().optional(),
+});
+export type ConversationInput = z.infer<typeof conversationInputSchema>;
+
+export const conversationPatchSchema = conversationInputSchema.partial().extend({
+  archived: z.boolean().optional(),
+});
+export type ConversationPatch = z.infer<typeof conversationPatchSchema>;
+
+export interface Usage {
+  inputTokens: number;
+  outputTokens: number;
+  totalTokens: number;
+}
+
+export interface MessageView {
+  id: string;
+  conversationId: string;
+  role: ChatRole;
+  content: string;
+  model: string | null;
+  provider: string | null;
+  usage: Usage | null;
+  usageEstimated: boolean;
+  costUsd: number | null;
+  latencyMs: number | null;
+  error: string | null;
+  createdAt: string;
+}
+
+export interface ConversationView {
+  id: string;
+  title: string;
+  modelRecordId: string | null;
+  model: ModelView | null;
+  systemPrompt: string;
+  params: ChatParams;
+  pinned: boolean;
+  archived: boolean;
+  messageCount: number;
+  totalCostUsd: number;
+  lastMessageAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ConversationDetail extends ConversationView {
+  messages: MessageView[];
+}
+
+export const sendMessageSchema = z.object({
+  content: z.string().min(1).max(400_000),
+  modelRecordId: idSchema.optional(),
+  params: chatParamsSchema.optional(),
+});
+export type SendMessageInput = z.infer<typeof sendMessageSchema>;
+
+/* ------------------------------------------------------------------ */
+/* Comparison                                                          */
+/* ------------------------------------------------------------------ */
+
+export const comparisonInputSchema = z.object({
+  title: z.string().min(1).max(200).optional(),
+  prompt: z.string().min(1).max(100_000),
+  systemPrompt: z.string().max(50_000).optional(),
+  modelRecordIds: z.array(idSchema).min(1).max(12),
+  params: chatParamsSchema.optional(),
+});
+export type ComparisonInput = z.infer<typeof comparisonInputSchema>;
+
+export type ComparisonStatus = 'pending' | 'running' | 'completed' | 'failed' | 'cancelled';
+export type ResponseStatus = 'pending' | 'running' | 'succeeded' | 'failed' | 'cancelled';
+
+export interface EvaluationMetric {
+  key: string;
+  label: string;
+  value: number;
+  unit: string;
+  higherIsBetter: boolean;
+}
+
+export interface ResponseEvaluation {
+  metrics: EvaluationMetric[];
+  summary: string;
+  evaluator: string;
+  computedAt: string;
+}
+
+export interface ComparisonResponseView {
+  id: string;
+  comparisonId: string;
+  modelRecordId: string;
+  providerName: string;
+  modelName: string;
+  providerKind: ProviderKind;
+  status: ResponseStatus;
+  content: string;
+  usage: Usage | null;
+  usageEstimated: boolean;
+  latencyMs: number | null;
+  ttftMs: number | null;
+  costUsd: number | null;
+  finishReason: string | null;
+  error: string | null;
+  rating: number | null;
+  evaluation: ResponseEvaluation | null;
+  createdAt: string;
+}
+
+export interface ComparisonView {
+  id: string;
+  title: string;
+  prompt: string;
+  systemPrompt: string;
+  params: ChatParams;
+  status: ComparisonStatus;
+  responses: ComparisonResponseView[];
+  createdAt: string;
+  completedAt: string | null;
+}
+
+export const ratingSchema = z.object({ rating: z.number().int().min(1).max(5) });
+
+/* ------------------------------------------------------------------ */
+/* Agents & orchestration                                              */
+/* ------------------------------------------------------------------ */
+
+export const toolPermissionModeSchema = z.enum(['user_defined', 'agent_decides', 'hybrid']);
+export type ToolPermissionMode = z.infer<typeof toolPermissionModeSchema>;
+
+export const agentSpecSchema = z.object({
+  key: z.string().min(1).max(60).regex(/^[a-zA-Z0-9_-]+$/),
+  name: z.string().min(1).max(80),
+  role: z.string().max(200).default(''),
+  instructions: z.string().max(50_000).default(''),
+  modelRecordId: idSchema,
+  tools: z.array(z.string().max(60)).max(64).default([]),
+  permissionMode: toolPermissionModeSchema.default('user_defined'),
+  deniedTools: z.array(z.string().max(60)).max(64).default([]),
+  preApprovedTools: z.array(z.string().max(60)).max(64).default([]),
+  maxToolCalls: z.number().int().min(0).max(100).default(8),
+});
+export type AgentSpec = z.infer<typeof agentSpecSchema>;
+
+export const orchestrationStrategySchema = z.enum([
+  'sequential',
+  'parallel',
+  'coordinator',
+  'collaborative',
+  'review',
+]);
+export type OrchestrationStrategy = z.infer<typeof orchestrationStrategySchema>;
+
+export const runLimitsSchema = z.object({
+  maxSteps: z.number().int().min(1).max(200).default(24),
+  maxTokens: z.number().int().min(0).max(10_000_000).default(400_000),
+  timeoutMs: z.number().int().min(1000).max(3_600_000).default(600_000),
+  maxToolCalls: z.number().int().min(0).max(500).default(60),
+  retries: z.number().int().min(0).max(5).default(1),
+});
+export type RunLimits = z.infer<typeof runLimitsSchema>;
+
+export const orchestrationInputSchema = z.object({
+  objective: z.string().min(1).max(100_000),
+  strategy: orchestrationStrategySchema.default('sequential'),
+  agents: z.array(agentSpecSchema).min(1).max(12),
+  limits: runLimitsSchema.default({}),
+  reviewAgentKey: z.string().max(60).optional(),
+  metadata: z.record(z.unknown()).optional(),
+});
+export type OrchestrationInput = z.infer<typeof orchestrationInputSchema>;
+
+export type RunStatus =
+  | 'queued'
+  | 'running'
+  | 'paused'
+  | 'succeeded'
+  | 'failed'
+  | 'cancelled';
+export type TaskStatus =
+  | 'pending'
+  | 'running'
+  | 'waiting_approval'
+  | 'succeeded'
+  | 'failed'
+  | 'skipped'
+  | 'cancelled';
+
+export interface TaskView {
+  id: string;
+  agentKey: string;
+  agentName: string;
+  title: string;
+  instruction: string;
+  status: TaskStatus;
+  attempts: number;
+  output: string | null;
+  error: string | null;
+  usage: Usage | null;
+  dependsOn: string[];
+  startedAt: string | null;
+  finishedAt: string | null;
+}
+
+export interface RunEventView {
+  seq: number;
+  type: string;
+  payload: Record<string, unknown>;
+  createdAt: string;
+}
+
+export interface AgentMessageView {
+  id: string;
+  fromAgent: string;
+  toAgent: string | null;
+  kind: string;
+  content: string;
+  createdAt: string;
+}
+
+export interface OrchestrationRunView {
+  id: string;
+  objective: string;
+  strategy: OrchestrationStrategy;
+  status: RunStatus;
+  agents: AgentSpec[];
+  limits: RunLimits;
+  tasks: TaskView[];
+  messages: AgentMessageView[];
+  result: string | null;
+  error: string | null;
+  usage: Usage;
+  costUsd: number;
+  startedAt: string | null;
+  finishedAt: string | null;
+  createdAt: string;
+}
+
+/* ------------------------------------------------------------------ */
+/* Customized agent systems                                            */
+/* ------------------------------------------------------------------ */
+
+export const agentEdgeSchema = z.object({
+  from: z.string().min(1).max(60),
+  to: z.string().min(1).max(60),
+  kind: z.enum(['delegate', 'review', 'inform']).default('delegate'),
+});
+export type AgentEdge = z.infer<typeof agentEdgeSchema>;
+
+export const agentSystemConfigSchema = z.object({
+  topology: z.enum(['custom', 'centralized', 'decentralized', 'hierarchical']).default('custom'),
+  entryAgentKey: z.string().min(1).max(60),
+  agents: z.array(agentSpecSchema).min(1).max(16),
+  edges: z.array(agentEdgeSchema).max(64).default([]),
+  limits: runLimitsSchema.default({}),
+  maxHops: z.number().int().min(1).max(50).default(12),
+  completionCondition: z.string().max(2000).default(''),
+  failurePolicy: z.enum(['abort', 'continue', 'retry']).default('abort'),
+  review: z
+    .object({
+      enabled: z.boolean().default(false),
+      reviewerKey: z.string().max(60).optional(),
+      maxRounds: z.number().int().min(1).max(5).default(1),
+    })
+    .default({ enabled: false, maxRounds: 1 }),
+});
+export type AgentSystemConfig = z.infer<typeof agentSystemConfigSchema>;
+
+export const agentSystemInputSchema = z.object({
+  name: z.string().min(1).max(120),
+  description: z.string().max(2000).default(''),
+  config: agentSystemConfigSchema,
+});
+export type AgentSystemInput = z.infer<typeof agentSystemInputSchema>;
+
+export interface AgentSystemView {
+  id: string;
+  name: string;
+  description: string;
+  config: AgentSystemConfig;
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AgentStepView {
+  id: string;
+  agentKey: string;
+  agentName: string;
+  hop: number;
+  status: string;
+  input: string;
+  output: string | null;
+  usage: Usage | null;
+  toolCalls: string[];
+  startedAt: string | null;
+  finishedAt: string | null;
+}
+
+export interface AgentSystemRunView {
+  id: string;
+  systemId: string;
+  systemName: string;
+  objective: string;
+  status: RunStatus;
+  config: AgentSystemConfig;
+  steps: AgentStepView[];
+  messages: AgentMessageView[];
+  result: string | null;
+  error: string | null;
+  usage: Usage;
+  costUsd: number;
+  startedAt: string | null;
+  finishedAt: string | null;
+  createdAt: string;
+}
+
+/* ------------------------------------------------------------------ */
+/* Tools                                                               */
+/* ------------------------------------------------------------------ */
+
+export type ToolSensitivity = 'low' | 'medium' | 'high';
+
+export interface ToolView {
+  slug: string;
+  name: string;
+  category: string;
+  description: string;
+  sensitivity: ToolSensitivity;
+  requiresApproval: boolean;
+  enabled: boolean;
+  inputSchema: Record<string, unknown>;
+  execution: 'in_process' | 'python_worker' | 'network';
+}
+
+export interface ToolInvocationView {
+  id: string;
+  runId: string | null;
+  agentKey: string | null;
+  tool: string;
+  args: Record<string, unknown>;
+  status: string;
+  result: string | null;
+  error: string | null;
+  durationMs: number | null;
+  decision: Record<string, unknown> | null;
+  approvalId: string | null;
+  createdAt: string;
+}
+
+export interface ApprovalView {
+  id: string;
+  runId: string | null;
+  agentKey: string | null;
+  tool: string;
+  argsPreview: string;
+  status: 'pending' | 'approved' | 'denied' | 'expired';
+  reason: string | null;
+  createdAt: string;
+  decidedAt: string | null;
+}
+
+/* ------------------------------------------------------------------ */
+/* Usage & settings                                                    */
+/* ------------------------------------------------------------------ */
+
+export interface UsageSummary {
+  inputTokens: number;
+  outputTokens: number;
+  totalTokens: number;
+  costUsd: number;
+  requests: number;
+  bySource: Array<{ source: string; requests: number; tokens: number; costUsd: number }>;
+  byModel: Array<{ model: string; provider: string; requests: number; tokens: number; costUsd: number }>;
+}
+
+export interface UsagePoint {
+  bucket: string;
+  requests: number;
+  tokens: number;
+  costUsd: number;
+}
+
+export interface SettingsView {
+  theme: 'dark' | 'light' | 'system';
+  defaultModelRecordId: string | null;
+  webSearch: {
+    kind: 'none' | 'tavily' | 'searxng';
+    url: string;
+    hasKey: boolean;
+  };
+  retentionDays: number;
+}
+
+export const settingsPatchSchema = z.object({
+  theme: z.enum(['dark', 'light', 'system']).optional(),
+  defaultModelRecordId: idSchema.nullable().optional(),
+  webSearch: z
+    .object({
+      kind: z.enum(['none', 'tavily', 'searxng']),
+      url: z.string().max(500).optional(),
+      apiKey: z.string().max(4000).optional(),
+    })
+    .optional(),
+  retentionDays: z.number().int().min(1).max(3650).optional(),
+});
+export type SettingsPatch = z.infer<typeof settingsPatchSchema>;
+
+/* ------------------------------------------------------------------ */
+/* SSE event envelope                                                  */
+/* ------------------------------------------------------------------ */
+
+export interface StreamEvent<T = Record<string, unknown>> {
+  event: string;
+  data: T;
+}
+
+export type ChatStreamEvent =
+  | { event: 'start'; data: { messageId: string; model: string; provider: string } }
+  | { event: 'delta'; data: { text: string } }
+  | { event: 'usage'; data: { usage: Usage; costUsd: number; latencyMs: number } }
+  | { event: 'done'; data: { message: MessageView } }
+  | { event: 'error'; data: { message: string; code: string } };
+
+/* ------------------------------------------------------------------ */
+/* Helpers                                                             */
+/* ------------------------------------------------------------------ */
+
+export function emptyUsage(): Usage {
+  return { inputTokens: 0, outputTokens: 0, totalTokens: 0 };
+}
+
+export function defaultRunLimits(): RunLimits {
+  return { maxSteps: 24, maxTokens: 400_000, timeoutMs: 600_000, maxToolCalls: 60, retries: 1 };
+}
+
+export function emptyAgentSystemConfig(): AgentSystemConfig {
+  return {
+    topology: 'custom',
+    entryAgentKey: '',
+    agents: [],
+    edges: [],
+    limits: defaultRunLimits(),
+    maxHops: 12,
+    completionCondition: '',
+    failurePolicy: 'abort',
+    review: { enabled: false, maxRounds: 1 },
+  };
+}
+
+export function addUsage(a: Usage, b: Usage): Usage {
+  return {
+    inputTokens: a.inputTokens + b.inputTokens,
+    outputTokens: a.outputTokens + b.outputTokens,
+    totalTokens: a.totalTokens + b.totalTokens,
+  };
+}
+
+export function computeCost(
+  usage: Usage,
+  inputPricePerMTok: number,
+  outputPricePerMTok: number,
+): number {
+  return (
+    (usage.inputTokens / 1_000_000) * inputPricePerMTok +
+    (usage.outputTokens / 1_000_000) * outputPricePerMTok
+  );
+}
+
+/** Rough token estimate used only when a provider returns no usage data. */
+export function estimateTokens(text: string): number {
+  if (!text) return 0;
+  return Math.max(1, Math.ceil(text.length / 4));
+}

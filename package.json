@@ -1,0 +1,33 @@
+{
+  "name": "hacinghub",
+  "version": "0.1.0",
+  "private": true,
+  "description": "HacingHub \u2014 multi-model AI platform for chat, comparison, orchestration, providers and custom agent systems",
+  "license": "Apache-2.0",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=22.5"
+  },
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "dev:api": "npm run dev -w @hacinghub/api",
+    "dev:web": "npm run dev -w @hacinghub/web",
+    "build": "npm run build -w @hacinghub/shared && npm run build -w @hacinghub/api && npm run build -w @hacinghub/web && npm run webhost:build",
+    "typecheck": "npm run typecheck -w @hacinghub/shared && npm run typecheck -w @hacinghub/api && npm run typecheck -w @hacinghub/web",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "start": "npm run start -w @hacinghub/api",
+    "webhost:build": "dotnet build services/web-host/HacingHub.WebHost.csproj -c Release --nologo",
+    "webhost:start": "dotnet run --project services/web-host/HacingHub.WebHost.csproj -c Release --no-build --no-launch-profile",
+    "webhost": "npm run build -w @hacinghub/web && dotnet run --project services/web-host/HacingHub.WebHost.csproj --no-launch-profile"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vitest": "^3.0.0"
+  }
+}

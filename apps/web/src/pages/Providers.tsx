@@ -1,0 +1,808 @@
+import { useEffect, useMemo, useState } from 'react';
+import {
+  Activity,
+  Cloud,
+  DownloadCloud,
+  KeyRound,
+  Lock,
+  Plus,
+  RefreshCw,
+  Server,
+  ShieldCheck,
+  Sparkles,
+  Trash2,
+  Wifi,
+} from 'lucide-react';
+import type { Capability, DiscoveredModel, ModelView, ProviderKind, ProviderView } from '@hacinghub/shared';
+import { api } from '../api';
+import { usePlatform, useToast } from '../store';
+import { Badge, EmptyState, ErrorBanner, Field, Modal, PageHead, Spinner, Toggle } from '../components/ui';
+import { formatCost, formatNumber, timeAgo } from '../lib/format';
+
+const KINDS: Array<{
+  kind: ProviderKind;
+  label: string;
+  description: string;
+  baseUrl: string;
+  needsKey: boolean;
+}> = [
+  {
+    kind: 'openai',
+    label: 'OpenAI',
+    description: 'Chat Completions API and compatible endpoints',
+    baseUrl: 'https://api.openai.com/v1',
+    needsKey: true,
+  },
+  {
+    kind: 'anthropic',
+    label: 'Anthropic',
+    description: 'Claude Messages API',
+    baseUrl: 'https://api.anthropic.com',
+    needsKey: true,
+  },
+  {
+    kind: 'gemini',
+    label: 'Google Gemini',
+    description: 'Gemini generateContent API',
+    baseUrl: 'https://generativelanguage.googleapis.com',
+    needsKey: true,
+  },
+  {
+    kind: 'mock',
+    label: 'Mock provider',
+    description: 'Deterministic local responses for development and tests',
+    baseUrl: 'mock://local',
+    needsKey: false,
+  },
+  {
+    kind: 'external',
+    label: 'External adapter',
+    description: 'Delegate wire formats to the PHP provider gateway or another host',
+    baseUrl: 'http://127.0.0.1:12200',
+    needsKey: false,
+  },
+];
+
+const CAPABILITIES: Capability[] = ['streaming', 'tools', 'vision', 'json', 'reasoning'];
+
+interface ProviderForm {
+  name: string;
+  kind: ProviderKind;
+  baseUrl: string;
+  apiKey: string;
+  organization: string;
+  remoteKind: string;
+  remoteBaseUrl: string;
+}
+
+interface ModelForm {
+  modelId: string;
+  displayName: string;
+  contextWindow: string;
+  maxOutputTokens: string;
+  inputPricePerMTok: string;
+  outputPricePerMTok: string;
+  capabilities: Capability[];
+}
+
+const EMPTY_MODEL: ModelForm = {
+  modelId: '',
+  displayName: '',
+  contextWindow: '',
+  maxOutputTokens: '',
+  inputPricePerMTok: '',
+  outputPricePerMTok: '',
+  capabilities: ['streaming'],
+};
+
+export function Providers() {
+  const { providers, models, refreshModels, refreshStats } = usePlatform();
+  const { push } = useToast();
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [addOpen, setAddOpen] = useState(false);
+  const [form, setForm] = useState<ProviderForm>({
+    name: '',
+    kind: 'openai',
+    baseUrl: KINDS[0]?.baseUrl ?? '',
+    apiKey: '',
+    organization: '',
+    remoteKind: 'openai',
+    remoteBaseUrl: '',
+  });
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const [testing, setTesting] = useState<string | null>(null);
+  const [testResults, setTestResults] = useState<Record<string, { ok: boolean; detail: string; latencyMs?: number }>>({});
+  const [discoverOpen, setDiscoverOpen] = useState(false);
+  const [discoveries, setDiscoveries] = useState<Array<DiscoveredModel & { alreadyRegistered?: boolean }>>([]);
+  const [discovering, setDiscovering] = useState(false);
+  const [addingDiscovered, setAddingDiscovered] = useState(false);
+  const [modelOpen, setModelOpen] = useState(false);
+  const [modelForm, setModelForm] = useState<ModelForm>(EMPTY_MODEL);
+  const [addingModel, setAddingModel] = useState(false);
+
+  const selected = providers.find((provider) => provider.id === selectedId) ?? providers[0] ?? null;
+  const selectedModels = useMemo(
+    () => models.filter((model) => model.providerId === selected?.id),
+    [models, selected?.id],
+  );
+
+  useEffect(() => {
+    if (!selectedId && providers[0]) setSelectedId(providers[0].id);
+  }, [providers, selectedId]);
+
+  const chooseKind = (kind: ProviderKind) => {
+    const definition = KINDS.find((entry) => entry.kind === kind);
+    setForm((current) => ({
+      ...current,
+      kind,
+      baseUrl: definition?.baseUrl ?? '',
+      name: current.name || definition?.label || '',
+    }));
+  };
+
+  const createProvider = async () => {
+    setSaving(true);
+    setError(null);
+    try {
+      const body: Record<string, unknown> = {
+        name: form.name.trim(),
+        kind: form.kind,
+        baseUrl: form.baseUrl.trim() || undefined,
+        apiKey: form.apiKey.trim() || undefined,
+        organization: form.organization.trim() || undefined,
+      };
+      if (form.kind === 'external') {
+        body.config = {
+          remoteKind: form.remoteKind,
+          remoteBaseUrl: form.remoteBaseUrl.trim() || undefined,
+        };
+      }
+      const created = await api<ProviderView>('/providers', { method: 'POST', body });
+      await refreshModels();
+      await refreshStats();
+      setSelectedId(created.id);
+      setAddOpen(false);
+      setForm({ ...form, name: '', apiKey: '', organization: '', remoteBaseUrl: '' });
+      push('success', 'Provider registered', created.name);
+    } catch (caught) {
+      setError(caught);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const testProvider = async (provider: ProviderView) => {
+    setTesting(provider.id);
+    try {
+      const result = await api<{ ok: boolean; detail: string; latencyMs?: number }>(`/providers/${provider.id}/test`, {
+        method: 'POST',
+      });
+      setTestResults((current) => ({ ...current, [provider.id]: result }));
+      push(result.ok ? 'success' : 'error', result.ok ? 'Provider reachable' : 'Provider test failed', result.detail);
+    } catch (caught) {
+      setError(caught);
+    } finally {
+      setTesting(null);
+    }
+  };
+
+  const toggleProvider = async (provider: ProviderView) => {
+    try {
+      await api(`/providers/${provider.id}`, { method: 'PATCH', body: { enabled: !provider.enabled } });
+      await refreshModels();
+    } catch (caught) {
+      setError(caught);
+    }
+  };
+
+  const removeProvider = async (provider: ProviderView) => {
+    if (!window.confirm(`Delete “${provider.name}” and all of its models?`)) return;
+    try {
+      await api(`/providers/${provider.id}`, { method: 'DELETE' });
+      await refreshModels();
+      await refreshStats();
+      setSelectedId(null);
+      push('success', 'Provider deleted');
+    } catch (caught) {
+      setError(caught);
+    }
+  };
+
+  const openDiscover = async (provider: ProviderView) => {
+    setDiscoverOpen(true);
+    setDiscovering(true);
+    setDiscoveries([]);
+    setSelectedId(provider.id);
+    try {
+      const result = await api<{ models: Array<DiscoveredModel & { alreadyRegistered?: boolean }> }>(
+        `/providers/${provider.id}/discover-models`,
+        { method: 'POST' },
+      );
+      setDiscoveries(result.models);
+      if (result.models.length === 0) push('info', 'No models discovered', 'This adapter may not expose a model list.');
+    } catch (caught) {
+      setError(caught);
+      setDiscoverOpen(false);
+    } finally {
+      setDiscovering(false);
+    }
+  };
+
+  const addDiscovered = async (model: DiscoveredModel & { alreadyRegistered?: boolean }) => {
+    if (!selected) return;
+    setAddingDiscovered(true);
+    try {
+      await api(`/providers/${selected.id}/models`, {
+        method: 'POST',
+        body: {
+          modelId: model.modelId,
+          displayName: model.displayName,
+          contextWindow: model.contextWindow ?? 0,
+          maxOutputTokens: model.maxOutputTokens ?? 0,
+          capabilities: model.capabilities ?? ['streaming'],
+          metadata: model.metadata ?? {},
+        },
+      });
+      setDiscoveries((current) =>
+        current.map((entry) => (entry.modelId === model.modelId ? { ...entry, alreadyRegistered: true } : entry)),
+      );
+      await refreshModels();
+      push('success', 'Model registered', model.displayName);
+    } catch (caught) {
+      setError(caught);
+    } finally {
+      setAddingDiscovered(false);
+    }
+  };
+
+  const addModel = async () => {
+    if (!selected) return;
+    setAddingModel(true);
+    try {
+      await api(`/providers/${selected.id}/models`, {
+        method: 'POST',
+        body: {
+          modelId: modelForm.modelId.trim(),
+          displayName: modelForm.displayName.trim() || modelForm.modelId.trim(),
+          contextWindow: Number(modelForm.contextWindow) || 0,
+          maxOutputTokens: Number(modelForm.maxOutputTokens) || 0,
+          inputPricePerMTok: Number(modelForm.inputPricePerMTok) || 0,
+          outputPricePerMTok: Number(modelForm.outputPricePerMTok) || 0,
+          capabilities: modelForm.capabilities,
+          enabled: true,
+        },
+      });
+      await refreshModels();
+      setModelOpen(false);
+      setModelForm(EMPTY_MODEL);
+      push('success', 'Model registered');
+    } catch (caught) {
+      setError(caught);
+    } finally {
+      setAddingModel(false);
+    }
+  };
+
+  const toggleModel = async (model: ModelView) => {
+    try {
+      await api(`/models/${model.id}`, { method: 'PATCH', body: { enabled: !model.enabled } });
+      await refreshModels();
+    } catch (caught) {
+      setError(caught);
+    }
+  };
+
+  const removeModel = async (model: ModelView) => {
+    if (!window.confirm(`Remove model “${model.displayName}”?`)) return;
+    try {
+      await api(`/models/${model.id}`, { method: 'DELETE' });
+      await refreshModels();
+      push('success', 'Model removed');
+    } catch (caught) {
+      setError(caught);
+    }
+  };
+
+  return (
+    <>
+      <PageHead
+        eyebrow="2.4 · Providers"
+        title="Provider and model registry"
+        description="HacingHub normalizes different wire formats behind a common adapter contract. Register a provider, verify connectivity, discover models and control exactly which models are available."
+        actions={
+          <button className="btn btn-primary" onClick={() => setAddOpen(true)}>
+            <Plus /> Add provider
+          </button>
+        }
+      />
+
+      {error && (
+        <div style={{ marginBottom: 14 }}>
+          <ErrorBanner error={error} onRetry={() => void refreshModels()} />
+        </div>
+      )}
+
+      <div className="run-layout" style={{ gridTemplateColumns: '360px minmax(0, 1fr)' }}>
+        <aside className="col" style={{ gap: 9 }}>
+          <div className="row-between">
+            <div className="section-title" style={{ margin: 0 }}>
+              Connected providers
+            </div>
+            <Badge>{providers.length}</Badge>
+          </div>
+          {providers.length ? (
+            providers.map((provider) => {
+              const test = testResults[provider.id];
+              return (
+                <div
+                  key={provider.id}
+                  className={`card card-pad clickable ${selected?.id === provider.id ? 'reveal' : ''}`}
+                  onClick={() => setSelectedId(provider.id)}
+                  style={{
+                    borderColor: selected?.id === provider.id ? 'rgba(94,234,212,0.45)' : undefined,
+                    background:
+                      selected?.id === provider.id
+                        ? 'linear-gradient(120deg, rgba(94,234,212,0.07), var(--panel))'
+                        : undefined,
+                  }}
+                >
+                  <div className="row-between" style={{ alignItems: 'flex-start' }}>
+                    <div className="row" style={{ gap: 9 }}>
+                      <div className="tool-icon" style={{ width: 32, height: 32 }}>
+                        {provider.kind === 'mock' ? <Sparkles /> : provider.kind === 'external' ? <Server /> : <Cloud />}
+                      </div>
+                      <div>
+                        <div className="small" style={{ fontWeight: 650 }}>
+                          {provider.name}
+                        </div>
+                        <div className="tiny dim">{KINDS.find((kind) => kind.kind === provider.kind)?.label ?? provider.kind}</div>
+                      </div>
+                    </div>
+                    <Badge tone={provider.enabled ? 'ok' : 'neutral'} dot>
+                      {provider.enabled ? 'enabled' : 'disabled'}
+                    </Badge>
+                  </div>
+                  <div className="row mt-8" style={{ gap: 5, flexWrap: 'wrap' }}>
+                    <Badge tone="blue">{provider.modelCount} models</Badge>
+                    <Badge tone={provider.hasCredential ? 'ok' : 'warn'}>
+                      <KeyRound size={10} /> {provider.hasCredential ? provider.credentialHint ?? 'credential set' : 'no key'}
+                    </Badge>
+                  </div>
+                  {(test || provider.baseUrl) && (
+                    <div className="tiny dim mt-8 truncate">
+                      {test ? `${test.ok ? '✓' : '✕'} ${test.detail}` : provider.baseUrl}
+                    </div>
+                  )}
+                  <div className="row" style={{ gap: 4, marginTop: 9 }} onClick={(event) => event.stopPropagation()}>
+                    <button className="btn btn-sm" onClick={() => void testProvider(provider)} disabled={testing === provider.id}>
+                      {testing === provider.id ? <span className="spinner" /> : <Activity size={12} />} Test
+                    </button>
+                    <button className="btn btn-sm" onClick={() => void openDiscover(provider)}>
+                      <DownloadCloud size={12} /> Discover
+                    </button>
+                    <button className="icon-btn" title="Enable/disable" onClick={() => void toggleProvider(provider)}>
+                      <ShieldCheck />
+                    </button>
+                    <button className="icon-btn" title="Delete" onClick={() => void removeProvider(provider)}>
+                      <Trash2 />
+                    </button>
+                  </div>
+                </div>
+              );
+            })
+          ) : (
+            <div className="card">
+              <EmptyState
+                icon={<Cloud />}
+                title="No providers"
+                description="Start with the mock provider to explore the platform, or connect a real API."
+                action={
+                  <button className="btn btn-primary btn-sm" onClick={() => setAddOpen(true)}>
+                    Add provider
+                  </button>
+                }
+              />
+            </div>
+          )}
+        </aside>
+
+        <section className="col" style={{ gap: 16 }}>
+          {selected ? (
+            <>
+              <div className="card">
+                <div className="card-head">
+                  <div>
+                    <h3>{selected.name}</h3>
+                    <div className="tiny dim">
+                      {selected.kind} · created {timeAgo(selected.createdAt)} · updated {timeAgo(selected.updatedAt)}
+                    </div>
+                  </div>
+                  <div className="row" style={{ gap: 5 }}>
+                    <Toggle on={selected.enabled} onChange={() => void toggleProvider(selected)} label="Enable provider" />
+                    <button className="btn btn-sm" onClick={() => setModelOpen(true)}>
+                      <Plus size={12} /> Add model manually
+                    </button>
+                  </div>
+                </div>
+                <div className="card-body">
+                  <div className="grid grid-3">
+                    <div>
+                      <div className="stat-label">Endpoint</div>
+                      <div className="small mono truncate">{selected.baseUrl ?? 'adapter default'}</div>
+                    </div>
+                    <div>
+                      <div className="stat-label">Credential</div>
+                      <div className="small">
+                        {selected.hasCredential ? (
+                          <span className="row" style={{ gap: 5 }}>
+                            <Lock size={12} style={{ color: 'var(--ok)' }} /> encrypted at rest
+                          </span>
+                        ) : (
+                          'not configured'
+                        )}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="stat-label">Models</div>
+                      <div className="small">{selected.modelCount}</div>
+                    </div>
+                  </div>
+                  {selected.kind === 'external' && (
+                    <div className="card card-pad mt-12" style={{ background: 'var(--bg-soft)' }}>
+                      <div className="tiny dim">
+                        External adapter host. The gateway receives a normalized envelope and returns content,
+                        usage and finish reason. Remote kind: {String(selected.config.remoteKind ?? 'openai')}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="card">
+                <div className="card-head">
+                  <h3>Models</h3>
+                  <div className="row" style={{ gap: 5 }}>
+                    <Badge>{selectedModels.length}</Badge>
+                    <button className="btn btn-sm btn-ghost" onClick={() => void openDiscover(selected)}>
+                      <RefreshCw size={12} /> Discover
+                    </button>
+                  </div>
+                </div>
+                <div className="table-wrap">
+                  {selectedModels.length ? (
+                    <table className="table">
+                      <thead>
+                        <tr>
+                          <th>Model</th>
+                          <th>Context</th>
+                          <th>Max out</th>
+                          <th>In / out price</th>
+                          <th>Capabilities</th>
+                          <th>Enabled</th>
+                          <th />
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {selectedModels.map((model) => (
+                          <tr key={model.id}>
+                            <td>
+                              <div className="small" style={{ fontWeight: 620 }}>
+                                {model.displayName}
+                              </div>
+                              <div className="tiny dim mono">{model.modelId}</div>
+                            </td>
+                            <td className="num">{formatNumber(model.contextWindow)}</td>
+                            <td className="num">{formatNumber(model.maxOutputTokens)}</td>
+                            <td className="num">
+                              {formatCost(model.inputPricePerMTok)} / {formatCost(model.outputPricePerMTok)}
+                            </td>
+                            <td>
+                              <div className="chip-list">
+                                {model.capabilities.map((capability) => (
+                                  <Badge key={capability} tone="blue">
+                                    {capability}
+                                  </Badge>
+                                ))}
+                              </div>
+                            </td>
+                            <td>
+                              <Toggle on={model.enabled} onChange={() => void toggleModel(model)} label="Enable model" />
+                            </td>
+                            <td>
+                              <button className="icon-btn" onClick={() => void removeModel(model)} title="Remove model">
+                                <Trash2 />
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  ) : (
+                    <EmptyState
+                      icon={<Wifi />}
+                      title="No models registered"
+                      description="Discover models from the provider or add one manually with its context window and pricing."
+                      action={
+                        <button className="btn btn-sm btn-primary" onClick={() => void openDiscover(selected)}>
+                          Discover models
+                        </button>
+                      }
+                    />
+                  )}
+                </div>
+              </div>
+            </>
+          ) : (
+            <div className="card">
+              <EmptyState icon={<Server />} title="Select a provider" description="Provider details and models appear here." />
+            </div>
+          )}
+        </section>
+      </div>
+
+      <Modal
+        open={addOpen}
+        onClose={() => setAddOpen(false)}
+        title="Register a provider"
+        wide
+        footer={
+          <>
+            <button className="btn" onClick={() => setAddOpen(false)}>
+              Cancel
+            </button>
+            <button className="btn btn-primary" onClick={() => void createProvider()} disabled={!form.name.trim() || saving}>
+              {saving ? <span className="spinner" /> : 'Register provider'}
+            </button>
+          </>
+        }
+      >
+        <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 8, marginBottom: 16 }}>
+          {KINDS.map((kind) => (
+            <button
+              key={kind.kind}
+              type="button"
+              className="card card-pad"
+              onClick={() => chooseKind(kind.kind)}
+              style={{
+                cursor: 'pointer',
+                textAlign: 'left',
+                color: 'inherit',
+                borderColor: form.kind === kind.kind ? 'rgba(94,234,212,0.5)' : undefined,
+                background: form.kind === kind.kind ? 'rgba(94,234,212,0.06)' : 'var(--bg-soft)',
+              }}
+            >
+              <div className="small" style={{ fontWeight: 650 }}>
+                {kind.label}
+              </div>
+              <div className="tiny dim mt-8">{kind.description}</div>
+            </button>
+          ))}
+        </div>
+        <div className="form-grid">
+          <Field label="Display name" full>
+            <input
+              className="input"
+              value={form.name}
+              onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))}
+              placeholder="Production OpenAI"
+              maxLength={80}
+            />
+          </Field>
+          <Field label="Base URL" hint="override only if needed" full>
+            <input
+              className="input mono"
+              value={form.baseUrl}
+              onChange={(event) => setForm((current) => ({ ...current, baseUrl: event.target.value }))}
+              placeholder={KINDS.find((kind) => kind.kind === form.kind)?.baseUrl}
+            />
+          </Field>
+          {KINDS.find((kind) => kind.kind === form.kind)?.needsKey && (
+            <Field label="API key" hint="encrypted before storage" full>
+              <input
+                className="input"
+                type="password"
+                value={form.apiKey}
+                onChange={(event) => setForm((current) => ({ ...current, apiKey: event.target.value }))}
+                placeholder="sk-…"
+                autoComplete="off"
+              />
+            </Field>
+          )}
+          {form.kind === 'openai' && (
+            <Field label="Organization" hint="optional" full>
+              <input
+                className="input"
+                value={form.organization}
+                onChange={(event) => setForm((current) => ({ ...current, organization: event.target.value }))}
+                placeholder="org-…"
+              />
+            </Field>
+          )}
+          {form.kind === 'external' && (
+            <>
+              <Field label="Remote provider kind">
+                <select
+                  className="select"
+                  value={form.remoteKind}
+                  onChange={(event) => setForm((current) => ({ ...current, remoteKind: event.target.value }))}
+                >
+                  <option value="openai">OpenAI-compatible</option>
+                  <option value="ollama">Ollama</option>
+                </select>
+              </Field>
+              <Field label="Remote base URL">
+                <input
+                  className="input mono"
+                  value={form.remoteBaseUrl}
+                  onChange={(event) => setForm((current) => ({ ...current, remoteBaseUrl: event.target.value }))}
+                  placeholder="http://127.0.0.1:11434"
+                />
+              </Field>
+            </>
+          )}
+        </div>
+      </Modal>
+
+      <Modal
+        open={discoverOpen}
+        onClose={() => setDiscoverOpen(false)}
+        title={`Discover models${selected ? ` · ${selected.name}` : ''}`}
+        wide
+        footer={
+          <button className="btn" onClick={() => setDiscoverOpen(false)}>
+            Close
+          </button>
+        }
+      >
+        {discovering ? (
+          <Spinner label="Asking the provider for its model catalog" />
+        ) : discoveries.length ? (
+          <div className="col" style={{ gap: 6 }}>
+            {discoveries.map((model) => (
+              <div className="row-between card card-pad" key={model.modelId} style={{ background: 'var(--bg-soft)' }}>
+                <div style={{ minWidth: 0 }}>
+                  <div className="small" style={{ fontWeight: 620 }}>
+                    {model.displayName}
+                  </div>
+                  <div className="tiny dim mono truncate">{model.modelId}</div>
+                  <div className="chip-list mt-8">
+                    {(model.capabilities ?? ['streaming']).map((capability) => (
+                      <Badge key={capability} tone="blue">
+                        {capability}
+                      </Badge>
+                    ))}
+                    {model.contextWindow ? <Badge>{formatNumber(model.contextWindow)} ctx</Badge> : null}
+                  </div>
+                </div>
+                {model.alreadyRegistered ? (
+                  <Badge tone="ok">registered</Badge>
+                ) : (
+                  <button
+                    className="btn btn-sm btn-primary"
+                    onClick={() => void addDiscovered(model)}
+                    disabled={addingDiscovered}
+                  >
+                    <Plus size={12} /> Add
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        ) : (
+          <EmptyState
+            icon={<DownloadCloud />}
+            title="No models discovered"
+            description="This provider did not return a model list. Add a model manually instead."
+          />
+        )}
+      </Modal>
+
+      <Modal
+        open={modelOpen}
+        onClose={() => setModelOpen(false)}
+        title={`Add model${selected ? ` · ${selected.name}` : ''}`}
+        footer={
+          <>
+            <button className="btn" onClick={() => setModelOpen(false)}>
+              Cancel
+            </button>
+            <button
+              className="btn btn-primary"
+              onClick={() => void addModel()}
+              disabled={!modelForm.modelId.trim() || addingModel}
+            >
+              {addingModel ? <span className="spinner" /> : 'Add model'}
+            </button>
+          </>
+        }
+      >
+        <div className="form-grid">
+          <Field label="Model ID" hint="provider's identifier">
+            <input
+              className="input mono"
+              value={modelForm.modelId}
+              onChange={(event) => setModelForm((current) => ({ ...current, modelId: event.target.value }))}
+              placeholder="gpt-4o-mini"
+            />
+          </Field>
+          <Field label="Display name">
+            <input
+              className="input"
+              value={modelForm.displayName}
+              onChange={(event) => setModelForm((current) => ({ ...current, displayName: event.target.value }))}
+              placeholder="GPT-4o mini"
+            />
+          </Field>
+          <Field label="Context window">
+            <input
+              className="input"
+              type="number"
+              min={0}
+              value={modelForm.contextWindow}
+              onChange={(event) => setModelForm((current) => ({ ...current, contextWindow: event.target.value }))}
+              placeholder="128000"
+            />
+          </Field>
+          <Field label="Max output tokens">
+            <input
+              className="input"
+              type="number"
+              min={0}
+              value={modelForm.maxOutputTokens}
+              onChange={(event) => setModelForm((current) => ({ ...current, maxOutputTokens: event.target.value }))}
+              placeholder="8192"
+            />
+          </Field>
+          <Field label="Input $ / MTok">
+            <input
+              className="input"
+              type="number"
+              min={0}
+              step="0.01"
+              value={modelForm.inputPricePerMTok}
+              onChange={(event) => setModelForm((current) => ({ ...current, inputPricePerMTok: event.target.value }))}
+              placeholder="0.15"
+            />
+          </Field>
+          <Field label="Output $ / MTok">
+            <input
+              className="input"
+              type="number"
+              min={0}
+              step="0.01"
+              value={modelForm.outputPricePerMTok}
+              onChange={(event) => setModelForm((current) => ({ ...current, outputPricePerMTok: event.target.value }))}
+              placeholder="0.60"
+            />
+          </Field>
+          <Field label="Capabilities" full>
+            <div className="chip-list">
+              {CAPABILITIES.map((capability) => {
+                const active = modelForm.capabilities.includes(capability);
+                return (
+                  <button
+                    key={capability}
+                    type="button"
+                    className={`badge ${active ? 'badge-blue' : ''}`}
+                    style={{ cursor: 'pointer', height: 25 }}
+                    onClick={() =>
+                      setModelForm((current) => ({
+                        ...current,
+                        capabilities: active
+                          ? current.capabilities.filter((value) => value !== capability)
+                          : [...current.capabilities, capability],
+                      }))
+                    }
+                  >
+                    {capability}
+                  </button>
+                );
+              })}
+            </div>
+          </Field>
+        </div>
+      </Modal>
+    </>
+  );
+}
