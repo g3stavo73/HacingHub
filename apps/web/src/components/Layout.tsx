@@ -16,7 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth, usePlatform, useToast } from '../store';
-import { initials } from '../lib/format';
+import { UserAvatar } from './ui';
 
 const NAV = [
   {
@@ -90,11 +90,14 @@ function ServiceCluster() {
 
 export function Layout() {
   const [open, setOpen] = useState(false);
-  const { user, logout } = useAuth();
+  const { user, socialProfile, logout } = useAuth();
   const { services } = usePlatform();
   const { toasts, dismiss } = useToast();
   const location = useLocation();
   const navigate = useNavigate();
+  // Social-only session (no server yet): fall back to the Firebase account.
+  const displayName = user?.name ?? socialProfile?.displayName ?? 'Operator';
+  const displayEmail = user?.email ?? socialProfile?.email ?? '';
 
   useEffect(() => {
     setOpen(false);
@@ -157,12 +160,12 @@ export function Layout() {
           </div>
           <div className="divider" style={{ margin: '2px 0' }} />
           <div className="row" style={{ gap: 9 }}>
-            <div className="agent-avatar">{initials(user?.name ?? 'HH')}</div>
+            <UserAvatar name={displayName} photoUrl={socialProfile?.photoUrl} size={28} />
             <div className="grow" style={{ minWidth: 0 }}>
               <div className="small truncate" style={{ fontWeight: 620 }}>
-                {user?.name ?? 'Operator'}
+                {displayName}
               </div>
-              <div className="tiny dim truncate">{user?.email}</div>
+              <div className="tiny dim truncate">{displayEmail}</div>
             </div>
             <button
               className="icon-btn"
@@ -194,9 +197,7 @@ export function Layout() {
           <div className="topbar-actions">
             <ServiceCluster />
             <div className="row" style={{ gap: 8 }}>
-              <div className="agent-avatar" title={user?.email}>
-                {initials(user?.name ?? 'HH')}
-              </div>
+              <UserAvatar name={displayName} photoUrl={socialProfile?.photoUrl} size={28} />
             </div>
           </div>
         </header>

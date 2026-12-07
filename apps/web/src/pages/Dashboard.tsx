@@ -1,9 +1,10 @@
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
   Boxes,
   Columns3,
   Gauge,
+  LogOut,
   MessagesSquare,
   Plug,
   ShieldAlert,
@@ -11,8 +12,9 @@ import {
   Workflow,
   Wrench,
 } from 'lucide-react';
-import { usePlatform } from '../store';
-import { Badge, PageHead, Stat, StatusBadge } from '../components/ui';
+import { useAuth, usePlatform } from '../store';
+import { Badge, PageHead, Stat, StatusBadge, UserAvatar } from '../components/ui';
+import { ServerConnect } from '../components/ServerConnect';
 import { formatCost, formatNumber, timeAgo } from '../lib/format';
 
 const EXPERIENCES = [
@@ -62,27 +64,115 @@ const EXPERIENCES = [
 
 export function Dashboard() {
   const { stats, services, models, providers } = usePlatform();
+  const { user, socialProfile, serverConnected, logout } = useAuth();
+  const navigate = useNavigate();
   const counts = stats?.counts;
   const hasModels = models.some((model) => model.enabled);
+  const memberSince = user?.createdAt
+    ? new Date(user.createdAt).toLocaleDateString('pt-BR', {
+        day: '2-digit',
+        month: 'long',
+        year: 'numeric',
+      })
+    : null;
+  // Without a HacingHub user there is no account card from the backend —
+  // show the Firebase social account that actually signed in.
+  const accountName = user?.name ?? socialProfile?.displayName ?? 'Conta social';
+  const accountEmail = user?.email ?? socialProfile?.email ?? '';
+  const showAccount = Boolean(user || socialProfile);
 
   return (
     <>
       <PageHead
-        eyebrow="Control room"
-        title="HacingHub overview"
-        description="Five product experiences, one shared runtime. Connect providers, run independent conversations, compare models, orchestrate teams and compose your own agent architectures."
+        eyebrow="Sala de controle"
+        title="Visão geral do HacingHub"
+        description="Cinco experiências, um só runtime. Conecte provedores, rode conversas independentes, compare modelos, orquestre equipes e componha suas próprias arquiteturas de agentes."
         actions={
           <>
             <Link className="btn btn-primary" to="/chat">
-              <MessagesSquare /> New conversation
+              <MessagesSquare /> Nova conversa
             </Link>
             <Link className="btn" to="/compare">
-              <Columns3 /> Run comparison
+              <Columns3 /> Comparar modelos
             </Link>
           </>
         }
       />
 
+      {/* Signed-in account: only what the session actually proves. The
+          provider and photo come from the Firebase session (see store.tsx);
+          without one, the account is a local email/password account. With
+          a social login and no server yet, the Firebase account is shown
+          on its own — there is no HacingHub user to display. */}
+      {showAccount && (
+        <section className="card card-pad account-card" aria-label="Sua conta">
+          <UserAvatar name={accountName} photoUrl={socialProfile?.photoUrl} size={52} />
+          <div className="grow" style={{ minWidth: 0 }}>
+            <div className="row wrap" style={{ gap: 8 }}>
+              <h2 className="account-name">{accountName}</h2>
+              {user && (
+                <Badge tone={user.role === 'admin' ? 'violet' : 'neutral'}>
+                  {user.role === 'admin' ? 'Administrador' : 'Usuário'}
+                </Badge>
+              )}
+              <Badge tone={socialProfile ? 'accent' : 'neutral'} dot={Boolean(socialProfile)}>
+                {socialProfile ? `Conta ${socialProfile.providerLabel}` : 'E-mail e senha'}
+              </Badge>
+              {!serverConnected && (
+                <Badge tone="warn" dot>
+                  Sem servidor
+                </Badge>
+              )}
+            </div>
+            <div className="small muted truncate">{accountEmail}</div>
+            <div className="tiny dim">
+              {socialProfile
+                ? `Login social via Firebase (${socialProfile.providerLabel}) nesta sessão.`
+                : 'Conta local desta instalação — nenhum login social ativo nesta sessão.'}
+              {memberSince ? ` Membro desde ${memberSince}.` : ''}
+              {!serverConnected &&
+                ' Nenhum servidor HacingHub conectado — conecte um abaixo para liberar a plataforma.'}
+            </div>
+          </div>
+          <button
+            className="btn"
+            type="button"
+            onClick={() => {
+              logout();
+              navigate('/login');
+            }}
+          >
+            <LogOut /> Sair
+          </button>
+        </section>
+      )}
+
+      {/* No server yet: the connect step lives here, on home — not on the
+          login screen. Until a server is connected, platform data is
+          honestly absent (no stats, no fake zeros) and the page says what
+          connecting unlocks. */}
+      {!serverConnected && (
+        <>
+          <ServerConnect />
+          <section className="card card-pad" style={{ marginTop: 16 }} aria-label="O que o servidor libera">
+            <h3 style={{ fontSize: 14 }}>O que fica disponível depois de conectar</h3>
+            <p className="tiny muted" style={{ marginTop: 4 }}>
+              Sem servidor, esta página mostra apenas a sua conta. Depois de conectar, aparecem
+              aqui os números reais da plataforma e as experiências abaixo.
+            </p>
+            <div className="chip-list" style={{ marginTop: 10 }}>
+              {EXPERIENCES.map((experience) => (
+                <span className="badge badge-neutral" key={experience.title}>
+                  {experience.title}
+                </span>
+              ))}
+            </div>
+          </section>
+        </>
+      )}
+
+      {serverConnected && (
+        <>
       <section className="hero">
         <div className="eyebrow">Platform online</div>
         <h1>Every model, every provider, every agent — in one operating surface.</h1>
@@ -311,6 +401,8 @@ export function Dashboard() {
           </div>
         </div>
       </div>
+        </>
+      )}
     </>
   );
 }

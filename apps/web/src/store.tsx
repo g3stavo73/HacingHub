@@ -8,19 +8,34 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { signOut } from 'firebase/auth';
+import { onAuthStateChanged, signOut } from 'firebase/auth';
 import type { AuthSession, ModelView, ProviderView, PublicUser, ToolView } from '@hacinghub/shared';
-import { api, getToken, setToken } from './api';
-import { firebaseAuth } from './firebase';
+import { api, getApiBase, getToken, hasServer, isStandaloneBuild, setApiBase, setToken } from './api';
+import { firebaseAuth, socialProfileFromFirebaseUser, type SocialProfile } from './firebase';
 
 interface AuthState {
   user: PublicUser | null;
   token: string | null;
   ready: boolean;
+  /** Social account behind the current Firebase session, if any. */
+  socialProfile: SocialProfile | null;
+  /** True when API calls have a server to reach (see api.hasServer). */
+  serverConnected: boolean;
+  /** Save a HacingHub server origin (persisted in this browser). */
+  setServer: (origin: string) => void;
+  /** Drop the saved server override; the HacingHub session is cleared, the Firebase session stays. */
+  disconnectServer: () => void;
   login: (email: string, password: string) => Promise<void>;
   register: (name: string, email: string, password: string) => Promise<void>;
-  /** Exchange a Firebase ID token for a HacingHub session (social sign-in). */
-  loginWithFirebase: (idToken: string) => Promise<void>;
+  /**
+   * Exchange a Firebase ID token for a HacingHub session (social sign-in).
+   * Returns true when the exchange ran. When no server is configured the
+   * token is NOT exchanged — the Firebase session itself is the login and
+   * the caller lands on home in the "no server connected yet" state.
+   */
+  loginWithFirebase: (idToken: string) => Promise<boolean>;
+  /** Exchange the current Firebase session's token, if there is a server. */
+  exchangeFirebaseSession: () => Promise<boolean>;
   logout: () => void;
 }
 
@@ -29,12 +44,60 @@ const AuthContext = createContext<AuthState | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<PublicUser | null>(null);
   const [token, setTokenState] = useState<string | null>(getToken());
-  const [ready, setReady] = useState(false);
+  const [sessionReady, setSessionReady] = useState(false);
+  const [firebaseReady, setFirebaseReady] = useState(false);
+  const [socialProfile, setSocialProfile] = useState<SocialProfile | null>(null);
+  const [apiBase, setApiBaseState] = useState<string>(getApiBase());
+  // `ready` waits for both the HacingHub session bootstrap and the first
+  // Firebase auth state, so a returning social user is not bounced to
+  // /login while the Firebase session is still loading.
+  const ready = sessionReady && firebaseReady;
+  const serverConnected = !isStandaloneBuild() || apiBase.trim() !== '';
+
+  const setServer = useCallback((origin: string) => {
+    setApiBase(origin);
+    setApiBaseState(getApiBase());
+  }, []);
+
+  const disconnectServer = useCallback(() => {
+    setApiBase(null);
+    setApiBaseState(getApiBase());
+    // The HacingHub session belongs to the old server; the Firebase
+    // session stays, so the user lands back in the no-server home state.
+    setToken(null);
+    setTokenState(null);
+    setUser(null);
+  }, []);
+
+  // Keep the social profile in sync with the Firebase session, so the
+  // home page can show the provider and avatar that actually signed in.
+  // A local email/password login has no Firebase user, so the profile
+  // stays null and the UI falls back to the HacingHub account.
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(firebaseAuth, (firebaseUser) => {
+      setSocialProfile(socialProfileFromFirebaseUser(firebaseUser));
+      setFirebaseReady(true);
+    });
+    return unsubscribe;
+  }, []);
+
+  // The API origin can change from the connect card (home/settings) while
+  // the app is running; re-read it so `serverConnected` follows.
+  useEffect(() => {
+    const onApiBaseChanged = () => setApiBaseState(getApiBase());
+    window.addEventListener('hacinghub:api-base-changed', onApiBaseChanged);
+    return () => window.removeEventListener('hacinghub:api-base-changed', onApiBaseChanged);
+  }, []);
 
   useEffect(() => {
     const onUnauthorized = () => {
       setTokenState(null);
       setUser(null);
+      setSocialProfile(null);
+      // The HacingHub session is stale/expired: drop the Firebase session
+      // too, so a later visit does not silently re-authenticate as the
+      // previous social account.
+      void signOut(firebaseAuth).catch(() => undefined);
     };
     window.addEventListener('hacinghub:unauthorized', onUnauthorized);
     return () => window.removeEventListener('hacinghub:unauthorized', onUnauthorized);
@@ -45,7 +108,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const bootstrap = async () => {
       const existing = getToken();
       if (!existing) {
-        setReady(true);
+        setSessionReady(true);
         return;
       }
       try {
@@ -61,7 +124,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setUser(null);
         }
       } finally {
-        if (!cancelled) setReady(true);
+        if (!cancelled) setSessionReady(true);
       }
     };
     void bootstrap();
@@ -71,6 +134,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const login = useCallback(async (email: string, password: string) => {
+    if (!hasServer()) {
+      throw new Error(
+        'O login com e-mail e senha precisa de um servidor HacingHub conectado. Conecte um servidor em “Avançado — trocar servidor” ou entre com Google, Microsoft ou GitHub, que funcionam sem servidor.',
+      );
+    }
     const session = await api<AuthSession>('/auth/login', {
       method: 'POST',
       body: { email, password },
@@ -82,6 +150,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const register = useCallback(async (name: string, email: string, password: string) => {
+    if (!hasServer()) {
+      throw new Error(
+        'Criar uma conta com e-mail e senha precisa de um servidor HacingHub conectado. Conecte um servidor em “Avançado — trocar servidor” ou entre com Google, Microsoft ou GitHub, que funcionam sem servidor.',
+      );
+    }
     const session = await api<AuthSession>('/auth/register', {
       method: 'POST',
       body: { name, email, password },
@@ -92,7 +165,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(session.user);
   }, []);
 
-  const loginWithFirebase = useCallback(async (idToken: string) => {
+  const loginWithFirebase = useCallback(async (idToken: string): Promise<boolean> => {
+    // No server yet: the Firebase session IS the login. Do not block or
+    // error — capture the social profile and let the home page offer the
+    // server connect step. The exchange runs later, once a server exists.
+    setSocialProfile(socialProfileFromFirebaseUser(firebaseAuth.currentUser));
+    if (!hasServer()) return false;
     const session = await api<AuthSession>('/auth/firebase', {
       method: 'POST',
       body: { idToken },
@@ -101,20 +179,55 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setToken(session.token);
     setTokenState(session.token);
     setUser(session.user);
+    return true;
   }, []);
+
+  const exchangeFirebaseSession = useCallback(async (): Promise<boolean> => {
+    const firebaseUser = firebaseAuth.currentUser;
+    if (!firebaseUser) return false;
+    const idToken = await firebaseUser.getIdToken();
+    return loginWithFirebase(idToken);
+  }, [loginWithFirebase]);
 
   const logout = useCallback(() => {
     setToken(null);
     setTokenState(null);
     setUser(null);
+    setSocialProfile(null);
     // Drop the Firebase session too, so the next visit does not silently
     // re-authenticate as the previous social account.
     void signOut(firebaseAuth).catch(() => undefined);
   }, []);
 
   const value = useMemo(
-    () => ({ user, token, ready, login, register, loginWithFirebase, logout }),
-    [user, token, ready, login, register, loginWithFirebase, logout],
+    () => ({
+      user,
+      token,
+      ready,
+      socialProfile,
+      serverConnected,
+      setServer,
+      disconnectServer,
+      login,
+      register,
+      loginWithFirebase,
+      exchangeFirebaseSession,
+      logout,
+    }),
+    [
+      user,
+      token,
+      ready,
+      socialProfile,
+      serverConnected,
+      setServer,
+      disconnectServer,
+      login,
+      register,
+      loginWithFirebase,
+      exchangeFirebaseSession,
+      logout,
+    ],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

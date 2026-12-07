@@ -1,6 +1,40 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { AlertTriangle, Inbox, X } from 'lucide-react';
-import { statusTone, sentenceCase } from '../lib/format';
+import { initials, statusTone, sentenceCase } from '../lib/format';
+
+/**
+ * Account avatar: the provider photo when one was supplied, otherwise
+ * the user's initials. Falls back to initials if the photo fails to load.
+ */
+export function UserAvatar({
+  name,
+  photoUrl,
+  size = 28,
+}: {
+  name: string;
+  photoUrl?: string | null;
+  size?: number;
+}) {
+  const [photoFailed, setPhotoFailed] = useState(false);
+  useEffect(() => setPhotoFailed(false), [photoUrl]);
+  if (photoUrl && !photoFailed) {
+    return (
+      <img
+        className="user-avatar-img"
+        style={{ width: size, height: size, borderRadius: 8 }}
+        src={photoUrl}
+        alt=""
+        referrerPolicy="no-referrer"
+        onError={() => setPhotoFailed(true)}
+      />
+    );
+  }
+  return (
+    <div className="agent-avatar" style={{ width: size, height: size }}>
+      {initials(name || 'HH')}
+    </div>
+  );
+}
 
 export function Badge({
   children,

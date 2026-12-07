@@ -64,17 +64,20 @@ function ThemeSync() {
 }
 
 function Protected({ children }: { children: ReactNode }) {
-  const { user, ready } = useAuth();
+  const { user, socialProfile, ready } = useAuth();
   const location = useLocation();
   if (!ready) return <Splash />;
-  if (!user) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+  // A Firebase-only session (social sign-in without a server yet) is a
+  // real login: it lands on home in the "no server connected yet" state
+  // instead of bouncing back to /login.
+  if (!user && !socialProfile) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
   return <>{children}</>;
 }
 
 function PublicOnly({ children }: { children: ReactNode }) {
-  const { user, ready } = useAuth();
+  const { user, socialProfile, ready } = useAuth();
   if (!ready) return <Splash />;
-  if (user) return <Navigate to="/" replace />;
+  if (user || socialProfile) return <Navigate to="/" replace />;
   return <>{children}</>;
 }
 
