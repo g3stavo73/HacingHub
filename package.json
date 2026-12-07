@@ -1,6 +1,6 @@
 {
   "name": "hacinghub",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "private": true,
   "description": "HacingHub — multi-model AI platform for chat, comparison, orchestration, providers and custom agent systems",
   "license": "Apache-2.0",

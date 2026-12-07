@@ -317,7 +317,7 @@ async function mcpInitialize(
       params: {
         protocolVersion: '2025-03-26',
         capabilities: {},
-        clientInfo: { name: 'HacingHub', version: '0.3.1' },
+        clientInfo: { name: 'HacingHub', version: '0.4.0' },
       },
     },
     null,

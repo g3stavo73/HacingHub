@@ -141,8 +141,8 @@ The [latest release](https://github.com/g3stavo73/HacingHub/releases/latest) pub
 | Linux x64 | `HacingHub-linux-x64.zip` | Portable; bundles the API and web client |
 | macOS Apple silicon | `HacingHub-darwin-arm64.zip` | Unsigned |
 | macOS Intel | `HacingHub-darwin-x64.zip` | Unsigned |
-| Android | `HacingHub-android-0.3.1-debug.apk` | Debug-signed; sideload only |
-| Web / Pages | `hacinghub-pages-0.3.1.zip` | Static client; connect to a HacingHub server |
+| Android | `HacingHub-android-0.4.0-debug.apk` | Debug-signed; sideload only |
+| Web / Pages | `hacinghub-pages-0.4.0.zip` | Static client; connect to a HacingHub server |
 
 The [GitHub Pages site](https://g3stavo73.github.io/HacingHub/) hosts the project overview and the same static client under `/app/`. The desktop packages start their own local server and work without external infrastructure. The Android and static web builds ask for a HacingHub server origin at sign-in; start one locally or deploy the API, then allow the client origins through `HACINGHUB_CORS_ORIGINS`.
 
@@ -169,7 +169,7 @@ The suite runs the real components and fails on syntax-only assumptions.
 | Suite | Checks |
 | --- | --- |
 | TypeScript | Typecheck + production build for shared, API, web and CLI |
-| Vitest | 109 tests: 67 API tests including hosted provider presets, provider OAuth, Firebase and GitHub sign-in, GitHub App JWT/installation-token flows, OpenAI-compatible adapters over HTTP, MCP, terminal execution, SSRF address guards and workspace symlink boundaries; 32 frontend tests; 10 CLI tests |
+| Vitest | 114 tests: 72 API tests including hosted provider presets, provider OAuth, Firebase, GitHub and Hugging Face AI-account sign-in, GitHub App JWT/installation-token flows, OpenAI-compatible adapters over HTTP, MCP, terminal execution, SSRF address guards and workspace symlink boundaries; 32 frontend tests; 10 CLI tests |
 | ASP.NET host | 25 checks: static delivery, caching, SPA fallback, proxy bodies and headers, status propagation, SSE, health, 502 outage |
 | PHP gateway | 32 checks: adapters, SSRF guard, local upstream HTTP, proxy and SSE |
 | .NET policy | 24 tests: tool policy, quotas, graph validation, HTTP surface |
@@ -225,7 +225,7 @@ scripts/                    Development stack and verification entrypoints
 
 ## Security
 
-Authentication uses signed bearer tokens, hashed API keys, optional GitHub sign-in with a verified email, and Firebase social sign-in (Google, Microsoft, GitHub) for project `hacinghub`; the frontend exchanges a verified Firebase ID token at `POST /api/auth/firebase` for the same HacingHub session. Every resource query is scoped by user id. Provider and integration credentials are encrypted with the instance key. Tool calls are authorized by the .NET policy engine, sensitive tools require explicit approval, `http_fetch` blocks private networks by default, and file tools are confined to a per-user workspace. The GitHub App is admin-only by default, writes are disabled until explicitly enabled, and installation tokens never leave the API process. The agent terminal uses a restricted subprocess with a minimal environment, resource limits, blocked privileged operations and full command history. The ASP.NET web host adds frame denial, MIME sniffing protection, referrer and permissions policies, immutable caching for hashed assets and no-cache for the shell.
+Authentication uses signed bearer tokens, hashed API keys, optional GitHub sign-in with a verified email, Firebase social sign-in (Google, Microsoft, GitHub) for project `hacinghub`, and Hugging Face AI-account sign-in with OAuth 2.0 + PKCE. The frontend exchanges a verified Firebase ID token at `POST /api/auth/firebase`, or a one-time Hugging Face code at `POST /api/auth/huggingface/exchange`, for the same HacingHub session. Every resource query is scoped by user id. Provider and integration credentials are encrypted with the instance key. Tool calls are authorized by the .NET policy engine, sensitive tools require explicit approval, `http_fetch` blocks private networks by default, and file tools are confined to a per-user workspace. The GitHub App is admin-only by default, writes are disabled until explicitly enabled, and installation tokens never leave the API process. The agent terminal uses a restricted subprocess with a minimal environment, resource limits, blocked privileged operations and full command history. The ASP.NET web host adds frame denial, MIME sniffing protection, referrer and permissions policies, immutable caching for hashed assets and no-cache for the shell.
 
 Read [docs/authentication.md](docs/authentication.md) for password, API-key and GitHub sign-in details, [docs/github-app.md](docs/github-app.md) for installation-token access, and [docs/security.md](docs/security.md) for the threat model and known gaps. Report vulnerabilities according to [SECURITY.md](SECURITY.md).
 

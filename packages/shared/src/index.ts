@@ -67,6 +67,7 @@ export interface PublicUser {
   role: Role;
   createdAt: string;
   githubLogin: string | null;
+  huggingFaceLogin: string | null;
 }
 
 export interface AuthSession {
@@ -78,6 +79,7 @@ export interface AuthSession {
 export interface AuthProvidersView {
   password: { enabled: boolean };
   github: { enabled: boolean };
+  huggingface: { enabled: boolean };
 }
 
 export interface ApiKeyView {

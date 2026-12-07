@@ -174,6 +174,7 @@ describe('GitHub OAuth sign-in', () => {
     expect(response.json()).toEqual({
       password: { enabled: true },
       github: { enabled: true },
+      huggingface: { enabled: false },
     });
   });
 

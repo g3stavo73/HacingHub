@@ -8,6 +8,7 @@ import {
 } from 'firebase/auth';
 import {
   Boxes,
+  BrainCircuit,
   Columns3,
   Cpu,
   Github,
@@ -17,8 +18,10 @@ import {
   Sparkles,
   Workflow,
 } from 'lucide-react';
+import type { AuthProvidersView } from '@hacinghub/shared';
 import { useAuth, useToast } from '../store';
-import { ApiError, getApiBase, hasServer, setApiBase } from '../api';
+import { ApiError, api, getApiBase, hasServer, setApiBase } from '../api';
+import { getGithubBinding } from '../lib/github';
 import {
   firebaseAuth,
   githubProvider,
@@ -129,6 +132,26 @@ function friendlySocialError(error: unknown): string {
   }
 }
 
+/** Hugging Face sign-in errors returned by the API callback. */
+function friendlyHuggingFaceError(code: string): string {
+  switch (code) {
+    case 'access_denied':
+      return 'O login com Hugging Face foi cancelado.';
+    case 'account_exists':
+      return 'Já existe uma conta com este e-mail. Entre nessa conta e conecte o Hugging Face em Provedores.';
+    case 'email_unavailable':
+      return 'O Hugging Face não retornou um e-mail verificado. Verifique seu e-mail no Hugging Face e tente novamente.';
+    case 'not_configured':
+      return 'O login com Hugging Face não está configurado neste servidor.';
+    case 'missing_code':
+      return 'O Hugging Face não retornou um código de autorização. Tente novamente.';
+    case 'hf_denied':
+      return 'O Hugging Face recusou a autorização.';
+    default:
+      return 'Não foi possível concluir o login com Hugging Face. Tente novamente.';
+  }
+}
+
 /** Backend messages are in English; show the Portuguese equivalent. */
 function friendlyApiError(message: string): string {
   switch (message) {
@@ -160,12 +183,34 @@ export function Login() {
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [socialBusy, setSocialBusy] = useState<string | null>(null);
+  const [hfEnabled, setHfEnabled] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [server, setServer] = useState(getApiBase());
   const { login, register, loginWithFirebase } = useAuth();
   const { push } = useToast();
   const navigate = useNavigate();
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const hfError = params.get('hf_error');
+    if (hfError) {
+      setError(friendlyHuggingFaceError(hfError));
+      params.delete('hf_error');
+      const query = params.toString();
+      window.history.replaceState({}, '', `${window.location.pathname}${query ? `?${query}` : ''}`);
+    }
+    if (!hasServer()) return;
+    let cancelled = false;
+    void api<AuthProvidersView>('/auth/providers', { auth: false })
+      .then((providers) => {
+        if (!cancelled) setHfEnabled(providers.huggingface.enabled);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Complete a redirect-based social sign-in (used when the popup was
   // blocked or the browser does not support popups).
@@ -201,6 +246,25 @@ export function Login() {
       cancelled = true;
     };
   }, [loginWithFirebase, navigate, push]);
+
+  const startHuggingFace = async () => {
+    setError(null);
+    setStatus(null);
+    setBusy(true);
+    setSocialBusy('huggingface');
+    try {
+      const started = await api<{ url: string }>('/auth/huggingface/start', {
+        method: 'POST',
+        body: { redirect: window.location.href, binding: getGithubBinding() },
+        auth: false,
+      });
+      window.location.assign(started.url);
+    } catch (caught) {
+      setError(friendlySocialError(caught));
+      setBusy(false);
+      setSocialBusy(null);
+    }
+  };
 
   const handleSocial = async (provider: FirebaseAuthProvider, id: string) => {
     setError(null);
@@ -330,8 +394,8 @@ export function Login() {
           <h2>{mode === 'login' ? 'Entre na sala de controle' : 'Crie sua conta no HacingHub'}</h2>
           <p className="sub">
             {mode === 'login'
-              ? 'Continue com Google, Microsoft ou GitHub — o login social não precisa de servidor — ou use a conta de e-mail e senha desta instalação.'
-              : 'Suas contas e seus dados ficam dentro desta instalação do HacingHub. Use uma senha com pelo menos 10 caracteres, ou continue com Google, Microsoft ou GitHub.'}
+              ? `Continue com ${hfEnabled ? 'Google, Microsoft, GitHub ou Hugging Face' : 'Google, Microsoft ou GitHub'} — o login social não precisa de servidor — ou use a conta de e-mail e senha desta instalação.`
+              : `Suas contas e seus dados ficam dentro desta instalação do HacingHub. Use uma senha com pelo menos 10 caracteres, ou continue com ${hfEnabled ? 'Google, Microsoft, GitHub ou Hugging Face' : 'Google, Microsoft ou GitHub'}.`}
           </p>
           <div className="col" style={{ gap: 9 }} role="group" aria-label="Entrar com uma conta social">
             {SOCIAL_PROVIDERS.map(({ id, label, busyLabel, provider, icon }) => (
@@ -356,6 +420,27 @@ export function Login() {
                 )}
               </button>
             ))}
+            {hfEnabled && (
+              <button
+                type="button"
+                className="btn btn-lg social-btn"
+                disabled={busy}
+                aria-busy={socialBusy === 'huggingface'}
+                onClick={() => void startHuggingFace()}
+              >
+                {socialBusy === 'huggingface' ? (
+                  <>
+                    <span className="spinner" aria-hidden="true" />
+                    Entrando com Hugging Face…
+                  </>
+                ) : (
+                  <>
+                    <BrainCircuit className="brand-icon" aria-hidden="true" />
+                    Continuar com Hugging Face
+                  </>
+                )}
+              </button>
+            )}
           </div>
           {status && !error && (
             <div className="login-status" role="status">
@@ -458,8 +543,10 @@ export function Login() {
             </button>
           </div>
           <p className="login-note">
-            O login social usa o Firebase Authentication (projeto hacinghub). Nenhuma senha de
-            provedor é guardada no HacingHub.
+            O login social usa o Firebase Authentication (projeto hacinghub). Quando o OAuth do
+            Hugging Face está configurado, ele também pode criar a sessão e conectar o provedor.
+            Nenhuma senha de provedor é guardada no HacingHub; tokens de IA ficam criptografados
+            no servidor.
           </p>
         </div>
       </div>

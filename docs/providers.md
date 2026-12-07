@@ -41,10 +41,12 @@ Creating a provider with `authMethod: "oauth"` through `POST /providers` is reje
 
 1. `POST /api/providers/oauth/huggingface/start` with an allowed `redirect`.
 2. The browser goes to Hugging Face with PKCE and a single-use state.
-3. `GET /api/providers/oauth/huggingface/callback` exchanges the code, reads the profile and upserts one Hugging Face provider for the user.
+3. `GET /api/providers/oauth/huggingface/callback` exchanges the code, reads the profile and upserts one Hugging Face provider for the user. With the default callback URL, `/api/auth/huggingface/callback` receives the provider state and forwards it to this route, so one registered callback serves both flows.
 4. Access and refresh tokens are encrypted; the provider view exposes `authMethod`, `accountLabel` and `credentialExpiresAt`, never the token.
 
-If `HACINGHUB_HF_CLIENT_ID` is unset, the capabilities endpoint reports the connection as disabled and the start route returns 503. Refresh failures become normalized `auth_failed` provider errors and require reconnecting the account.
+To sign in with Hugging Face and connect the account in one step, use `/api/auth/huggingface/start`, callback and exchange as described in [authentication](authentication.md#hugging-face-ai-account-sign-in). That flow also creates the same provider record and issues the HacingHub session.
+
+If `HACINGHUB_HF_CLIENT_ID` is unset, the capabilities endpoint reports the connection as disabled and the start routes return 503. Refresh failures become normalized `auth_failed` provider errors and require reconnecting the account.
 
 ## Local and compatible endpoints
 

@@ -2,7 +2,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { randomBytes } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
 import fs from 'node:fs';
-import { createServer, type Server } from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import type { FastifyInstance } from 'fastify';
@@ -191,6 +190,7 @@ describe('authentication and isolation', () => {
     expect(response.json()).toEqual({
       password: { enabled: true },
       github: { enabled: false },
+      huggingface: { enabled: false },
     });
   });
 

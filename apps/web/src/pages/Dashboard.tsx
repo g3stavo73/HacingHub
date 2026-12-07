@@ -98,6 +98,7 @@ export function Dashboard() {
     : null;
   const accountName = user?.name ?? socialProfile?.displayName ?? 'Social account';
   const accountEmail = user?.email ?? socialProfile?.email ?? '';
+  const providerLabel = socialProfile?.providerLabel ?? (user?.huggingFaceLogin ? 'Hugging Face' : null);
   const showAccount = Boolean(user || socialProfile);
 
   return (
@@ -135,8 +136,8 @@ export function Dashboard() {
                   {user.role === 'admin' ? 'Administrator' : 'User'}
                 </Badge>
               )}
-              <Badge tone={socialProfile ? 'accent' : 'neutral'} dot={Boolean(socialProfile)}>
-                {socialProfile ? `${socialProfile.providerLabel} account` : 'Email and password'}
+              <Badge tone={providerLabel ? 'accent' : 'neutral'} dot={Boolean(providerLabel)}>
+                {providerLabel ? `${providerLabel} account` : 'Email and password'}
               </Badge>
               {!serverConnected && (
                 <Badge tone="warn" dot>
@@ -148,7 +149,9 @@ export function Dashboard() {
             <div className="tiny dim">
               {socialProfile
                 ? `Social sign-in via Firebase (${socialProfile.providerLabel}) in this session.`
-                : 'Local account for this installation — no social sign-in active.'}
+                : user?.huggingFaceLogin
+                  ? `AI account sign-in via Hugging Face (@${user.huggingFaceLogin}) in this session.`
+                  : 'Local account for this installation — no social sign-in active.'}
               {memberSince ? ` Member since ${memberSince}.` : ''}
               {!serverConnected &&
                 ' No HacingHub server connected — connect one below to unlock the platform.'}

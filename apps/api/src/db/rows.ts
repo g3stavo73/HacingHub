@@ -8,6 +8,7 @@ export interface UserRow {
   created_at: string;
   github_id: string | null;
   github_login: string | null;
+  huggingface_login: string | null;
   avatar_url: string | null;
 }
 

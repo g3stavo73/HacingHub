@@ -13,6 +13,7 @@ export interface HuggingFaceProfile {
   username: string;
   name: string;
   email: string | null;
+  emailVerified: boolean;
   avatarUrl: string | null;
 }
 
@@ -122,6 +123,7 @@ export class HuggingFaceOAuthClient {
       username,
       name: typeof body.name === 'string' ? body.name : username,
       email: typeof body.email === 'string' ? body.email : null,
+      emailVerified: body.email_verified === true,
       avatarUrl: typeof body.picture === 'string' ? body.picture : null,
     };
   }

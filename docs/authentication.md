@@ -79,16 +79,28 @@ The callback never places a HacingHub session token in a URL. GitHub's access to
 The flow is covered by API tests with a controlled GitHub upstream, including state replay, one-time exchange codes, redirect allowlisting, email collisions, account linking and upstream failure handling. A live GitHub App authorization requires credentials and was not exercised in this repository; configure the app and use a test account to confirm your deployment.
 
 
-## Hugging Face provider connection
+## Hugging Face AI-account sign-in
 
-Hugging Face account connection is separate from user sign-in. It connects an inference account to one provider record:
+Hugging Face can authenticate a user and connect the same account for inference in one flow:
 
-1. `POST /api/providers/oauth/huggingface/start` requires an authenticated session and an allowed redirect origin. It creates a single-use state and PKCE verifier.
-2. The browser goes to `https://huggingface.co/oauth/authorize` with the configured scopes, default `openid profile email inference-api`.
-3. `GET /api/providers/oauth/huggingface/callback` consumes the state, exchanges the code, reads `/oauth/userinfo` and upserts the user's Hugging Face provider.
-4. Access and refresh tokens are encrypted. The provider list exposes the account label and expiry, never the token.
-5. Before a model request, an access token within two minutes of expiry is refreshed. A refresh failure becomes `auth_failed` and the user reconnects the account.
+1. `POST /api/auth/huggingface/start` is public. It creates a single-use state, a PKCE verifier and a random browser binding, then returns the authorize URL.
+2. The browser goes to the configured authorize endpoint, default `https://huggingface.co/oauth/authorize`, with the configured scopes, default `openid profile email inference-api`.
+3. `GET /api/auth/huggingface/callback` consumes the state, exchanges the code, reads `/oauth/userinfo` and requires a verified email.
+4. The callback finds or creates the local user, links the provider identity in `oauth_identities`, records `users.huggingface_login`, encrypts the access and refresh tokens and upserts the user's Hugging Face provider.
+5. The callback redirects to the client with a one-time `hf_code`. `POST /api/auth/huggingface/exchange` consumes it within 60 seconds with the same browser binding and returns the normal HacingHub session.
 
-Required configuration: `HACINGHUB_HF_CLIENT_ID`, optionally `HACINGHUB_HF_CLIENT_SECRET`, `HACINGHUB_HF_CALLBACK_URL` and `HACINGHUB_HF_SCOPES`. Without a client id the capability endpoint reports the connection disabled and the start route returns 503.
+A returning Hugging Face identity matches `oauth_identities(provider, provider_user_id)`. A first sign-in creates an account from the verified email. If an existing account already uses that email, HacingHub does **not** merge automatically; the user signs in to the existing account and connects Hugging Face from Providers. This prevents an attacker who pre-registered an email from receiving the victim's Hugging Face login.
 
-Hugging Face tokens are scoped to inference and profile access. The platform never uses them to sign a user into HacingHub.
+The same callback URL is used by the AI-account flow and the provider-connection flow. Register `HACINGHUB_HF_CALLBACK_URL`, default `<public URL>/api/auth/huggingface/callback`, in the Hugging Face application.
+
+### Provider connection without sign-in
+
+`POST /api/providers/oauth/huggingface/start` requires an authenticated session. It creates a single-use state and PKCE verifier, sends the browser through the same authorize endpoint, and `GET /api/providers/oauth/huggingface/callback` upserts the user's provider without issuing a new HacingHub session. This is the path for adding Hugging Face to an account that already signed in with a password, Firebase or GitHub.
+
+Access and refresh tokens are encrypted. The provider list exposes the account label and expiry, never the token. Before a model request, an access token within two minutes of expiry is refreshed. A refresh failure becomes `auth_failed` and the user reconnects the account.
+
+Required configuration: `HACINGHUB_HF_CLIENT_ID`, optionally `HACINGHUB_HF_CLIENT_SECRET`, `HACINGHUB_HF_CALLBACK_URL` and `HACINGHUB_HF_SCOPES`. Without a client id the capability endpoint reports Hugging Face disabled, the start routes return 503 and the login page hides the option.
+
+### Verification status
+
+The AI-account flow is covered by API tests with a controlled Hugging Face token and userinfo upstream, including browser binding, replay rejection and email-collision handling. A live Hugging Face consent screen requires a registered application and was not exercised in this repository; the UI flow was also exercised end-to-end against the controlled upstream, not against Hugging Face production.

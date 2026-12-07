@@ -88,7 +88,22 @@ export function registerProviderOAuthRoutes(app: FastifyInstance, ctx: AppContex
         'SELECT * FROM provider_oauth_states WHERE state_hash = ?',
         hash(query.state),
       );
-      if (!row || row.used_at || Date.parse(row.expires_at) < Date.now()) {
+      if (!row) {
+        const loginState = ctx.db.get<{ state_hash: string }>(
+          'SELECT state_hash FROM oauth_states WHERE state_hash = ? AND provider = ?',
+          hash(query.state),
+          'huggingface',
+        );
+        if (loginState) {
+          const target = new URL('/api/auth/huggingface/callback', `${request.protocol}://${request.host}`);
+          for (const [key, value] of Object.entries(query)) {
+            if (typeof value === 'string') target.searchParams.set(key, value);
+          }
+          return reply.redirect(target.toString());
+        }
+        throw badRequest('OAuth state is invalid or expired');
+      }
+      if (row.used_at || Date.parse(row.expires_at) < Date.now()) {
         throw badRequest('OAuth state is invalid or expired');
       }
       const consumed = ctx.db.run(

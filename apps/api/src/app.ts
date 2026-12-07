@@ -13,6 +13,7 @@ import { ProviderError } from './providers/types.js';
 import { metrics } from './metrics.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerGitHubAuthRoutes } from './routes/githubAuth.js';
+import { registerHuggingFaceAuthRoutes } from './routes/huggingFaceAuth.js';
 import { registerGitHubAppRoutes } from './routes/githubApp.js';
 import { registerProviderRoutes } from './routes/providers.js';
 import { registerProviderOAuthRoutes } from './routes/providerOAuth.js';
@@ -40,6 +41,9 @@ const PUBLIC_PATHS = new Set([
   '/api/auth/github/start',
   '/api/auth/github/callback',
   '/api/auth/github/exchange',
+  '/api/auth/huggingface/start',
+  '/api/auth/huggingface/callback',
+  '/api/auth/huggingface/exchange',
   '/api/providers/oauth/huggingface/callback',
 ]);
 
@@ -157,7 +161,7 @@ export async function buildApp(config: AppConfig, db: Database): Promise<BuiltAp
     });
   });
 
-  app.get('/healthz', async () => ({ ok: true, version: '0.3.1' }));
+  app.get('/healthz', async () => ({ ok: true, version: '0.4.0' }));
   app.get('/readyz', async (_request, reply) => {
     try {
       db.get('SELECT 1 AS ok');
@@ -178,6 +182,7 @@ export async function buildApp(config: AppConfig, db: Database): Promise<BuiltAp
     async (api) => {
       registerAuthRoutes(api, ctx);
       registerGitHubAuthRoutes(api, ctx);
+      registerHuggingFaceAuthRoutes(api, ctx);
       registerGitHubAppRoutes(api, ctx);
       registerProviderRoutes(api, ctx);
       registerProviderOAuthRoutes(api, ctx);

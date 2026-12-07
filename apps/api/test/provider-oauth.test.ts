@@ -109,7 +109,7 @@ beforeAll(async () => {
     huggingFace: {
       clientId: 'hf-client',
       clientSecret: 'hf-secret',
-      callbackUrl: 'http://localhost:12000/api/providers/oauth/huggingface/callback',
+      callbackUrl: 'http://localhost:12000/api/auth/huggingface/callback',
       scopes: 'openid profile email inference-api',
       authorizeUrl: 'https://huggingface.co/oauth/authorize',
       tokenUrl: `http://127.0.0.1:${port}/oauth/token`,
@@ -163,12 +163,24 @@ describe('Hugging Face provider connection', () => {
     expect(authorize.origin).toBe('https://huggingface.co');
     expect(authorize.searchParams.get('code_challenge_method')).toBe('S256');
     expect(authorize.searchParams.get('scope')).toContain('inference-api');
+    expect(authorize.searchParams.get('redirect_uri')).toBe(
+      'http://localhost:12000/api/auth/huggingface/callback',
+    );
     const state = authorize.searchParams.get('state');
     expect(state).toBeTruthy();
 
+    const forwarded = await request(
+      'GET',
+      `/api/auth/huggingface/callback?code=test-code&state=${encodeURIComponent(state ?? '')}`,
+    );
+    expect(forwarded.statusCode).toBe(302);
+    const forwardedTo = new URL(forwarded.headers.location as string);
+    expect(forwardedTo.pathname).toBe('/api/providers/oauth/huggingface/callback');
+    expect(forwardedTo.searchParams.get('state')).toBe(state);
+
     const callback = await request(
       'GET',
-      `/api/providers/oauth/huggingface/callback?code=test-code&state=${encodeURIComponent(state ?? '')}`,
+      `${forwardedTo.pathname}${forwardedTo.search}`,
     );
     expect(callback.statusCode).toBe(302);
     const location = new URL(callback.headers.location as string);

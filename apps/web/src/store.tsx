@@ -143,6 +143,35 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return;
       }
 
+      const huggingFaceCode = new URLSearchParams(window.location.search).get('hf_code');
+      if (huggingFaceCode) {
+        try {
+          const binding = readGithubBinding();
+          if (!binding) throw new Error('Missing Hugging Face sign-in binding');
+          const session = await api<AuthSession>('/auth/huggingface/exchange', {
+            method: 'POST',
+            body: { code: huggingFaceCode, binding },
+            auth: false,
+          });
+          if (!cancelled) {
+            setToken(session.token);
+            setTokenState(session.token);
+            setUser(session.user);
+            rewriteGithubQuery((params) => params.delete('hf_code'));
+          }
+        } catch {
+          if (!cancelled) {
+            rewriteGithubQuery((params) => {
+              params.delete('hf_code');
+              params.set('hf_error', 'exchange_failed');
+            });
+          }
+        } finally {
+          if (!cancelled) setSessionReady(true);
+        }
+        return;
+      }
+
       const existing = getToken();
       if (new URLSearchParams(window.location.search).has('github_linked')) {
         rewriteGithubQuery((params) => params.delete('github_linked'));

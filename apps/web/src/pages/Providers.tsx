@@ -475,7 +475,7 @@ export function Providers() {
           <>
             {capabilities?.huggingfaceOAuth.enabled && (
               <button className="btn" onClick={() => void connectHuggingFace()} disabled={connecting}>
-                {connecting ? <span className="spinner" /> : <Link2 size={13} />} Connect Hugging Face
+                {connecting ? <span className="spinner" /> : <Link2 size={13} />} Log in with Hugging Face
               </button>
             )}
             <button className="btn btn-primary" onClick={() => setAddOpen(true)}>
@@ -496,11 +496,11 @@ export function Providers() {
         <div className="connection-method">
           <span className="method-icon"><UserRound size={15} /></span>
           <div>
-            <div className="small strong">Account connection</div>
+            <div className="small strong">AI account login</div>
             <div className="tiny dim">
               {capabilities?.huggingfaceOAuth.enabled
-                ? 'Hugging Face OAuth with automatic token refresh'
-                : 'Set HACINGHUB_HF_CLIENT_ID to enable Hugging Face account connection'}
+                ? 'Log in to Hugging Face once; the encrypted token connects the provider and can also create the HacingHub session'
+                : 'Set HACINGHUB_HF_CLIENT_ID to enable Hugging Face account login'}
             </div>
           </div>
         </div>

@@ -18,6 +18,7 @@ export function publicUser(row: UserRow): PublicUser {
     role: row.role as PublicUser['role'],
     createdAt: row.created_at,
     githubLogin: row.github_login ?? null,
+    huggingFaceLogin: row.huggingface_login ?? null,
   };
 }
 
@@ -26,6 +27,7 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext): void 
     const payload: AuthProvidersView = {
       password: { enabled: true },
       github: { enabled: ctx.github !== null },
+      huggingface: { enabled: ctx.huggingFace !== null },
     };
     return payload;
   });

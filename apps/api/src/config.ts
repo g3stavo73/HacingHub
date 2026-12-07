@@ -181,7 +181,7 @@ function loadHuggingFaceConfig(port: number): HuggingFaceOAuthConfig | null {
   const publicUrl = process.env.HACINGHUB_PUBLIC_URL?.trim() || `http://localhost:${port}`;
   const callbackUrl =
     process.env.HACINGHUB_HF_CALLBACK_URL?.trim() ||
-    new URL('/api/providers/oauth/huggingface/callback', publicUrl).toString();
+    new URL('/api/auth/huggingface/callback', publicUrl).toString();
   const callback = new URL(callbackUrl);
   if (callback.protocol !== 'http:' && callback.protocol !== 'https:') {
     throw new Error('HACINGHUB_HF_CALLBACK_URL must use http or https');

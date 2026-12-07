@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
+  BrainCircuit,
   Cpu,
   Github,
   Globe,
@@ -377,6 +378,18 @@ export function Settings() {
               <div className="kv">
                 <span>Member since</span>
                 <span>{user ? timeAgo(user.createdAt) : '—'}</span>
+              </div>
+              <div className="kv">
+                <span>Hugging Face</span>
+                <span>
+                  {user?.huggingFaceLogin ? (
+                    <span className="row" style={{ gap: 6, justifyContent: 'flex-end' }}>
+                      <BrainCircuit size={13} /> @{user.huggingFaceLogin}
+                    </span>
+                  ) : (
+                    <span className="tiny dim">not connected</span>
+                  )}
+                </span>
               </div>
               <div className="kv">
                 <span>GitHub</span>

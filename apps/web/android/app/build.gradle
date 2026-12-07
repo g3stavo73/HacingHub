@@ -14,7 +14,7 @@ android {
         applicationId "com.hacinghub.app"
         minSdkVersion rootProject.ext.minSdkVersion
         versionCode 4
-        versionName "0.3.1"
+        versionName "0.4.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

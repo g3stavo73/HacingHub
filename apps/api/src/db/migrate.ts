@@ -465,6 +465,12 @@ const MIGRATIONS: string[] = [
   ALTER TABLE messages ADD COLUMN provider_kind TEXT;
   ALTER TABLE messages ADD COLUMN model_name TEXT;
   `,
+  `
+  ALTER TABLE oauth_states ADD COLUMN code_verifier TEXT;
+  `,
+  `
+  ALTER TABLE users ADD COLUMN huggingface_login TEXT;
+  `,
 ];
 
 export function migrate(db: Database): void {

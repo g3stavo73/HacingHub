@@ -4,6 +4,25 @@ All notable changes to HacingHub are recorded here. The format follows [Keep a C
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-07
+
+AI account sign-in: HacingHub can now authenticate a user by logging in to an AI provider account and, in the same flow, connect that account as a usable provider.
+
+### Added
+
+- Hugging Face AI-account sign-in on the login page, using OAuth 2.0 with PKCE, single-use state, a browser-bound one-time exchange code and a verified email.
+- Public `POST /api/auth/huggingface/start`, `GET /api/auth/huggingface/callback` and `POST /api/auth/huggingface/exchange` routes. Successful sign-in creates or links the local user in `oauth_identities` and returns the normal HacingHub session.
+- The sign-in flow stores the encrypted Hugging Face access and refresh tokens and connects a Hugging Face provider automatically, so the AI account is immediately available to chats, comparisons, orchestration and agent systems.
+- `/api/auth/providers` now advertises `huggingface.enabled`; the login page shows the Hugging Face option only when the server has OAuth configured.
+- Providers page action renamed to “Log in with Hugging Face”, matching the same account connection used by the login flow.
+- Five API tests with a local fake Hugging Face token/userinfo server covering capability discovery, user creation, provider connection, browser binding, replay rejection and email-conflict handling.
+
+### Changed
+
+- `HuggingFaceProfile` now carries `emailVerified`, and AI-account creation requires a verified email.
+- The default `HACINGHUB_HF_CALLBACK_URL` is now `/api/auth/huggingface/callback`. Either callback route forwards a state that belongs to the other flow, so one registered Hugging Face callback serves account login and provider connection.
+- Version bumped to 0.4.0 across the API, CLI, web, shared, desktop, Python worker, PHP gateway, .NET policy engine and documentation.
+
 ## [0.3.1] - 2026-12-06
 
 The command-line release: HacingHub gains a first-class CLI, GitHub App integration, broader provider coverage and a rebuilt workspace interface, merged with the Firebase social sign-in work from 0.3.0.

@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import type { AppContext } from '../context.js';
 import { forbidden } from '../http/errors.js';
 
-export const VERSION = '0.3.1';
+export const VERSION = '0.4.0';
 
 export function registerPlatformRoutes(app: FastifyInstance, ctx: AppContext): void {
   app.get('/platform/services', async () => {
