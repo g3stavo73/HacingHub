@@ -38,6 +38,7 @@ jobs:
       - name: Build static client
         env:
           VITE_BASE: /HacingHub/app/
+          VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
         run: npm run build:pages -w @hacinghub/web
       - name: Assemble Pages site
         run: node scripts/assemble-pages.mjs
