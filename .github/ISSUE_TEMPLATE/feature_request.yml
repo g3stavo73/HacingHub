@@ -1,0 +1,45 @@
+name: Feature request
+description: Propose a new capability or an improvement to an existing experience.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Multi-chat
+        - Comparison
+        - Orchestration
+        - Providers
+        - Customized agent systems
+        - Tools and permissions
+        - Web client or ASP.NET host
+        - Security or reliability
+        - Documentation or developer experience
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What is difficult or missing today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe the behavior and the user-visible result.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: What else did you evaluate?
+  - type: textarea
+    id: impact
+    attributes:
+      label: Compatibility and security impact
+      description: Note changes to APIs, persistence, provider contracts, tool permissions or execution boundaries.

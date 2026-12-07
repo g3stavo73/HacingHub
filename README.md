@@ -1,30 +1,45 @@
 # HacingHub
 
-HacingHub is a multi-model AI control room. It connects providers, runs independent conversations, compares models on the same prompt, orchestrates multi-agent work, and lets users compose their own agent graphs.
+**Connect providers. Compare models. Coordinate agents. Compose your own AI systems.**
 
-It is a runnable polyglot monorepo, not a single chatbot wrapper:
+HacingHub is a multi-model AI control room: a runnable, polyglot platform for independent conversations, side-by-side model evaluation, multi-agent orchestration, provider integration and custom agent architectures.
 
-| Layer | Technology | Responsibility |
+[![CI](https://github.com/g3stavo73/HacingHub/actions/workflows/ci.yml/badge.svg)](https://github.com/g3stavo73/HacingHub/actions/workflows/ci.yml)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue?style=flat-square)](LICENSE)
+[![React](https://img.shields.io/badge/React-19.3.1-61DAFB?style=flat-square&logo=react&logoColor=black)](apps/web/package.json)
+[![.NET](https://img.shields.io/badge/.NET-8-512BD4?style=flat-square&logo=dotnet&logoColor=white)](services/web-host/HacingHub.WebHost.csproj)
+[![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white)](services/ai-worker/requirements.txt)
+[![PHP](https://img.shields.io/badge/PHP-8.2%2B-777BB4?style=flat-square&logo=php&logoColor=white)](services/provider-gateway/src/Gateway.php)
+
+[Quick start](#quick-start) · [Architecture](#architecture) · [Screenshots](#screenshots) · [Verification](#verification) · [Documentation](#documentation) · [Contributing](CONTRIBUTING.md)
+
+![HacingHub comparison workspace showing three models answering the same prompt](docs/assets/comparison.png)
+
+## What is HacingHub?
+
+Most AI products stop at a chat box. HacingHub treats models, providers, tools and agents as composable platform resources. The same runtime powers five distinct experiences:
+
+| Experience | What it does | Highlights |
 | --- | --- | --- |
-| Web client | React 19.3.1, TypeScript source → JavaScript bundle, Vite | Five product experiences, provider/tool/usage/settings consoles |
-| Web host | ASP.NET Core 8 (Kestrel) | Serves the built React app, SPA fallback, security headers, `/api` + SSE reverse proxy |
-| API and runtime | Node 22, TypeScript, Fastify | Auth, persistence, provider gateway, chat, comparison, orchestration, tools, SSE |
-| AI worker | Python 3, FastAPI | Deterministic evaluation, token analytics, sandboxed Python execution |
-| Provider gateway | PHP 8, cURL | Ollama and OpenAI-compatible adapter host for external provider processes |
-| Policy engine | C# / .NET 8 | Tool authorization, approval requirements, quotas, agent graph validation |
-| Storage | SQLite (WAL) | Users, providers, models, conversations, runs, approvals, usage, audit log |
+| **Multi-chat** | Independent conversations with different models | Per-thread model and parameters, streaming, continuation, usage and cost, export |
+| **Comparison** | One prompt, many models | Side-by-side results, measured latency and token usage, deterministic evaluation, ratings, history |
+| **Orchestration** | Built-in multi-agent collaboration | Sequential, parallel, coordinator, collaborative and review strategies; timelines, budgets, retries and cancellation |
+| **Providers** | Connect independent AI providers | OpenAI, Anthropic, Gemini, Ollama-compatible and external adapters; model discovery, encrypted credentials, normalized errors |
+| **Customized** | Design your own agent systems | Arbitrary agent graphs, roles, edges, delegation, tools, permissions, review loops and completion conditions |
 
-## Product experiences
+Around those experiences: an extensible tool catalog, approval queue, audit log, usage reporting, service health, API keys and workspace settings.
 
-- **Multi-chat** — independent conversations, per-thread model and parameters, streaming, continuation, usage and cost, export.
-- **Comparison** — one prompt to up to 12 models, side-by-side results, measured latency/tokens/cost, ratings, history, deterministic Python evaluation.
-- **Orchestration** — sequential, parallel, coordinator, collaborative and review strategies; task/message/event timelines; retries, budgets and cancellation.
-- **Providers** — register OpenAI, Anthropic, Gemini, mock or external adapters; discover/register models; encrypted credentials; health checks; normalized streaming and errors.
-- **Customized** — arbitrary agent graphs with identities, edges, tools, permissions, review rounds, failure policy and completion conditions; save, duplicate, export/import and run.
+## Screenshots
 
-Around those experiences: a tool catalog (calculator, time, text statistics, JSON query, workspace file read/write/search, HTTP fetch, Python execution, data analysis, web search), approval queue, audit log, usage/cost reporting, service health, API keys and workspace settings.
+| Control room | Model comparison |
+| --- | --- |
+| ![HacingHub overview](docs/assets/overview.png) | ![HacingHub comparison](docs/assets/comparison.png) |
+
+The screenshots use the deterministic mock provider. They are not presented as evidence of external provider connectivity.
 
 ## Architecture
+
+The browser talks to one origin. ASP.NET Core serves the React build and streams API and SSE traffic to Fastify on the same origin. Fastify owns identity, persistence and agent execution, and calls narrow polyglot services for evaluation, external adapters and policy decisions.
 
 ```mermaid
 flowchart LR
@@ -42,32 +57,58 @@ flowchart LR
   API -->|direct HTTPS| Gemini[Google Gemini]
 ```
 
-The API is a modular monolith. Python, PHP and .NET are separate processes with narrow HTTP contracts; they are not imported into the Node runtime. The browser only talks to the ASP.NET Core web host: it serves the built React bundle and proxies API, SSE, health and metrics traffic to Fastify on the same origin. Vite remains available for hot-reload development. See [docs/architecture.md](docs/architecture.md) and the [ADRs](docs/adr/).
+| Layer | Technology | Responsibility |
+| --- | --- | --- |
+| Web client | React 19.3.1, TypeScript source, Vite | Five product experiences and platform consoles |
+| Web host | ASP.NET Core 8 / Kestrel | Static delivery, SPA fallback, security and cache headers, streaming API proxy |
+| API and runtime | Node 22, TypeScript, Fastify | Auth, persistence, provider adapters, chat, comparison, orchestration, tools, SSE |
+| AI worker | Python 3, FastAPI | Deterministic evaluation, token analytics, sandboxed Python execution |
+| Provider gateway | PHP 8, cURL | External adapter host for Ollama and OpenAI-compatible providers |
+| Policy engine | C# / .NET 8 | Tool authorization, approval requirements, quotas, agent graph validation |
+| Storage | SQLite (WAL) | Users, providers, models, conversations, runs, approvals, usage, audit log |
+
+The API is a modular monolith. Python, PHP and .NET are separate processes with narrow HTTP contracts; they are not imported into the Node runtime. The ASP.NET host is a stateless web tier, not a second domain API. Read [docs/architecture.md](docs/architecture.md) and the [ADRs](docs/adr/) for the reasoning.
 
 ## Quick start
 
-Prerequisites: Node.js 22+, Python 3.11+, PHP 8.2+ with cURL, and .NET 8 SDK.
+Prerequisites: Node.js 22.5+, Python 3.11+, PHP 8.2+ with cURL, and the .NET 8 SDK.
 
 ```bash
+git clone https://github.com/g3stavo73/HacingHub.git
+cd HacingHub
 npm install
+
 python3 -m venv services/ai-worker/.venv
-services/ai-worker/.venv/bin/pip install -r services/ai-worker/requirements.txt -r services/ai-worker/requirements-dev.txt
+services/ai-worker/.venv/bin/pip install \
+  -r services/ai-worker/requirements.txt \
+  -r services/ai-worker/requirements-dev.txt
+
 npm run dev
 ```
 
-`npm run dev` starts the whole stack and prefixes logs by service:
+`npm run dev` builds the React app, starts the ASP.NET web host and Vite, and launches the API, Python worker, PHP gateway and policy engine with prefixed logs.
 
-| Service | URL |
+| Surface | URL |
 | --- | --- |
-| Web (ASP.NET Core, built React app) | http://localhost:12001 |
-| Web hot-reload (Vite, proxies `/api`) | http://localhost:12003 |
+| Web app (ASP.NET Core) | http://localhost:12001 |
+| Web hot reload (Vite) | http://localhost:12003 |
+| Web host health | http://localhost:12001/webhost/health |
 | API | http://localhost:12000 |
-| ASP.NET web host health | http://localhost:12001/webhost/health |
 | Python worker | http://127.0.0.1:12100 |
 | PHP gateway | http://127.0.0.1:12200 |
 | C# policy engine | http://127.0.0.1:12300 |
 
-Open the web app, register the first account (it becomes `admin`), and connect a provider. The **mock** provider works without credentials and is the fastest way to exercise chat, comparison, orchestration and custom systems. Real provider calls require the matching API key.
+Open the web app and register the first account; it becomes the workspace administrator. The **mock** provider works without credentials and is the fastest way to exercise every experience. Real provider calls require the matching API key.
+
+Production-style web tier:
+
+```bash
+npm run build
+HACINGHUB_JWT_SECRET=... HACINGHUB_ENCRYPTION_KEY=... PORT=12000 node apps/api/dist/server.js
+
+# second terminal
+ASPNETCORE_URLS=http://0.0.0.0:12001 HACINGHUB_API_ORIGIN=http://127.0.0.1:12000 npm run webhost:start
+```
 
 ## Verification
 
@@ -75,63 +116,82 @@ Open the web app, register the first account (it becomes `admin`), and connect a
 ./scripts/verify.sh
 ```
 
-The script runs TypeScript typechecking, the production build, Vitest (API integration + frontend units), ASP.NET host integration checks, PHP adapter checks, .NET policy tests and Python worker tests. Current suites:
+The suite runs the real components and fails on syntax-only assumptions.
 
-- 21 Vitest tests: auth/isolation/API keys, chat + SSE, comparison, orchestration, custom graph + review round, tools + approvals, usage, settings, frontend formatting.
-- 25 ASP.NET host checks: static delivery, asset caching, SPA fallback, API body/header forwarding, status propagation, SSE proxying, health, 502 on API outage.
-- 32 PHP checks: unit adapters, SSRF guard, real HTTP against a local mock upstream, gateway proxy and SSE.
-- 24 .NET tests: tool policy, quotas, graph validation, HTTP surface.
-- 7 Python tests: evaluation metrics, analytics, calculator, sandbox behavior.
+| Suite | Checks |
+| --- | --- |
+| TypeScript | Typecheck + production build for shared, API and web |
+| Vitest | 21 API integration and frontend unit tests |
+| ASP.NET host | 25 checks: static delivery, caching, SPA fallback, proxy bodies and headers, status propagation, SSE, health, 502 outage |
+| PHP gateway | 32 checks: adapters, SSRF guard, local upstream HTTP, proxy and SSE |
+| .NET policy | 24 tests: tool policy, quotas, graph validation, HTTP surface |
+| Python worker | 7 tests: evaluation metrics, analytics, calculator, sandbox behavior |
 
 ## Configuration
 
-Copy [.env.example](.env.example) if you need overrides. The API reads environment variables; the development server generates `data/secrets.json` on first run.
+Copy [.env.example](.env.example) for local overrides. Development generates `data/secrets.json` on first run; production requires explicit secrets.
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `PORT` | `12000` | API port |
-| `HACINGHUB_DATA_DIR` | `./data` | SQLite database, secrets, workspaces |
-| `HACINGHUB_JWT_SECRET` | generated | Bearer-token signing key (required in production) |
-| `HACINGHUB_ENCRYPTION_KEY` | generated | Base64 32-byte key for provider credentials (required in production) |
-| `HACINGHUB_AI_WORKER_URL` | `http://127.0.0.1:12100` | Python worker |
-| `HACINGHUB_POLICY_ENGINE_URL` | `http://127.0.0.1:12300` | C# policy engine; set `disabled` to use the TypeScript baseline only |
-| `HACINGHUB_CORS_ORIGINS` | localhost:12001 | Comma-separated allowed origins |
+| `PORT` | `12000` | Fastify API port |
+| `HACINGHUB_DATA_DIR` | `./data` | SQLite database, secrets and per-user workspaces |
+| `HACINGHUB_JWT_SECRET` | generated | Bearer-token signing key; required in production |
+| `HACINGHUB_ENCRYPTION_KEY` | generated | Base64 32-byte key for provider credentials; required in production |
+| `HACINGHUB_AI_WORKER_URL` | `http://127.0.0.1:12100` | Python evaluation worker |
+| `HACINGHUB_POLICY_ENGINE_URL` | `http://127.0.0.1:12300` | C# policy engine; set `disabled` for the TypeScript baseline only |
+| `HACINGHUB_CORS_ORIGINS` | localhost:12001 | Comma-separated allowed web origins |
 | `ASPNETCORE_URLS` | `http://0.0.0.0:12001` | ASP.NET web host bind address |
-| `HACINGHUB_API_ORIGIN` | `http://127.0.0.1:12000` | Fastify origin the ASP.NET host proxies to |
-| `HACINGHUB_WEB_ROOT` | resolved `apps/web/dist` | Built React directory; startup fails if `index.html` is missing |
-| `POLICY_TOKEN` / `GATEWAY_TOKEN` | empty | Optional shared secrets for policy/gateway calls |
+| `HACINGHUB_API_ORIGIN` | `http://127.0.0.1:12000` | Fastify origin used by the ASP.NET proxy |
+| `HACINGHUB_WEB_ROOT` | resolved `apps/web/dist` | Built React directory; startup fails without `index.html` |
+| `POLICY_TOKEN` / `GATEWAY_TOKEN` | empty | Optional shared secrets for policy and gateway calls |
 
-Production requires both secrets to be supplied explicitly. Provider credentials are encrypted at rest and never returned by the API.
+Provider credentials are AES-256-GCM encrypted at rest and never returned by the API.
 
 ## Repository layout
 
 ```text
-apps/api/          Fastify API, provider adapters, engines, tools, persistence
-apps/web/          React 19.3.1 application and design system
-packages/shared/   Shared TypeScript contracts and validation schemas
-services/web-host/          ASP.NET Core static host, SPA fallback and API reverse proxy
-services/ai-worker/        Python evaluation/analytics/sandbox service
-services/provider-gateway/ PHP adapter host and integration tests
-services/policy-engine/    C# tool policy and graph validation service
-docs/              Architecture, security, providers, operations and ADRs
-scripts/           Development stack and verification entrypoints
+apps/api/                   Fastify API, provider adapters, engines, tools, persistence
+apps/web/                   React 19.3.1 application and design system
+packages/shared/            Shared TypeScript contracts and validation schemas
+services/web-host/          ASP.NET Core static host and streaming API proxy
+services/ai-worker/         Python evaluation, analytics and sandbox worker
+services/provider-gateway/  PHP external-adapter host and integration tests
+services/policy-engine/     C# tool policy and agent graph validation
+docs/                       Architecture, security, operations, providers and ADRs
+scripts/                    Development stack and verification entrypoints
 ```
-
-## Honest limits
-
-- Real OpenAI, Anthropic and Gemini calls are implemented but require user-supplied credentials and were not exercised in this repository's automated tests. The mock provider and the PHP external-adapter path (against a local mock upstream) are exercised end-to-end.
-- `web_search` requires a Tavily key or a SearXNG URL in Settings; without one it reports that search is unavailable rather than inventing results.
-- `python_exec` is a best-effort local subprocess sandbox with resource and output limits. It is not a container or VM boundary. Do not treat it as hostile-code isolation.
-- Storage is single-node SQLite. There is no job queue or horizontal worker coordination; long runs execute inside the API process.
-- The ASP.NET Core host is a reverse proxy, not a duplicate of the Fastify domain API. Fastify still owns authentication, persistence and agent execution.
-- The stack is verified on Linux. macOS and Windows are not verified.
-- Metrics shown in the UI come from recorded provider responses or the deterministic mock; the UI marks estimated token counts instead of presenting them as vendor-reported.
 
 ## Security
 
-Authentication uses signed bearer tokens and hashed API keys. Every resource query is scoped by user id. Provider credentials are AES-encrypted with the instance key. Tool calls are authorized by the .NET policy engine (or the TypeScript baseline when it is disabled), sensitive tools require explicit approval, `http_fetch` blocks private networks by default, and file tools are confined to a per-user workspace. The ASP.NET Core web host adds `nosniff`, frame denial, referrer and permissions policies, immutable caching for hashed assets, and no-cache for the app shell.
+Authentication uses signed bearer tokens and hashed API keys. Every resource query is scoped by user id. Provider credentials are encrypted with the instance key. Tool calls are authorized by the .NET policy engine, sensitive tools require explicit approval, `http_fetch` blocks private networks by default, and file tools are confined to a per-user workspace. The ASP.NET web host adds frame denial, MIME sniffing protection, referrer and permissions policies, immutable caching for hashed assets and no-cache for the shell.
 
-Read [docs/security.md](docs/security.md) for the threat model and known gaps.
+Read [docs/security.md](docs/security.md) for the threat model and known gaps. Report vulnerabilities according to [SECURITY.md](SECURITY.md).
+
+## Project status and limits
+
+- Real OpenAI, Anthropic and Gemini calls are implemented but require user-supplied credentials. Automated tests exercise the mock provider and the PHP external-adapter path against a local mock upstream; they do not prove external provider connectivity.
+- `web_search` requires a Tavily key or a SearXNG endpoint. Without configuration it reports that search is unavailable rather than inventing results.
+- `python_exec` is a best-effort local subprocess sandbox with resource and output limits. It is not a container or VM boundary.
+- Storage is single-node SQLite. Long-running orchestration and agent runs execute inside the API process; there is no external job queue yet.
+- The ASP.NET Core host is the web tier and reverse proxy. Fastify remains the domain API.
+- The stack is verified on Linux. macOS and Windows are not verified.
+
+## Documentation
+
+| Document | Purpose |
+| --- | --- |
+| [Architecture](docs/architecture.md) | Component boundaries, request flow and data ownership |
+| [Security](docs/security.md) | Threat model, tool controls and network hardening |
+| [Operations](docs/operations.md) | Run modes, health, backup, scaling and incident checklist |
+| [Providers](docs/providers.md) | Provider setup and normalization rules |
+| [Adapter protocol](docs/adapter-protocol.md) | External provider adapter contract |
+| [ADRs](docs/adr/) | Architectural decisions and trade-offs |
+| [Changelog](CHANGELOG.md) | Release history |
+| [Contributing](CONTRIBUTING.md) | Local workflow, tests and pull request expectations |
+
+## Contributing
+
+Contributions are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md), run `./scripts/verify.sh` before opening a pull request, and keep security-sensitive changes aligned with [docs/security.md](docs/security.md). This project follows the [Contributor Covenant](CODE_OF_CONDUCT.md).
 
 ## License
 

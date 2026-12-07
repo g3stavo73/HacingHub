@@ -1,0 +1,26 @@
+# Documentation
+
+Start with the root [README](../README.md) for the product overview and quick start.
+
+| Document | Purpose |
+| --- | --- |
+| [Architecture](architecture.md) | Component boundaries, request flow, persistence and runtime responsibilities |
+| [Security](security.md) | Threat model, tool controls, network hardening and known gaps |
+| [Operations](operations.md) | Run modes, health, backup, scaling and incident checklist |
+| [Providers](providers.md) | Provider setup and request/response normalization |
+| [Adapter protocol](adapter-protocol.md) | Contract for external provider adapters |
+| [ADRs](adr/) | Architectural decisions and their consequences |
+
+## Decision records
+
+- [0001 — Modular monolith](adr/0001-modular-monolith.md)
+- [0002 — SQLite persistence](adr/0002-sqlite-persistence.md)
+- [0003 — Polyglot services](adr/0003-polyglot-services.md)
+- [0004 — Tool security](adr/0004-tool-security.md)
+- [0005 — ASP.NET Core web host with a React 19.3.1 client](adr/0005-aspnet-web-host.md)
+
+## Conventions
+
+- Architecture documents describe the current implementation, not an aspirational target.
+- Decision records keep the context and the rejected alternatives.
+- Security and operations documents must call out unverified platforms and external-provider gaps explicitly.
