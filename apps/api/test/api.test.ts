@@ -76,7 +76,7 @@ beforeAll(async () => {
     aiWorkerUrl: 'http://127.0.0.1:9',
     policyEngineUrl: null,
     policyToken: '',
-    corsOrigins: [],
+    corsOrigins: ['http://client.example'],
     logLevel: 'silent',
     maxBodyBytes: 2_000_000,
     runWorkers: false,
@@ -190,6 +190,20 @@ describe('multi-chat', () => {
     expect(stream.statusCode).toBe(200);
     expect(stream.headers['content-type']).toContain('text/event-stream');
     expect(stream.body).toContain('event: delta');
+    expect(stream.body).toContain('event: done');
+  });
+
+  it('keeps CORS headers on hijacked SSE responses', async () => {
+    const created = await request('POST', '/api/conversations', { modelRecordId: models[0]!.id }, owner.token);
+    const id = (created.json() as { id: string }).id;
+    const stream = await app.inject({
+      method: 'POST',
+      url: `/api/conversations/${id}/messages/stream`,
+      headers: { authorization: `Bearer ${owner.token}`, origin: 'http://client.example' },
+      payload: { content: 'Check cross-origin streaming.' },
+    });
+    expect(stream.statusCode).toBe(200);
+    expect(stream.headers['access-control-allow-origin']).toBe('http://client.example');
     expect(stream.body).toContain('event: done');
   });
 });

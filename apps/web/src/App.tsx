@@ -1,5 +1,5 @@
 import { Component, useEffect, type ErrorInfo, type ReactNode } from 'react';
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { BrowserRouter, HashRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import type { SettingsView } from '@hacinghub/shared';
 import { api } from './api';
 import { AuthProvider, PlatformProvider, ToastProvider, useAuth } from './store';
@@ -109,9 +109,10 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | 
 }
 
 export function App() {
+  const Router = __HACINGHUB_STANDALONE__ ? HashRouter : BrowserRouter;
   return (
     <ErrorBoundary>
-      <BrowserRouter>
+      <Router>
         <ToastProvider>
           <AuthProvider>
             <PlatformProvider>
@@ -148,7 +149,7 @@ export function App() {
             </PlatformProvider>
           </AuthProvider>
         </ToastProvider>
-      </BrowserRouter>
+      </Router>
     </ErrorBoundary>
   );
 }

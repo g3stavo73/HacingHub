@@ -1,6 +1,7 @@
-import type { FastifyInstance, FastifyReply } from 'fastify';
+import type { FastifyInstance } from 'fastify';
 import { orchestrationInputSchema } from '@hacinghub/shared';
 import type { AppContext } from '../context.js';
+import { initSse, sendSse } from '../lib/sse.js';
 import type { OrchestrationRunRow } from '../db/rows.js';
 import { audit } from '../auth.js';
 import { badRequest, conflict, notFound } from '../http/errors.js';
@@ -12,22 +13,6 @@ import {
   orchestrationRunView,
   startOrchestration,
 } from '../engine/orchestrator.js';
-
-function initSse(reply: FastifyReply): void {
-  reply.hijack();
-  reply.raw.writeHead(200, {
-    'content-type': 'text/event-stream; charset=utf-8',
-    'cache-control': 'no-cache, no-transform',
-    connection: 'keep-alive',
-    'x-accel-buffering': 'no',
-  });
-  reply.raw.write(': connected\n\n');
-}
-
-function sendSse(reply: FastifyReply, event: string, data: unknown): void {
-  if (reply.raw.writableEnded) return;
-  reply.raw.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
-}
 
 export function registerOrchestrationRoutes(app: FastifyInstance, ctx: AppContext): void {
   app.get('/orchestrations', async (request) => {

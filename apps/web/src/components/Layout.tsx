@@ -140,7 +140,7 @@ export function Layout() {
           <div className="row-between">
             <span className="tiny dim">Platform</span>
             <span className="tiny mono" style={{ color: 'var(--accent)' }}>
-              v{services?.version ?? '0.1.0'}
+              v{services?.version ?? '0.2.0'}
             </span>
           </div>
           <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>

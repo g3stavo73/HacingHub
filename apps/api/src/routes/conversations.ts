@@ -1,4 +1,4 @@
-import type { FastifyInstance, FastifyReply } from 'fastify';
+import type { FastifyInstance } from 'fastify';
 import {
   conversationInputSchema,
   conversationPatchSchema,
@@ -6,6 +6,7 @@ import {
   type ConversationDetail,
 } from '@hacinghub/shared';
 import type { AppContext } from '../context.js';
+import { initSse, sendSse } from '../lib/sse.js';
 import type { ConversationRow, MessageRow } from '../db/rows.js';
 import { audit } from '../auth.js';
 import { notFound } from '../http/errors.js';
@@ -31,22 +32,6 @@ function conversationOrThrow(ctx: AppContext, userId: string, id: string): Conve
   );
   if (!row) throw notFound('Conversation not found');
   return row;
-}
-
-function initSse(reply: FastifyReply): void {
-  reply.hijack();
-  reply.raw.writeHead(200, {
-    'content-type': 'text/event-stream; charset=utf-8',
-    'cache-control': 'no-cache, no-transform',
-    connection: 'keep-alive',
-    'x-accel-buffering': 'no',
-  });
-  reply.raw.write(': connected\n\n');
-}
-
-function sendSse(reply: FastifyReply, event: string, data: unknown): void {
-  if (reply.raw.writableEnded) return;
-  reply.raw.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
 }
 
 export function registerConversationRoutes(app: FastifyInstance, ctx: AppContext): void {

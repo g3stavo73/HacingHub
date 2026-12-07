@@ -11,7 +11,7 @@ import {
   Workflow,
 } from 'lucide-react';
 import { useAuth, useToast } from '../store';
-import { ApiError } from '../api';
+import { ApiError, getApiBase, setApiBase } from '../api';
 
 const FEATURES = [
   { icon: MessagesSquare, label: 'Multi-model conversations' },
@@ -23,20 +23,30 @@ const FEATURES = [
 ];
 
 export function Login() {
+  const standalone = __HACINGHUB_STANDALONE__;
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [server, setServer] = useState(getApiBase());
   const { login, register } = useAuth();
   const { push } = useToast();
   const navigate = useNavigate();
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    setBusy(true);
     setError(null);
+    if (standalone) {
+      const value = server.trim().replace(/\/+$/, '');
+      if (!/^https?:\/\/.+/i.test(value)) {
+        setError('Enter the full http:// or https:// address of your HacingHub server.');
+        return;
+      }
+      setApiBase(value);
+    }
+    setBusy(true);
     try {
       if (mode === 'login') await login(email, password);
       else await register(name, email, password);
@@ -102,6 +112,23 @@ export function Login() {
               : 'Accounts and data stay inside this HacingHub deployment. Use a password of at least 10 characters.'}
           </p>
           <form onSubmit={submit} className="col" style={{ gap: 13 }}>
+            {standalone && (
+              <div className="field">
+                <label>HacingHub server</label>
+                <input
+                  className="input"
+                  type="url"
+                  value={server}
+                  onChange={(event) => setServer(event.target.value)}
+                  placeholder="https://hub.example.com"
+                  required
+                  autoComplete="url"
+                />
+                <div className="tiny dim" style={{ marginTop: 6 }}>
+                  This standalone build connects to a HacingHub API you control. Enter its origin; the app calls /api.
+                </div>
+              </div>
+            )}
             {mode === 'register' && (
               <div className="field">
                 <label>Name</label>

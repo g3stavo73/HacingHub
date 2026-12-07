@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">HacingHub</string>
+    <string name="title_activity_main">HacingHub</string>
+    <string name="package_name">com.hacinghub.app</string>
+    <string name="custom_url_scheme">com.hacinghub.app</string>
+</resources>

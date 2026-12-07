@@ -61,6 +61,8 @@ flowchart LR
 | Layer | Technology | Responsibility |
 | --- | --- | --- |
 | Web client | React 19.3.1, TypeScript source, Vite | Five product experiences and platform consoles |
+| Desktop shell | Electron 45 | Local API process, window management and release packaging |
+| Mobile client | Capacitor 9 / Android | Native shell for the standalone web client |
 | Web host | ASP.NET Core 8 / Kestrel | Static delivery, SPA fallback, security and cache headers, streaming API proxy |
 | API and runtime | Node 22, TypeScript, Fastify | Auth, persistence, provider adapters, chat, comparison, orchestration, tools, SSE |
 | AI worker | Python 3, FastAPI | Deterministic evaluation, token analytics, sandboxed Python execution |
@@ -101,6 +103,23 @@ npm run dev
 
 Open the web app and register the first account; it becomes the workspace administrator. The **mock** provider works without credentials and is the fastest way to exercise every experience. Real provider calls require the matching API key.
 
+## Downloads
+
+The [latest release](https://github.com/g3stavo73/HacingHub/releases/latest) publishes:
+
+| Build | File | Notes |
+| --- | --- | --- |
+| Windows x64 | `HacingHub-win32-x64.zip` | Portable; bundles the API and web client |
+| Linux x64 | `HacingHub-linux-x64.zip` | Portable; bundles the API and web client |
+| macOS Apple silicon | `HacingHub-darwin-arm64.zip` | Unsigned |
+| macOS Intel | `HacingHub-darwin-x64.zip` | Unsigned |
+| Android | `HacingHub-android-0.2.0-debug.apk` | Debug-signed; sideload only |
+| Web / Pages | `hacinghub-pages-0.2.0.zip` | Static client; connect to a HacingHub server |
+
+The [GitHub Pages site](https://g3stavo73.github.io/HacingHub/) hosts the project overview and the same static client under `/app/`. The desktop packages start their own local server and work without external infrastructure. The Android and static web builds ask for a HacingHub server origin at sign-in; start one locally or deploy the API, then allow the client origins through `HACINGHUB_CORS_ORIGINS`.
+
+Desktop builds are unsigned and macOS builds are not notarized. Android is debug-signed for testing rather than Play Store distribution. Verify downloads with the published `SHA256SUMS`.
+
 Production-style web tier:
 
 ```bash
@@ -122,7 +141,7 @@ The suite runs the real components and fails on syntax-only assumptions.
 | Suite | Checks |
 | --- | --- |
 | TypeScript | Typecheck + production build for shared, API and web |
-| Vitest | 21 API integration and frontend unit tests |
+| Vitest | 25 API integration and frontend unit tests |
 | ASP.NET host | 25 checks: static delivery, caching, SPA fallback, proxy bodies and headers, status propagation, SSE, health, 502 outage |
 | PHP gateway | 32 checks: adapters, SSRF guard, local upstream HTTP, proxy and SSE |
 | .NET policy | 24 tests: tool policy, quotas, graph validation, HTTP surface |

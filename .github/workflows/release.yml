@@ -1,0 +1,144 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  desktop:
+    name: Package desktop applications
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install zip
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq zip
+      - name: Install dependencies
+        run: npm ci
+      - name: Build shared contracts
+        run: npm run build -w @hacinghub/shared
+      - name: Build web client
+        run: npm run build -w @hacinghub/web
+      - name: Build desktop payload
+        run: npm run build -w @hacinghub/desktop
+      - name: Package desktop targets
+        run: npm run package -w @hacinghub/desktop
+      - name: Upload desktop artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: desktop
+          path: dist/apps/*.zip
+          if-no-files-found: error
+
+  android:
+    name: Build Android application
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+      - name: Install SDK platform
+        run: sdkmanager "platform-tools" "platforms;android-37.0" "build-tools;37.0.0"
+      - name: Install dependencies
+        run: npm ci
+      - name: Build shared contracts
+        run: npm run build -w @hacinghub/shared
+      - name: Build standalone client
+        run: npm run build:standalone -w @hacinghub/web
+      - name: Sync Capacitor
+        working-directory: apps/web
+        run: npx cap sync android
+      - name: Build debug APK
+        working-directory: apps/web/android
+        run: ./gradlew assembleDebug --no-daemon
+      - name: Name APK
+        run: |
+          version=$(node -p "require('./package.json').version")
+          mkdir -p dist/release
+          cp apps/web/android/app/build/outputs/apk/debug/app-debug.apk "dist/release/HacingHub-android-${version}-debug.apk"
+      - name: Upload Android artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: android
+          path: dist/release/*.apk
+          if-no-files-found: error
+
+  pages:
+    name: Package Pages site
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Build shared contracts
+        run: npm run build -w @hacinghub/shared
+      - name: Build Pages client
+        run: npm run build:pages -w @hacinghub/web
+      - name: Assemble Pages site
+        run: node scripts/assemble-pages.mjs
+      - name: Zip Pages site
+        run: |
+          version=$(node -p "require('./package.json').version")
+          mkdir -p dist/release
+          (cd site && zip -qr "../dist/release/hacinghub-pages-${version}.zip" .)
+      - name: Upload Pages artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: pages
+          path: dist/release/*.zip
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub release
+    needs: [desktop, android, pages]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@v8
+        with:
+          path: dist/release
+          merge-multiple: true
+      - name: Create checksums
+        run: |
+          cd dist/release
+          sha256sum *.zip *.apk > SHA256SUMS
+          cat SHA256SUMS
+      - name: Create or update release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          files=(dist/release/*.zip dist/release/*.apk dist/release/SHA256SUMS)
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" "${files[@]}" --clobber
+          else
+            gh release create "$tag" "${files[@]}" \
+              --title "HacingHub ${tag#v}" \
+              --generate-notes
+          fi

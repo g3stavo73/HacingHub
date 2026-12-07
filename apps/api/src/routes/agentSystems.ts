@@ -1,4 +1,4 @@
-import type { FastifyInstance, FastifyReply } from 'fastify';
+import type { FastifyInstance } from 'fastify';
 import {
   agentSystemConfigSchema,
   agentSystemInputSchema,
@@ -7,6 +7,7 @@ import {
   type AgentSystemView,
 } from '@hacinghub/shared';
 import type { AppContext } from '../context.js';
+import { initSse, sendSse } from '../lib/sse.js';
 import { parseJson } from '../db/database.js';
 import type { AgentSystemRow, AgentSystemRunRow } from '../db/rows.js';
 import { audit } from '../auth.js';
@@ -57,22 +58,6 @@ async function validateConfig(ctx: AppContext, userId: string, config: AgentSyst
   if (remote && !remote.valid) {
     throw badRequest('Invalid agent system', remote.errors.map((issue) => issue.message));
   }
-}
-
-function initSse(reply: FastifyReply): void {
-  reply.hijack();
-  reply.raw.writeHead(200, {
-    'content-type': 'text/event-stream; charset=utf-8',
-    'cache-control': 'no-cache, no-transform',
-    connection: 'keep-alive',
-    'x-accel-buffering': 'no',
-  });
-  reply.raw.write(': connected\n\n');
-}
-
-function sendSse(reply: FastifyReply, event: string, data: unknown): void {
-  if (reply.raw.writableEnded) return;
-  reply.raw.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
 }
 
 export function registerAgentSystemRoutes(app: FastifyInstance, ctx: AppContext): void {

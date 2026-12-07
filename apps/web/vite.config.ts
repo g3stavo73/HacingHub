@@ -1,7 +1,11 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
+  base: process.env.VITE_BASE ?? (mode === 'pages' ? '/HacingHub/app/' : '/'),
+  define: {
+    __HACINGHUB_STANDALONE__: JSON.stringify(mode === 'standalone' || mode === 'pages'),
+  },
   plugins: [react()],
   server: {
     host: '0.0.0.0',
@@ -19,4 +23,4 @@ export default defineConfig({
     sourcemap: false,
     chunkSizeWarningLimit: 1200,
   },
-});
+}));

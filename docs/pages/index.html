@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#0b0e14" />
+    <title>HacingHub — Multi-model AI control room</title>
+    <meta
+      name="description"
+      content="HacingHub is a multi-model AI control room for independent chats, model comparison, multi-agent orchestration, provider integrations and custom agent systems."
+    />
+    <link rel="icon" href="./assets/icon.png" />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="orb orb-a"></div>
+    <div class="orb orb-b"></div>
+    <header class="nav">
+      <a class="brand" href="./">
+        <span class="brand-mark">HH</span>
+        <span>HacingHub<small>Multi-model AI control room</small></span>
+      </a>
+      <nav>
+        <a href="#experiences">Experiences</a>
+        <a href="#platform">Platform</a>
+        <a href="#downloads">Downloads</a>
+        <a href="https://github.com/g3stavo73/HacingHub">GitHub</a>
+      </nav>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div class="hero-copy">
+          <div class="eyebrow">Connect · Compare · Coordinate · Compose</div>
+          <h1>
+            Every model.<br />
+            Every provider.<br />
+            <span>Every agent.</span>
+          </h1>
+          <p class="lede">
+            One operating surface for independent conversations, side-by-side model
+            evaluation, multi-agent orchestration, provider integrations and fully
+            custom agent architectures.
+          </p>
+          <div class="actions">
+            <a class="btn btn-primary" href="./app/">Launch web app</a>
+            <a class="btn" href="#downloads">Download apps</a>
+            <a class="btn btn-ghost" href="https://github.com/g3stavo73/HacingHub">View source</a>
+          </div>
+          <div class="status">
+            <span class="dot"></span>
+            Static client · connect it to a HacingHub server you control
+          </div>
+        </div>
+        <a class="hero-shot" href="./app/" aria-label="Open the HacingHub web app">
+          <img
+            src="./assets/overview.png"
+            alt="HacingHub control room showing service mesh, workspace state, usage and recent conversations"
+          />
+          <span class="shot-label">Open control room →</span>
+        </a>
+      </section>
+
+      <section id="experiences" class="section">
+        <div class="section-head">
+          <div>
+            <div class="eyebrow">Five product experiences</div>
+            <h2>One platform, different ways to operate AI.</h2>
+          </div>
+          <p>Shared provider, tool, usage and execution infrastructure. Separate surfaces built for the work.</p>
+        </div>
+        <div class="cards">
+          <article class="card">
+            <div class="icon">◇</div>
+            <h3>Multi-chat</h3>
+            <p>Independent conversations with per-thread model selection, parameters, persistent context, streaming and usage.</p>
+          </article>
+          <article class="card">
+            <div class="icon">▥</div>
+            <h3>Comparison</h3>
+            <p>One request, many models. Measure latency, tokens and cost, inspect errors and rate responses side by side.</p>
+          </article>
+          <article class="card">
+            <div class="icon">⌘</div>
+            <h3>Orchestration</h3>
+            <p>Sequential, parallel, coordinator, collaborative and review strategies with live task and agent telemetry.</p>
+          </article>
+          <article class="card">
+            <div class="icon">↗</div>
+            <h3>Providers</h3>
+            <p>OpenAI, Anthropic, Gemini, Ollama-compatible gateways and external adapters behind one normalized contract.</p>
+          </article>
+          <article class="card">
+            <div class="icon">◎</div>
+            <h3>Customized</h3>
+            <p>Design arbitrary agent graphs with identities, roles, edges, delegation, tools, permissions and completion rules.</p>
+          </article>
+          <article class="card">
+            <div class="icon">⌁</div>
+            <h3>Tool ecosystem</h3>
+            <p>Research, code, files, HTTP, data and MCP-style integrations with explicit permission modes and approval gates.</p>
+          </article>
+        </div>
+      </section>
+
+      <section id="platform" class="section split">
+        <div>
+          <div class="eyebrow">Polyglot runtime</div>
+          <h2>Built as a platform, not an API wrapper.</h2>
+          <p>
+            A React 19.3.1 control room runs behind an ASP.NET Core web host. A Fastify API
+            owns auth, persistence and agent execution. A Python worker evaluates responses,
+            a PHP gateway hosts external provider adapters and a .NET policy engine enforces
+            tool permissions and budgets.
+          </p>
+          <div class="stats">
+            <div><strong>5</strong><span>experiences</span></div>
+            <div><strong>4</strong><span>languages</span></div>
+            <div><strong>6</strong><span>services</span></div>
+            <div><strong>109</strong><span>automated checks</span></div>
+          </div>
+        </div>
+        <figure class="figure">
+          <img
+            src="./assets/comparison.png"
+            alt="HacingHub model comparison workspace with measured latency, tokens and cost"
+          />
+          <figcaption>Comparison workspace: measured latency, tokens, cost and response metrics.</figcaption>
+        </figure>
+      </section>
+
+      <section id="downloads" class="section downloads">
+        <div class="section-head">
+          <div>
+            <div class="eyebrow">Release 0.2.0</div>
+            <h2>Run it where you work.</h2>
+          </div>
+          <p>Desktop packages bundle a local server. The Android app and static web client connect to a HacingHub instance you control.</p>
+        </div>
+        <div class="download-grid">
+          <a class="download" href="https://github.com/g3stavo73/HacingHub/releases/latest">
+            <span class="platform">Windows</span>
+            <strong>HacingHub for Windows x64</strong>
+            <span>Portable zip · local server included</span>
+          </a>
+          <a class="download" href="https://github.com/g3stavo73/HacingHub/releases/latest">
+            <span class="platform">Linux</span>
+            <strong>HacingHub for Linux x64</strong>
+            <span>Portable zip · local server included</span>
+          </a>
+          <a class="download" href="https://github.com/g3stavo73/HacingHub/releases/latest">
+            <span class="platform">macOS</span>
+            <strong>HacingHub for macOS</strong>
+            <span>Apple silicon and Intel zips · unsigned</span>
+          </a>
+          <a class="download" href="https://github.com/g3stavo73/HacingHub/releases/latest">
+            <span class="platform">Android</span>
+            <strong>HacingHub for Android</strong>
+            <span>Debug-signed APK · sideload</span>
+          </a>
+        </div>
+        <p class="note">
+          All packages are unsigned development builds. Verify the SHA256SUMS file published
+          with the release. Real model traffic needs provider credentials or a reachable
+          HacingHub server; the built-in mock provider exercises the full pipeline locally.
+        </p>
+      </section>
+    </main>
+
+    <footer>
+      <span>HacingHub · Apache-2.0</span>
+      <span>
+        <a href="https://github.com/g3stavo73/HacingHub">Repository</a> ·
+        <a href="https://github.com/g3stavo73/HacingHub#documentation">Documentation</a> ·
+        <a href="https://github.com/g3stavo73/HacingHub/releases">Releases</a>
+      </span>
+    </footer>
+  </body>
+</html>

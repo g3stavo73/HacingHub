@@ -7,6 +7,7 @@ Start with the root [README](../README.md) for the product overview and quick st
 | [Architecture](architecture.md) | Component boundaries, request flow, persistence and runtime responsibilities |
 | [Security](security.md) | Threat model, tool controls, network hardening and known gaps |
 | [Operations](operations.md) | Run modes, health, backup, scaling and incident checklist |
+| [Packaged applications](apps.md) | Desktop, Android, standalone web and GitHub Pages builds |
 | [Providers](providers.md) | Provider setup and request/response normalization |
 | [Adapter protocol](adapter-protocol.md) | Contract for external provider adapters |
 | [ADRs](adr/) | Architectural decisions and their consequences |

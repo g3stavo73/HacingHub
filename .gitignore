@@ -15,3 +15,6 @@ obj/
 .vite/
 .DS_Store
 .openhands/
+
+# Generated static Pages site
+/site/

@@ -2,6 +2,34 @@
 
 All notable changes to HacingHub are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses semantic versioning.
 
+## [0.2.0] - 2026-12-07
+
+Packaged applications and a public web surface.
+
+### Added
+
+- Electron desktop packages for Windows x64, Linux x64, macOS Apple silicon and macOS Intel. Each package bundles the Fastify API and React client with a local SQLite database.
+- Capacitor Android application that loads the HacingHub client and connects to a server chosen on the sign-in screen.
+- Standalone web build with a configurable API origin, used by the Android app and the GitHub Pages deployment.
+- GitHub Pages landing page and deployable web client under `/app/`.
+- `v0.2.0` release assets: desktop zips, Android APK, Pages bundle and SHA-256 checksums.
+- Brand icon and Android launcher/splash resources.
+
+### Changed
+
+- Version metadata across the API, web client, Python worker, PHP gateway and .NET policy engine now reports `0.2.0`.
+- The web build accepts `VITE_BASE` for subpath hosting and uses hash routing in standalone builds.
+- All four SSE routes share one helper that carries CORS headers onto hijacked responses, so remote static and mobile clients can stream chat, comparison, orchestration and agent runs.
+
+### Fixed
+
+- Server-sent events failed from a different origin because `reply.hijack()` bypassed Fastify's CORS headers. The response now copies `access-control-*` and `vary` onto the raw response. A regression test asserts the header on a cross-origin chat stream.
+
+### Notes
+
+- Desktop packages are unsigned. Android is debug-signed and intended for sideloading, not Play Store distribution.
+- The Android and static web clients need a reachable HacingHub server. Configure `HACINGHUB_CORS_ORIGINS` on that server for the Pages and Android origins.
+
 ## [0.1.0] - 2026-12-07
 
 Initial public release.

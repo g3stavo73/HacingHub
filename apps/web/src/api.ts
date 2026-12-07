@@ -1,4 +1,5 @@
 const TOKEN_KEY = 'hacinghub.token';
+const API_BASE_KEY = 'hacinghub.apiBase';
 
 export function getToken(): string | null {
   return localStorage.getItem(TOKEN_KEY);
@@ -7,6 +8,25 @@ export function getToken(): string | null {
 export function setToken(token: string | null): void {
   if (token) localStorage.setItem(TOKEN_KEY, token);
   else localStorage.removeItem(TOKEN_KEY);
+}
+
+export function getApiBase(): string {
+  return localStorage.getItem(API_BASE_KEY) ?? '';
+}
+
+export function normalizeApiBase(base: string | null): string {
+  return base?.trim().replace(/\/+$/, '').replace(/\/api$/, '') ?? '';
+}
+
+export function setApiBase(base: string | null): void {
+  const normalized = normalizeApiBase(base);
+  if (normalized) localStorage.setItem(API_BASE_KEY, normalized);
+  else localStorage.removeItem(API_BASE_KEY);
+}
+
+function apiUrl(path: string): string {
+  const base = getApiBase();
+  return `${base}/api${path}`;
 }
 
 export class ApiError extends Error {
@@ -35,7 +55,7 @@ async function request(path: string, options: RequestOptions = {}): Promise<Resp
     const token = getToken();
     if (token) headers.authorization = `Bearer ${token}`;
   }
-  const response = await fetch(`/api${path}`, {
+  const response = await fetch(apiUrl(path), {
     method: options.method ?? (options.body === undefined ? 'GET' : 'POST'),
     headers,
     body: options.body === undefined ? undefined : JSON.stringify(options.body),
