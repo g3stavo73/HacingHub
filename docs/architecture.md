@@ -47,7 +47,7 @@ The domain API remains Fastify so the web host has no database credentials, no p
 | Path | Responsibility |
 | --- | --- |
 | `src/routes/` | HTTP contracts, validation, ownership checks, SSE framing |
-| `src/services/` | Chat, comparison, model registry, usage, settings, policy client |
+| `src/services/` | Chat, comparison, model registry, usage, settings, policy client, GitHub OAuth client |
 | `src/providers/` | Adapter interface, vendor adapters, SSE parser, credential context |
 | `src/engine/` | Orchestration strategies and custom graph execution |
 | `src/tools/` | Tool catalog, calculator, SSRF-safe HTTP, runtime and approvals |
@@ -56,7 +56,7 @@ The domain API remains Fastify so the web host has no database credentials, no p
 
 Request flow:
 
-1. `preHandler` resolves a bearer token or `x-api-key` to a user, except public auth routes.
+1. `preHandler` resolves a bearer token or `x-api-key` to a user, except public auth, provider-discovery and GitHub OAuth callback routes.
 2. The route validates the body with a shared Zod schema.
 3. The route reads or writes rows with an explicit `user_id` predicate.
 4. Provider-backed work goes through an adapter with a timeout and abort signal.

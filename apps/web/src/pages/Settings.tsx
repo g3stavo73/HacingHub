@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   Cpu,
+  Github,
   Globe,
   KeyRound,
+  Link2Off,
   Lock,
   Palette,
   Plus,
@@ -11,12 +13,13 @@ import {
   Trash2,
   UserRound,
 } from 'lucide-react';
-import type { ApiKeyView, SettingsView } from '@hacinghub/shared';
+import type { ApiKeyView, AuthProvidersView, SettingsView } from '@hacinghub/shared';
 import { api } from '../api';
 import { useAuth, usePlatform, useToast } from '../store';
 import { Badge, CopyButton, EmptyState, ErrorBanner, Field, Modal, PageHead, Spinner } from '../components/ui';
 import { applyTheme, type ThemeChoice } from '../lib/theme';
 import { timeAgo } from '../lib/format';
+import { getGithubBinding } from '../lib/github';
 
 interface SettingsForm {
   theme: ThemeChoice;
@@ -28,7 +31,7 @@ interface SettingsForm {
 }
 
 export function Settings() {
-  const { user } = useAuth();
+  const { user, refresh } = useAuth();
   const { models, services } = usePlatform();
   const { push } = useToast();
   const [form, setForm] = useState<SettingsForm | null>(null);
@@ -40,6 +43,9 @@ export function Settings() {
   const [keyName, setKeyName] = useState('Automation key');
   const [createdKey, setCreatedKey] = useState<string | null>(null);
   const [creatingKey, setCreatingKey] = useState(false);
+  const [githubEnabled, setGithubEnabled] = useState(false);
+  const [linkingGithub, setLinkingGithub] = useState(false);
+  const [unlinkingGithub, setUnlinkingGithub] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -48,6 +54,9 @@ export function Settings() {
         api<SettingsView>('/settings'),
         api<ApiKeyView[]>('/keys'),
       ]);
+      void api<AuthProvidersView>('/auth/providers', { auth: false })
+        .then((providers) => setGithubEnabled(providers.github.enabled))
+        .catch(() => setGithubEnabled(false));
       setForm({
         theme: settings.theme,
         defaultModelRecordId: settings.defaultModelRecordId ?? '',
@@ -138,6 +147,34 @@ export function Settings() {
       push('success', 'API key revoked');
     } catch (caught) {
       setError(caught);
+    }
+  };
+
+  const connectGithub = async () => {
+    setLinkingGithub(true);
+    try {
+      const started = await api<{ url: string }>('/auth/github/link', {
+        method: 'POST',
+        body: { redirect: window.location.href, binding: getGithubBinding() },
+      });
+      window.location.assign(started.url);
+    } catch (caught) {
+      setError(caught);
+      setLinkingGithub(false);
+    }
+  };
+
+  const disconnectGithub = async () => {
+    if (!window.confirm('Disconnect GitHub from this account?')) return;
+    setUnlinkingGithub(true);
+    try {
+      await api('/auth/github/link', { method: 'DELETE' });
+      await refresh();
+      push('success', 'GitHub disconnected');
+    } catch (caught) {
+      setError(caught);
+    } finally {
+      setUnlinkingGithub(false);
     }
   };
 
@@ -323,6 +360,34 @@ export function Settings() {
               <div className="kv">
                 <span>Member since</span>
                 <span>{user ? timeAgo(user.createdAt) : '—'}</span>
+              </div>
+              <div className="kv">
+                <span>GitHub</span>
+                <span>
+                  {user?.githubLogin ? (
+                    <span className="row" style={{ gap: 6, justifyContent: 'flex-end' }}>
+                      <Github size={13} /> @{user.githubLogin}
+                      <button
+                        className="btn btn-sm btn-ghost"
+                        onClick={() => void disconnectGithub()}
+                        disabled={unlinkingGithub}
+                        title="Disconnect GitHub"
+                      >
+                        {unlinkingGithub ? <span className="spinner" /> : <Link2Off size={12} />}
+                      </button>
+                    </span>
+                  ) : githubEnabled ? (
+                    <button
+                      className="btn btn-sm"
+                      onClick={() => void connectGithub()}
+                      disabled={linkingGithub}
+                    >
+                      {linkingGithub ? <span className="spinner" /> : <Github size={12} />} Connect
+                    </button>
+                  ) : (
+                    <span className="tiny dim">not configured</span>
+                  )}
+                </span>
               </div>
               <div className="card card-pad mt-8" style={{ background: 'var(--bg-soft)' }}>
                 <div className="row" style={{ gap: 7 }}>

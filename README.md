@@ -28,7 +28,7 @@ Most AI products stop at a chat box. HacingHub treats models, providers, tools a
 | **Providers** | Connect independent AI providers | OpenAI, Anthropic, Gemini, Ollama-compatible and external adapters; model discovery, encrypted credentials, normalized errors |
 | **Customized** | Design your own agent systems | Arbitrary agent graphs, roles, edges, delegation, tools, permissions, review loops and completion conditions |
 
-Around those experiences: an extensible tool catalog, approval queue, audit log, usage reporting, service health, API keys and workspace settings.
+Around those experiences: an extensible tool catalog, approval queue, audit log, usage reporting, service health, API keys, password accounts, optional GitHub sign-in and workspace settings.
 
 ## Screenshots
 
@@ -183,9 +183,9 @@ scripts/                    Development stack and verification entrypoints
 
 ## Security
 
-Authentication uses signed bearer tokens and hashed API keys. Every resource query is scoped by user id. Provider credentials are encrypted with the instance key. Tool calls are authorized by the .NET policy engine, sensitive tools require explicit approval, `http_fetch` blocks private networks by default, and file tools are confined to a per-user workspace. The ASP.NET web host adds frame denial, MIME sniffing protection, referrer and permissions policies, immutable caching for hashed assets and no-cache for the shell.
+Authentication uses signed bearer tokens, hashed API keys and optional GitHub sign-in with a verified email. Every resource query is scoped by user id. Provider credentials are encrypted with the instance key. Tool calls are authorized by the .NET policy engine, sensitive tools require explicit approval, `http_fetch` blocks private networks by default, and file tools are confined to a per-user workspace. The ASP.NET web host adds frame denial, MIME sniffing protection, referrer and permissions policies, immutable caching for hashed assets and no-cache for the shell.
 
-Read [docs/security.md](docs/security.md) for the threat model and known gaps. Report vulnerabilities according to [SECURITY.md](SECURITY.md).
+Read [docs/authentication.md](docs/authentication.md) for password, API-key and GitHub sign-in details, and [docs/security.md](docs/security.md) for the threat model and known gaps. Report vulnerabilities according to [SECURITY.md](SECURITY.md).
 
 ## Project status and limits
 

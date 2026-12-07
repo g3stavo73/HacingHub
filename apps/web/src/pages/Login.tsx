@@ -1,17 +1,20 @@
-import { useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Boxes,
   Columns3,
   Cpu,
+  Github,
   MessagesSquare,
   Plug,
   ShieldCheck,
   Sparkles,
   Workflow,
 } from 'lucide-react';
+import type { AuthProvidersView } from '@hacinghub/shared';
 import { useAuth, useToast } from '../store';
-import { ApiError, getApiBase, setApiBase } from '../api';
+import { ApiError, api, getApiBase, setApiBase } from '../api';
+import { getGithubBinding, githubErrorMessage } from '../lib/github';
 
 const FEATURES = [
   { icon: MessagesSquare, label: 'Multi-model conversations' },
@@ -22,6 +25,13 @@ const FEATURES = [
   { icon: ShieldCheck, label: 'Approval-gated tools' },
 ];
 
+function cleanGithubErrorParam(): void {
+  const url = new URL(window.location.href);
+  if (!url.searchParams.has('github_error')) return;
+  url.searchParams.delete('github_error');
+  window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+}
+
 export function Login() {
   const standalone = __HACINGHUB_STANDALONE__;
   const [mode, setMode] = useState<'login' | 'register'>('login');
@@ -31,21 +41,73 @@ export function Login() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [server, setServer] = useState(getApiBase());
+  const [githubEnabled, setGithubEnabled] = useState(false);
   const { login, register } = useAuth();
   const { push } = useToast();
   const navigate = useNavigate();
 
+  const refreshProviders = useCallback(async () => {
+    try {
+      const providers = await api<AuthProvidersView>('/auth/providers', { auth: false });
+      setGithubEnabled(providers.github.enabled);
+    } catch {
+      setGithubEnabled(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const code = url.searchParams.get('github_error');
+    if (code) {
+      setError(githubErrorMessage(code));
+      cleanGithubErrorParam();
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!standalone || getApiBase()) void refreshProviders();
+  }, [standalone, refreshProviders]);
+
+  const rememberServer = (): string | null => {
+    const value = server.trim().replace(/\/+$/, '');
+    if (!/^https?:\/\/.+/i.test(value)) {
+      setError('Enter the full http:// or https:// address of your HacingHub server.');
+      return null;
+    }
+    setApiBase(value);
+    return value;
+  };
+
+  const startGithub = async () => {
+    setError(null);
+    if (standalone && !rememberServer()) return;
+    setBusy(true);
+    try {
+      const providers = await api<AuthProvidersView>('/auth/providers', { auth: false });
+      if (!providers.github.enabled) {
+        setGithubEnabled(false);
+        setError('GitHub sign-in is not configured on this server.');
+        return;
+      }
+      const started = await api<{ url: string }>('/auth/github/start', {
+        method: 'POST',
+        body: { redirect: window.location.href, binding: getGithubBinding() },
+        auth: false,
+      });
+      window.location.assign(started.url);
+    } catch (caught) {
+      const message =
+        caught instanceof ApiError ? caught.message : caught instanceof Error ? caught.message : 'Request failed';
+      setError(message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     setError(null);
-    if (standalone) {
-      const value = server.trim().replace(/\/+$/, '');
-      if (!/^https?:\/\/.+/i.test(value)) {
-        setError('Enter the full http:// or https:// address of your HacingHub server.');
-        return;
-      }
-      setApiBase(value);
-    }
+    if (standalone && !rememberServer()) return;
     setBusy(true);
     try {
       if (mode === 'login') await login(email, password);
@@ -111,6 +173,24 @@ export function Login() {
               ? 'Use the account you created on this instance.'
               : 'Accounts and data stay inside this HacingHub deployment. Use a password of at least 10 characters.'}
           </p>
+          {githubEnabled && (
+            <>
+              <button
+                type="button"
+                className="btn btn-lg"
+                style={{ width: '100%', justifyContent: 'center' }}
+                onClick={() => void startGithub()}
+                disabled={busy}
+              >
+                <Github size={16} /> Continue with GitHub
+              </button>
+              <div className="row" style={{ gap: 10, margin: '16px 0' }}>
+                <div style={{ flex: 1, height: 1, background: 'var(--border)' }} />
+                <span className="tiny dim">or use a password</span>
+                <div style={{ flex: 1, height: 1, background: 'var(--border)' }} />
+              </div>
+            </>
+          )}
           <form onSubmit={submit} className="col" style={{ gap: 13 }}>
             {standalone && (
               <div className="field">
@@ -120,6 +200,13 @@ export function Login() {
                   type="url"
                   value={server}
                   onChange={(event) => setServer(event.target.value)}
+                  onBlur={() => {
+                    const value = server.trim().replace(/\/+$/, '');
+                    if (/^https?:\/\/.+/i.test(value)) {
+                      setApiBase(value);
+                      void refreshProviders();
+                    }
+                  }}
                   placeholder="https://hub.example.com"
                   required
                   autoComplete="url"

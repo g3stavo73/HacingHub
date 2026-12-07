@@ -12,6 +12,7 @@ import { AppError } from './http/errors.js';
 import { ProviderError } from './providers/types.js';
 import { metrics } from './metrics.js';
 import { registerAuthRoutes } from './routes/auth.js';
+import { registerGitHubAuthRoutes } from './routes/githubAuth.js';
 import { registerProviderRoutes } from './routes/providers.js';
 import { registerConversationRoutes } from './routes/conversations.js';
 import { registerComparisonRoutes } from './routes/comparisons.js';
@@ -27,7 +28,14 @@ export interface BuiltApp {
   ctx: AppContext;
 }
 
-const PUBLIC_PATHS = new Set(['/api/auth/login', '/api/auth/register']);
+const PUBLIC_PATHS = new Set([
+  '/api/auth/login',
+  '/api/auth/register',
+  '/api/auth/providers',
+  '/api/auth/github/start',
+  '/api/auth/github/callback',
+  '/api/auth/github/exchange',
+]);
 
 export async function buildApp(config: AppConfig, db: Database): Promise<BuiltApp> {
   const app = Fastify({
@@ -163,6 +171,7 @@ export async function buildApp(config: AppConfig, db: Database): Promise<BuiltAp
   await app.register(
     async (api) => {
       registerAuthRoutes(api, ctx);
+      registerGitHubAuthRoutes(api, ctx);
       registerProviderRoutes(api, ctx);
       registerConversationRoutes(api, ctx);
       registerComparisonRoutes(api, ctx);

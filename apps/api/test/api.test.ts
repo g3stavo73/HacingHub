@@ -77,6 +77,7 @@ beforeAll(async () => {
     policyEngineUrl: null,
     policyToken: '',
     corsOrigins: ['http://client.example'],
+    github: null,
     logLevel: 'silent',
     maxBodyBytes: 2_000_000,
     runWorkers: false,
@@ -116,6 +117,15 @@ describe('authentication and isolation', () => {
   it('rejects unauthenticated API requests', async () => {
     const response = await request('GET', '/api/providers');
     expect(response.statusCode).toBe(401);
+  });
+
+  it('advertises password auth and hides unconfigured GitHub sign-in', async () => {
+    const response = await request('GET', '/api/auth/providers');
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({
+      password: { enabled: true },
+      github: { enabled: false },
+    });
   });
 
   it('returns the registered identity', async () => {

@@ -320,6 +320,36 @@ const MIGRATIONS: string[] = [
      SET title = rtrim(substr(title, 1, instr(title, char(10) || '…[truncated') - 1))
    WHERE instr(title, char(10) || '…[truncated') > 0;
   `,
+  `
+  ALTER TABLE users ADD COLUMN github_id TEXT;
+  ALTER TABLE users ADD COLUMN github_login TEXT;
+  ALTER TABLE users ADD COLUMN avatar_url TEXT;
+
+  CREATE UNIQUE INDEX idx_users_github_id ON users(github_id) WHERE github_id IS NOT NULL;
+
+  CREATE TABLE oauth_states (
+    state_hash TEXT PRIMARY KEY,
+    provider TEXT NOT NULL,
+    purpose TEXT NOT NULL,
+    user_id TEXT REFERENCES users(id) ON DELETE CASCADE,
+    binding_hash TEXT NOT NULL,
+    redirect TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    used_at TEXT
+  );
+  CREATE INDEX idx_oauth_states_expiry ON oauth_states(expires_at);
+
+  CREATE TABLE oauth_codes (
+    code_hash TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    binding_hash TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    used_at TEXT
+  );
+  CREATE INDEX idx_oauth_codes_expiry ON oauth_codes(expires_at);
+  `,
 ];
 
 export function migrate(db: Database): void {

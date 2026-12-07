@@ -5,6 +5,9 @@ export interface UserRow {
   password_hash: string;
   role: string;
   created_at: string;
+  github_id: string | null;
+  github_login: string | null;
+  avatar_url: string | null;
 }
 
 export interface ProviderRow {

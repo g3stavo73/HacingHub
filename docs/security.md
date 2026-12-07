@@ -14,7 +14,8 @@ Out of scope: a compromised host, a malicious operator with database access, and
 - Sessions are HS256 JWTs signed with the instance secret, issuer `hacinghub`, 12-hour expiry.
 - API keys have the form `hh_<8 hex>_<secret>`. Only a SHA-256 hash and prefix are stored; the raw key is returned once on creation.
 - The first registered account becomes `admin`; later accounts are `user`.
-- Public routes are limited to register and login. All other `/api/*` routes require a session or API key.
+- Public routes are limited to register, login, provider discovery, GitHub start/callback and the one-time GitHub code exchange. All other `/api/*` routes require a session or API key.
+- GitHub sign-in stores only the GitHub numeric id, login and avatar URL. The GitHub access token is exchanged server-side and discarded. OAuth state and HacingHub one-time codes are hashed, time-limited and consumed atomically, and the exchange requires a random browser binding so a callback link cannot log a victim into an attacker's account. Only verified GitHub emails are accepted, and matching emails are not auto-linked to password accounts.
 - Auth endpoints have stricter per-route rate limits; the global default is 300 requests per minute per user/IP.
 
 ## Authorization and isolation

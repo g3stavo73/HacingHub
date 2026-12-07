@@ -16,9 +16,17 @@ export interface AppConfig {
   policyEngineUrl: string | null;
   policyToken: string;
   corsOrigins: string[];
+  github: GitHubOAuthConfig | null;
   logLevel: string;
   maxBodyBytes: number;
   runWorkers: boolean;
+}
+
+export interface GitHubOAuthConfig {
+  clientId: string;
+  clientSecret: string;
+  callbackUrl: string;
+  scopes: string;
 }
 
 interface Secrets {
@@ -48,6 +56,31 @@ function ensureSecrets(dataDir: string): Secrets {
   return secrets;
 }
 
+function loadGithubConfig(port: number): GitHubOAuthConfig | null {
+  const clientId = process.env.HACINGHUB_GITHUB_CLIENT_ID?.trim();
+  const clientSecret = process.env.HACINGHUB_GITHUB_CLIENT_SECRET?.trim();
+  if (!clientId && !clientSecret) return null;
+  if (!clientId || !clientSecret) {
+    throw new Error(
+      'GitHub sign-in requires both HACINGHUB_GITHUB_CLIENT_ID and HACINGHUB_GITHUB_CLIENT_SECRET',
+    );
+  }
+  const publicUrl = process.env.HACINGHUB_PUBLIC_URL?.trim() || `http://localhost:${port}`;
+  const callbackUrl =
+    process.env.HACINGHUB_GITHUB_CALLBACK_URL?.trim() ||
+    new URL('/api/auth/github/callback', publicUrl).toString();
+  const callback = new URL(callbackUrl);
+  if (callback.protocol !== 'http:' && callback.protocol !== 'https:') {
+    throw new Error('HACINGHUB_GITHUB_CALLBACK_URL must use http or https');
+  }
+  return {
+    clientId,
+    clientSecret,
+    callbackUrl: callback.toString(),
+    scopes: process.env.HACINGHUB_GITHUB_SCOPES?.trim() || 'read:user user:email',
+  };
+}
+
 export function loadConfig(): AppConfig {
   const isProduction = process.env.NODE_ENV === 'production';
   const dataDir = path.resolve(process.env.HACINGHUB_DATA_DIR ?? 'data');
@@ -59,11 +92,12 @@ export function loadConfig(): AppConfig {
   if (isProduction && (!process.env.HACINGHUB_JWT_SECRET || !process.env.HACINGHUB_ENCRYPTION_KEY)) {
     throw new Error('Production requires HACINGHUB_JWT_SECRET and HACINGHUB_ENCRYPTION_KEY');
   }
+  const port = Number(process.env.PORT ?? process.env.HACINGHUB_PORT ?? 12000);
   return {
     env: process.env.NODE_ENV ?? 'development',
     isProduction,
     host: process.env.HACINGHUB_HOST ?? '0.0.0.0',
-    port: Number(process.env.PORT ?? process.env.HACINGHUB_PORT ?? 12000),
+    port,
     dataDir,
     dbPath: path.resolve(process.env.HACINGHUB_DB_PATH ?? path.join(dataDir, 'hacinghub.db')),
     webDist: path.resolve(process.env.HACINGHUB_WEB_DIST ?? 'apps/web/dist'),
@@ -81,6 +115,7 @@ export function loadConfig(): AppConfig {
       .split(',')
       .map((s) => s.trim())
       .filter(Boolean),
+    github: loadGithubConfig(port),
     logLevel: process.env.HACINGHUB_LOG_LEVEL ?? (isProduction ? 'info' : 'debug'),
     maxBodyBytes: Number(process.env.HACINGHUB_MAX_BODY_BYTES ?? 2_000_000),
     runWorkers: process.env.HACINGHUB_RUN_WORKERS !== '0',

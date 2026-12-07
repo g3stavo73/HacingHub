@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { loginSchema, registerSchema } from '@hacinghub/shared';
-import type { AuthSession, PublicUser } from '@hacinghub/shared';
+import type { AuthProvidersView, AuthSession, PublicUser } from '@hacinghub/shared';
 import type { AppContext } from '../context.js';
 import type { UserRow } from '../db/rows.js';
 import { audit } from '../auth.js';
@@ -9,11 +9,26 @@ import { hashPassword, verifyPassword } from '../security/passwords.js';
 import { newId, now } from '../lib/util.js';
 import { parseBody } from '../lib/validate.js';
 
-function publicUser(row: UserRow): PublicUser {
-  return { id: row.id, email: row.email, name: row.name, role: row.role as PublicUser['role'], createdAt: row.created_at };
+export function publicUser(row: UserRow): PublicUser {
+  return {
+    id: row.id,
+    email: row.email,
+    name: row.name,
+    role: row.role as PublicUser['role'],
+    createdAt: row.created_at,
+    githubLogin: row.github_login ?? null,
+  };
 }
 
 export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext): void {
+  app.get('/auth/providers', async () => {
+    const payload: AuthProvidersView = {
+      password: { enabled: true },
+      github: { enabled: ctx.github !== null },
+    };
+    return payload;
+  });
+
   app.post('/auth/register', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (request, reply) => {
     const input = parseBody(registerSchema, request.body);
     const email = input.email.toLowerCase();

@@ -10,6 +10,7 @@ import {
 } from 'react';
 import type { AuthSession, ModelView, ProviderView, PublicUser, ToolView } from '@hacinghub/shared';
 import { api, getToken, setToken } from './api';
+import { readGithubBinding } from './lib/github';
 
 interface AuthState {
   user: PublicUser | null;
@@ -18,9 +19,16 @@ interface AuthState {
   login: (email: string, password: string) => Promise<void>;
   register: (name: string, email: string, password: string) => Promise<void>;
   logout: () => void;
+  refresh: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthState | null>(null);
+
+function rewriteGithubQuery(mutate: (params: URLSearchParams) => void): void {
+  const url = new URL(window.location.href);
+  mutate(url.searchParams);
+  window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<PublicUser | null>(null);
@@ -39,7 +47,39 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let cancelled = false;
     const bootstrap = async () => {
+      const githubCode = new URLSearchParams(window.location.search).get('github_code');
+      if (githubCode) {
+        try {
+          const binding = readGithubBinding();
+          if (!binding) throw new Error('Missing GitHub sign-in binding');
+          const session = await api<AuthSession>('/auth/github/exchange', {
+            method: 'POST',
+            body: { code: githubCode, binding },
+            auth: false,
+          });
+          if (!cancelled) {
+            setToken(session.token);
+            setTokenState(session.token);
+            setUser(session.user);
+            rewriteGithubQuery((params) => params.delete('github_code'));
+          }
+        } catch {
+          if (!cancelled) {
+            rewriteGithubQuery((params) => {
+              params.delete('github_code');
+              params.set('github_error', 'exchange_failed');
+            });
+          }
+        } finally {
+          if (!cancelled) setReady(true);
+        }
+        return;
+      }
+
       const existing = getToken();
+      if (new URLSearchParams(window.location.search).has('github_linked')) {
+        rewriteGithubQuery((params) => params.delete('github_linked'));
+      }
       if (!existing) {
         setReady(true);
         return;
@@ -94,9 +134,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null);
   }, []);
 
+  const refresh = useCallback(async () => {
+    setUser(await api<PublicUser>('/auth/me'));
+  }, []);
+
   const value = useMemo(
-    () => ({ user, token, ready, login, register, logout }),
-    [user, token, ready, login, register, logout],
+    () => ({ user, token, ready, login, register, logout, refresh }),
+    [user, token, ready, login, register, logout, refresh],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

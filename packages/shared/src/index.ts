@@ -39,18 +39,36 @@ export const loginSchema = z.object({
 });
 export type LoginInput = z.infer<typeof loginSchema>;
 
+export const githubStartSchema = z.object({
+  redirect: z.string().url().max(2048).optional(),
+  binding: z.string().min(20).max(200),
+});
+export type GithubStartInput = z.infer<typeof githubStartSchema>;
+
+export const githubExchangeSchema = z.object({
+  code: z.string().min(20).max(256),
+  binding: z.string().min(20).max(200),
+});
+export type GithubExchangeInput = z.infer<typeof githubExchangeSchema>;
+
 export interface PublicUser {
   id: string;
   email: string;
   name: string;
   role: Role;
   createdAt: string;
+  githubLogin: string | null;
 }
 
 export interface AuthSession {
   token: string;
   user: PublicUser;
   expiresAt: string;
+}
+
+export interface AuthProvidersView {
+  password: { enabled: boolean };
+  github: { enabled: boolean };
 }
 
 export interface ApiKeyView {

@@ -2,6 +2,19 @@
 
 All notable changes to HacingHub are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses semantic versioning.
 
+## [Unreleased]
+
+### Added
+
+- Optional GitHub sign-in using a GitHub App's OAuth credentials. The flow supports account creation from a verified GitHub email, explicit linking from Settings, hashed one-time state and exchange codes, allowed redirect origins, and a browser-bound exchange that blocks login CSRF.
+- `GET /api/auth/providers` lets clients show only the sign-in methods the server actually supports.
+- Settings can disconnect GitHub from accounts that also use a password. OAuth-only accounts cannot disconnect their only sign-in method.
+
+### Security
+
+- GitHub access tokens are exchanged and discarded server-side. GitHub identities are stored as id, login and avatar URL only.
+- A GitHub email that already belongs to a password account is never merged automatically; the user signs in with the password and connects GitHub explicitly.
+
 ## [0.2.0] - 2026-12-07
 
 Packaged applications and a public web surface.

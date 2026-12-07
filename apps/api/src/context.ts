@@ -6,6 +6,7 @@ import { TokenService } from './security/tokens.js';
 import { EventBus } from './engine/events.js';
 import { AiWorkerClient } from './services/aiWorker.js';
 import { PolicyClient } from './services/policy.js';
+import { GitHubOAuthClient } from './services/github.js';
 
 export interface AppContext {
   config: AppConfig;
@@ -16,6 +17,7 @@ export interface AppContext {
   bus: EventBus;
   aiWorker: AiWorkerClient;
   policy: PolicyClient;
+  github: GitHubOAuthClient | null;
 }
 
 export function createContext(config: AppConfig, db: Database): AppContext {
@@ -30,5 +32,6 @@ export function createContext(config: AppConfig, db: Database): AppContext {
     bus: new EventBus(),
     aiWorker: new AiWorkerClient(config.aiWorkerUrl),
     policy: new PolicyClient(config.policyEngineUrl, config.policyToken),
+    github: config.github ? new GitHubOAuthClient(config.github) : null,
   };
 }
