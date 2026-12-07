@@ -6,6 +6,7 @@ HacingHub is a multi-model AI control room: a runnable, polyglot platform for in
 
 [![CI](https://github.com/g3stavo73/HacingHub/actions/workflows/ci.yml/badge.svg)](https://github.com/g3stavo73/HacingHub/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue?style=flat-square)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/g3stavo73/HacingHub?style=flat-square&display_name=release&sort=semver)](https://github.com/g3stavo73/HacingHub/releases/latest)
 [![React](https://img.shields.io/badge/React-19.3.1-61DAFB?style=flat-square&logo=react&logoColor=black)](apps/web/package.json)
 [![.NET](https://img.shields.io/badge/.NET-8-512BD4?style=flat-square&logo=dotnet&logoColor=white)](services/web-host/HacingHub.WebHost.csproj)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white)](services/ai-worker/requirements.txt)
