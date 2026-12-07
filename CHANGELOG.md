@@ -4,9 +4,9 @@ All notable changes to HacingHub are recorded here. The format follows [Keep a C
 
 ## [Unreleased]
 
-## [0.3.0] - 2026-12-06
+## [0.3.1] - 2026-12-06
 
-The command-line release: HacingHub gains a first-class CLI, GitHub App integration, broader provider coverage and a rebuilt workspace interface.
+The command-line release: HacingHub gains a first-class CLI, GitHub App integration, broader provider coverage and a rebuilt workspace interface, merged with the Firebase social sign-in work from 0.3.0.
 
 ### Added
 
@@ -71,6 +71,22 @@ The command-line release: HacingHub gains a first-class CLI, GitHub App integrat
 
 - GitHub access tokens are exchanged and discarded server-side. GitHub identities are stored as id, login and avatar URL only.
 - A GitHub email that already belongs to a password account is never merged automatically; the user signs in with the password and connects GitHub explicitly.
+
+## [0.3.0] - 2026-12-07
+
+Firebase social sign-in and a no-server first-run experience.
+
+### Added
+
+- Firebase Authentication social sign-in for Google, Microsoft and GitHub. The frontend signs in with the Firebase JS SDK, then exchanges the verified ID token at `POST /api/auth/firebase` for a HacingHub session.
+- `oauth_identities` persistence links Firebase provider identities to local users. Social-only accounts have no usable password and can still use the platform.
+- No-server mode: a social user can sign in and land on home before choosing a HacingHub server, with an honest empty state and a connect card instead of fabricated platform data.
+- Professional login and home refresh, including account cards, provider marks, avatar display and the `ServerConnect` component.
+
+### Security
+
+- Firebase ID tokens are verified against the project JWKS with issuer, audience, expiry and verified-email checks. Only Google, Microsoft and GitHub sign-in providers are accepted.
+- The Firebase web configuration is public client configuration; provider secrets stay in the Firebase console.
 
 ## [0.2.0] - 2026-12-07
 

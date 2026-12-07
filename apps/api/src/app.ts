@@ -157,7 +157,7 @@ export async function buildApp(config: AppConfig, db: Database): Promise<BuiltAp
     });
   });
 
-  app.get('/healthz', async () => ({ ok: true, version: '0.3.0' }));
+  app.get('/healthz', async () => ({ ok: true, version: '0.3.1' }));
   app.get('/readyz', async (_request, reply) => {
     try {
       db.get('SELECT 1 AS ok');
