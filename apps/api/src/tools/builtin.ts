@@ -5,6 +5,8 @@ import type { AppContext } from '../context.js';
 import { evaluateExpression } from './calculator.js';
 import { safeHttpFetch } from './httpFetch.js';
 import { webSearchConfig } from '../services/settings.js';
+import { executeTerminalCommand } from '../services/terminal.js';
+import { executeIntegration } from '../services/integrations.js';
 
 export interface ToolHandlerContext {
   ctx: AppContext;
@@ -41,6 +43,27 @@ function safeWorkspacePath(root: string, relative: string): string {
   return resolved;
 }
 
+export async function assertWorkspacePath(root: string, target: string): Promise<void> {
+  const realRoot = await fs.realpath(root);
+  let probe = path.dirname(target);
+  let parent: string | null = null;
+  while (!parent) {
+    parent = await fs.realpath(probe).catch(() => null);
+    const next = path.dirname(probe);
+    if (parent || next === probe) break;
+    probe = next;
+  }
+  if (!parent || (parent !== realRoot && !parent.startsWith(realRoot + path.sep))) {
+    throw new Error('Path escapes the workspace');
+  }
+  const existing = await fs.lstat(target).catch(() => null);
+  if (!existing) return;
+  const real = await fs.realpath(target);
+  if (real !== realRoot && !real.startsWith(realRoot + path.sep)) {
+    throw new Error('Path escapes the workspace');
+  }
+}
+
 async function ensureWorkspace(ctx: AppContext, userId: string): Promise<string> {
   const root = workspaceRoot(ctx, userId);
   await fs.mkdir(root, { recursive: true });
@@ -61,6 +84,20 @@ async function walk(dir: string, files: string[], depth = 0): Promise<void> {
     if (entry.isDirectory()) await walk(full, files, depth + 1);
     else if (entry.isFile()) files.push(full);
   }
+}
+
+
+function githubForTool(ctx: AppContext, userId: string) {
+  if (!ctx.githubApp) {
+    throw new Error(
+      'GitHub App is not configured. Set HACINGHUB_GITHUB_APP_ID and HACINGHUB_GITHUB_APP_PRIVATE_KEY (or _PATH) on the API.',
+    );
+  }
+  const user = ctx.db.get<{ role: string }>('SELECT role FROM users WHERE id = ?', userId);
+  if (user?.role !== 'admin' && !ctx.githubApp.allowAllUsers) {
+    throw new Error('The platform GitHub App is restricted to admin accounts');
+  }
+  return ctx.githubApp;
 }
 
 export const BUILTIN_TOOLS: ToolDefinition[] = [
@@ -240,6 +277,7 @@ export const BUILTIN_TOOLS: ToolDefinition[] = [
     async handler({ ctx, userId, args }) {
       const root = await ensureWorkspace(ctx, userId);
       const target = safeWorkspacePath(root, str(args, 'path'));
+      await assertWorkspacePath(root, target);
       const stat = await fs.stat(target);
       if (stat.size > 1_000_000) throw new Error('File is larger than 1MB');
       return fs.readFile(target, 'utf8');
@@ -266,7 +304,9 @@ export const BUILTIN_TOOLS: ToolDefinition[] = [
       const target = safeWorkspacePath(root, str(args, 'path'));
       const content = str(args, 'content');
       if (content.length > 1_000_000) throw new Error('Content is larger than 1MB');
+      await assertWorkspacePath(root, target);
       await fs.mkdir(path.dirname(target), { recursive: true });
+      await assertWorkspacePath(root, target);
       await fs.writeFile(target, content, 'utf8');
       return `Wrote ${content.length} characters to ${path.relative(root, target)}`;
     },
@@ -370,6 +410,76 @@ export const BUILTIN_TOOLS: ToolDefinition[] = [
     },
   },
   {
+    slug: 'terminal_exec',
+    name: 'Agent terminal',
+    category: 'Development',
+    description:
+      'Run a shell command inside the private per-user workspace with output capture, timeouts and resource limits.',
+    sensitivity: 'high',
+    requiresApproval: true,
+    execution: 'in_process',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        command: { type: 'string', description: 'Shell command to run' },
+        session: { type: 'string', description: 'Terminal session name, default "agent"' },
+        timeoutMs: { type: 'number', description: '1000-60000; server cap applies' },
+      },
+      required: ['command'],
+    },
+    async handler({ ctx, userId, args }) {
+      const command = str(args, 'command');
+      if (!command) throw new Error('command is required');
+      const result = await executeTerminalCommand(ctx, userId, {
+        sessionName: str(args, 'session', 'agent'),
+        command,
+        timeoutMs: typeof args.timeoutMs === 'number' ? args.timeoutMs : undefined,
+      });
+      return JSON.stringify(result, null, 2);
+    },
+  },
+  {
+    slug: 'integration_call',
+    name: 'AI integration call',
+    category: 'Integration',
+    description:
+      'Invoke an authorized HTTP, MCP or CLI integration operation configured by the user.',
+    sensitivity: 'high',
+    requiresApproval: true,
+    execution: 'network',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        integration: { type: 'string', description: 'Integration id or exact name' },
+        operation: { type: 'string', description: 'Configured operation name' },
+        args: { type: 'object', description: 'Operation arguments' },
+      },
+      required: ['integration', 'operation'],
+    },
+    async handler({ ctx, userId, args }) {
+      const reference = str(args, 'integration');
+      const operation = str(args, 'operation');
+      if (!reference || !operation) throw new Error('integration and operation are required');
+      const row = ctx.db.get<import('../db/rows.js').IntegrationRow>(
+        'SELECT * FROM integrations WHERE user_id = ? AND (id = ? OR name = ?) LIMIT 1',
+        userId,
+        reference,
+        reference,
+      );
+      if (!row) throw new Error('Integration not found');
+      const result = await executeIntegration(
+        ctx,
+        userId,
+        row,
+        operation,
+        args.args && typeof args.args === 'object'
+          ? (args.args as Record<string, unknown>)
+          : {},
+      );
+      return JSON.stringify(result, null, 2);
+    },
+  },
+  {
     slug: 'web_search',
     name: 'Web search',
     category: 'Research',
@@ -430,6 +540,116 @@ export const BUILTIN_TOOLS: ToolDefinition[] = [
       return JSON.stringify((body.results ?? []).slice(0, maxResults), null, 2);
     },
   },
+  {
+    slug: 'github_read',
+    name: 'GitHub read',
+    category: 'Development',
+    description:
+      'Read repositories, issues and pull requests through the platform GitHub App installation. Requires an admin account or an app configured to allow all users.',
+    sensitivity: 'medium',
+    requiresApproval: false,
+    execution: 'network',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        action: { type: 'string', enum: ['status', 'repos', 'issues', 'pulls', 'issue'] },
+        repo: { type: 'string', description: 'owner/repo, required for issues, pulls and issue' },
+        number: { type: 'number', description: 'Issue or pull number' },
+        owner: { type: 'string', description: 'Optional installation owner for repos' },
+        state: { type: 'string', enum: ['open', 'closed', 'all'] },
+        limit: { type: 'number', description: '1-100, default 30' },
+      },
+      required: ['action'],
+    },
+    async handler({ ctx, userId, args }) {
+      const github = githubForTool(ctx, userId);
+      const action = str(args, 'action', 'status');
+      if (action === 'status') {
+        let installations: unknown[] = [];
+        let error: string | null = null;
+        try {
+          installations = await github.listInstallations();
+        } catch (err) {
+          error = err instanceof Error ? err.message : String(err);
+        }
+        return JSON.stringify(
+          {
+            configured: true,
+            slug: github.slug,
+            installUrl: github.installUrl,
+            writeEnabled: github.writeEnabled,
+            allowAllUsers: github.allowAllUsers,
+            installations,
+            error,
+          },
+          null,
+          2,
+        );
+      }
+      if (action === 'repos') {
+        return JSON.stringify(await github.listRepos(str(args, 'owner') || undefined), null, 2);
+      }
+      const repo = str(args, 'repo');
+      if (!repo) throw new Error('repo is required for this action');
+      if (action === 'issues' || action === 'pulls') {
+        const state = str(args, 'state', 'open');
+        const limit = Math.min(100, Math.max(1, Number(args.limit ?? 30) || 30));
+        const items =
+          action === 'issues'
+            ? await github.listIssues(repo, state, limit)
+            : await github.listPulls(repo, state, limit);
+        return JSON.stringify(items, null, 2);
+      }
+      if (action === 'issue') {
+        const number = Number(args.number);
+        if (!Number.isInteger(number) || number <= 0) throw new Error('number is required');
+        return JSON.stringify(await github.getIssue(repo, number), null, 2);
+      }
+      throw new Error(`Unknown GitHub read action: ${action}`);
+    },
+  },
+  {
+    slug: 'github_write',
+    name: 'GitHub write',
+    category: 'Development',
+    description:
+      'Create an issue or comment on an issue through the platform GitHub App. Writes require explicit approval and HACINGHUB_GITHUB_APP_WRITE_ENABLED=1.',
+    sensitivity: 'high',
+    requiresApproval: true,
+    execution: 'network',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        action: { type: 'string', enum: ['create_issue', 'comment'] },
+        repo: { type: 'string', description: 'owner/repo' },
+        title: { type: 'string', description: 'Issue title for create_issue' },
+        body: { type: 'string', description: 'Issue or comment body' },
+        number: { type: 'number', description: 'Issue number for comment' },
+      },
+      required: ['action', 'repo'],
+    },
+    async handler({ ctx, userId, args }) {
+      const github = githubForTool(ctx, userId);
+      if (!github.writeEnabled) {
+        throw new Error('GitHub App writes are disabled. Set HACINGHUB_GITHUB_APP_WRITE_ENABLED=1 on the API.');
+      }
+      const action = str(args, 'action');
+      const repo = str(args, 'repo');
+      if (!repo) throw new Error('repo is required');
+      if (action === 'create_issue') {
+        const title = str(args, 'title');
+        if (!title) throw new Error('title is required');
+        return JSON.stringify(await github.createIssue(repo, title, str(args, 'body')), null, 2);
+      }
+      if (action === 'comment') {
+        const number = Number(args.number);
+        if (!Number.isInteger(number) || number <= 0) throw new Error('number is required');
+        return JSON.stringify(await github.comment(repo, number, str(args, 'body')), null, 2);
+      }
+      throw new Error(`Unknown GitHub write action: ${action}`);
+    },
+  },
+
 ];
 
 export const TOOL_MAP = new Map(BUILTIN_TOOLS.map((tool) => [tool.slug, tool]));

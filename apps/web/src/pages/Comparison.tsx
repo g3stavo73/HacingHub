@@ -19,7 +19,8 @@ import { api, streamSse } from '../api';
 import { usePlatform, useToast } from '../store';
 import { Badge, EmptyState, ErrorBanner, Field, PageHead, Spinner, StatusBadge } from '../components/ui';
 import { Markdown } from '../components/Markdown';
-import { formatCost, formatMs, formatNumber, initials, timeAgo } from '../lib/format';
+import { ProviderLogo } from '../components/ProviderLogo';
+import { formatCost, formatMs, formatNumber, timeAgo } from '../lib/format';
 
 interface ComposeState {
   prompt: string;
@@ -325,16 +326,18 @@ export function Comparison() {
                             onClick={() => toggleModel(model.id)}
                             style={{ textAlign: 'left' }}
                           >
-                            <span
-                              className="agent-avatar"
-                              style={{
-                                background: selected
-                                  ? 'linear-gradient(135deg, var(--accent), #38bdf8)'
-                                  : undefined,
-                                color: selected ? '#04141a' : undefined,
-                              }}
-                            >
-                              {selected ? <Check size={13} /> : initials(model.displayName)}
+                            <span className="agent-avatar" style={{ background: 'transparent' }}>
+                              <ProviderLogo
+                                kind={model.providerKind}
+                                modelId={model.modelId}
+                                displayName={model.displayName}
+                                size={24}
+                              />
+                              {selected && (
+                                <span className="model-pick-check">
+                                  <Check size={10} />
+                                </span>
+                              )}
                             </span>
                             <span className="grow" style={{ minWidth: 0 }}>
                               <span className="small truncate" style={{ display: 'block', fontWeight: 600 }}>
@@ -453,12 +456,20 @@ export function Comparison() {
                 {active.responses.map((response) => (
                   <div className="compare-card reveal" key={response.id}>
                     <div className="compare-head">
-                      <div style={{ minWidth: 0 }}>
-                        <div className="small truncate" style={{ fontWeight: 650 }}>
-                          {response.modelName}
-                        </div>
-                        <div className="tiny dim truncate">
-                          {response.providerName} · {response.providerKind}
+                      <div className="row" style={{ gap: 8, minWidth: 0 }}>
+                        <ProviderLogo
+                          kind={response.providerKind}
+                          modelId={response.modelName}
+                          displayName={response.modelName}
+                          size={24}
+                        />
+                        <div style={{ minWidth: 0 }}>
+                          <div className="small truncate" style={{ fontWeight: 650 }}>
+                            {response.modelName}
+                          </div>
+                          <div className="tiny dim truncate">
+                            {response.providerName} · {response.providerKind}
+                          </div>
                         </div>
                       </div>
                       <StatusBadge status={response.status} />

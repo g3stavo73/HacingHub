@@ -5,7 +5,6 @@ import {
   ArrowRight,
   Ban,
   Boxes,
-  BrainCircuit,
   CheckCircle2,
   GitBranch,
   Layers,
@@ -29,6 +28,7 @@ import { usePlatform, useToast } from '../store';
 import { AgentEditor, makeAgent } from '../components/AgentEditor';
 import { Badge, EmptyState, ErrorBanner, Field, PageHead, Spinner, StatusBadge } from '../components/ui';
 import { Markdown } from '../components/Markdown';
+import { ProviderLogo } from '../components/ProviderLogo';
 import { formatCost, formatMs, formatNumber, timeAgo } from '../lib/format';
 
 const STRATEGIES: Array<{
@@ -106,6 +106,11 @@ export function Orchestration() {
   const pollRef = useRef<number | undefined>(undefined);
 
   const enabledModels = useMemo(() => models.filter((model) => model.enabled), [models]);
+  const modelById = useMemo(() => new Map(models.map((model) => [model.id, model])), [models]);
+  const activeAgentByKey = useMemo(
+    () => new Map((active?.agents ?? []).map((agent) => [agent.key, agent])),
+    [active],
+  );
 
   useEffect(() => {
     if (!enabledModels.length) return;
@@ -523,6 +528,23 @@ export function Orchestration() {
                   </div>
                 </div>
                 <div className="card-body">
+                  <div className="agent-ensemble">
+                    {active.agents.map((agent) => {
+                      const model = modelById.get(agent.modelRecordId);
+                      return (
+                        <div className="agent-chip" key={agent.key}>
+                          <ProviderLogo
+                            kind={model?.providerKind}
+                            modelId={model?.modelId}
+                            displayName={model?.displayName}
+                            size={22}
+                          />
+                          <span className="truncate">{agent.name}</span>
+                          <span className="tiny dim truncate">{model?.displayName ?? 'no model'}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
                   {active.result ? (
                     <>
                       <div className="section-title">
@@ -597,10 +619,24 @@ export function Orchestration() {
                             <div className="tl-marker">{index + 1}</div>
                             <div className="tl-card">
                               <div className="tl-head">
-                                <div style={{ minWidth: 0 }}>
-                                  <div className="tl-title truncate">{task.title}</div>
-                                  <div className="tiny dim">
-                                    {task.agentName} ({task.agentKey}) · attempt {task.attempts || 1}
+                                <div className="row" style={{ gap: 8, minWidth: 0 }}>
+                                  {(() => {
+                                    const agent = activeAgentByKey.get(task.agentKey);
+                                    const model = modelById.get(agent?.modelRecordId ?? '');
+                                    return (
+                                      <ProviderLogo
+                                        kind={model?.providerKind}
+                                        modelId={model?.modelId}
+                                        displayName={model?.displayName}
+                                        size={24}
+                                      />
+                                    );
+                                  })()}
+                                  <div style={{ minWidth: 0 }}>
+                                    <div className="tl-title truncate">{task.title}</div>
+                                    <div className="tiny dim">
+                                      {task.agentName} ({task.agentKey}) · attempt {task.attempts || 1}
+                                    </div>
                                   </div>
                                 </div>
                                 <StatusBadge status={task.status} />
@@ -623,7 +659,18 @@ export function Orchestration() {
                       {active.messages.map((message) => (
                         <div className="feed-msg" key={message.id}>
                           <div className="feed-msg-head">
-                            <BrainCircuit size={12} />
+                            {(() => {
+                              const agent = activeAgentByKey.get(message.fromAgent);
+                              const model = modelById.get(agent?.modelRecordId ?? '');
+                              return (
+                                <ProviderLogo
+                                  kind={model?.providerKind}
+                                  modelId={model?.modelId}
+                                  displayName={model?.displayName}
+                                  size={18}
+                                />
+                              );
+                            })()}
                             <strong>{message.fromAgent}</strong>
                             {message.toAgent && (
                               <>

@@ -8,7 +8,11 @@ Start with the root [README](../README.md) for the product overview and quick st
 | [Security](security.md) | Threat model, tool controls, network hardening and known gaps |
 | [Operations](operations.md) | Run modes, health, backup, scaling and incident checklist |
 | [Packaged applications](apps.md) | Desktop, Android, standalone web and GitHub Pages builds |
-| [Providers](providers.md) | Provider setup and request/response normalization |
+| [Providers](providers.md) | Provider setup, connection methods and request/response normalization |
+| [Integrations](integrations.md) | HTTP, MCP, CLI, agent and gateway integrations |
+| [Agent terminal](terminal.md) | Command execution boundaries, limits and API |
+| [CLI](cli.md) | `hacinghub` command reference, configuration and scripting |
+| [GitHub App](github-app.md) | Installation-token access, API routes, agent tools and setup |
 | [Adapter protocol](adapter-protocol.md) | Contract for external provider adapters |
 | [ADRs](adr/) | Architectural decisions and their consequences |
 

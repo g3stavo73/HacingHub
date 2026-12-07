@@ -17,7 +17,7 @@ import type {
 import { parseJson } from '../db/database.js';
 import { clip, newId, now, truncate } from '../lib/util.js';
 import { notFound } from '../http/errors.js';
-import { adapterFor, adapterContext } from '../providers/index.js';
+import { adapterFor, adapterContextFor } from '../providers/index.js';
 import { costForModel, getModelForUser } from './models.js';
 import { recordUsage } from './usage.js';
 import { metrics } from '../metrics.js';
@@ -133,7 +133,7 @@ async function executeResponse(
   ctx.bus.publish(`comparison:${comparisonId}`, { event: 'response', data: { id: responseId, status: 'running' } });
   try {
     const adapter = adapterFor(provider.kind);
-    const adapterCtx = adapterContext(provider, ctx.vault);
+    const adapterCtx = await adapterContextFor(ctx, provider);
     const messages = [
       ...(systemPrompt.trim() ? [{ role: 'system' as const, content: systemPrompt }] : []),
       { role: 'user' as const, content: prompt },

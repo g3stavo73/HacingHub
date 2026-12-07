@@ -17,6 +17,10 @@ export interface AppConfig {
   policyToken: string;
   corsOrigins: string[];
   github: GitHubOAuthConfig | null;
+  githubApp: GitHubAppConfig | null;
+  githubAppSlug: string;
+  huggingFace: HuggingFaceOAuthConfig | null;
+  terminal: TerminalConfig;
   logLevel: string;
   maxBodyBytes: number;
   runWorkers: boolean;
@@ -27,6 +31,34 @@ export interface GitHubOAuthConfig {
   clientSecret: string;
   callbackUrl: string;
   scopes: string;
+}
+
+export interface GitHubAppConfig {
+  appId: string;
+  privateKey: string;
+  slug: string;
+  apiUrl: string;
+  installationId: number | null;
+  writeEnabled: boolean;
+  allowAllUsers: boolean;
+}
+
+export interface HuggingFaceOAuthConfig {
+  clientId: string;
+  clientSecret: string | null;
+  callbackUrl: string;
+  scopes: string;
+  authorizeUrl: string;
+  tokenUrl: string;
+  userinfoUrl: string;
+}
+
+export interface TerminalConfig {
+  enabled: boolean;
+  shell: string;
+  timeoutMs: number;
+  maxOutputBytes: number;
+  isolation: 'workspace-subprocess';
 }
 
 interface Secrets {
@@ -81,6 +113,106 @@ function loadGithubConfig(port: number): GitHubOAuthConfig | null {
   };
 }
 
+function readGitHubAppPrivateKey(): string | null {
+  const keyPath = process.env.HACINGHUB_GITHUB_APP_PRIVATE_KEY_PATH?.trim();
+  if (keyPath) {
+    try {
+      return fs.readFileSync(path.resolve(keyPath), 'utf8').trim();
+    } catch (error) {
+      throw new Error(
+        `Unable to read HACINGHUB_GITHUB_APP_PRIVATE_KEY_PATH at ${path.resolve(keyPath)}: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+    }
+  }
+  const raw = process.env.HACINGHUB_GITHUB_APP_PRIVATE_KEY?.trim();
+  if (!raw) return null;
+  const unescaped = raw.includes('\\n') ? raw.replace(/\\n/g, '\n') : raw;
+  if (unescaped.includes('BEGIN')) return unescaped.trim();
+  try {
+    const decoded = Buffer.from(unescaped, 'base64').toString('utf8');
+    if (decoded.includes('BEGIN')) return decoded.trim();
+  } catch {
+    // Fall through to the explicit error below.
+  }
+  throw new Error(
+    'HACINGHUB_GITHUB_APP_PRIVATE_KEY must be a PEM key, a base64-encoded PEM key, or use HACINGHUB_GITHUB_APP_PRIVATE_KEY_PATH',
+  );
+}
+
+function loadGitHubAppConfig(): GitHubAppConfig | null {
+  const appId = process.env.HACINGHUB_GITHUB_APP_ID?.trim();
+  const privateKey = readGitHubAppPrivateKey();
+  if (!appId && !privateKey) return null;
+  if (!appId || !privateKey) {
+    throw new Error(
+      'GitHub App integration requires both HACINGHUB_GITHUB_APP_ID and HACINGHUB_GITHUB_APP_PRIVATE_KEY (or HACINGHUB_GITHUB_APP_PRIVATE_KEY_PATH)',
+    );
+  }
+  if (!/^[0-9]+$/.test(appId)) {
+    throw new Error('HACINGHUB_GITHUB_APP_ID must be the numeric GitHub App id');
+  }
+  const installationId = process.env.HACINGHUB_GITHUB_APP_INSTALLATION_ID?.trim();
+  if (installationId && (!/^[0-9]+$/.test(installationId) || Number(installationId) <= 0)) {
+    throw new Error('HACINGHUB_GITHUB_APP_INSTALLATION_ID must be a positive integer');
+  }
+  return {
+    appId,
+    privateKey,
+    slug: process.env.HACINGHUB_GITHUB_APP_SLUG?.trim() || 'hacinghub',
+    apiUrl: (process.env.HACINGHUB_GITHUB_API_URL?.trim() || 'https://api.github.com').replace(/\/$/, ''),
+    installationId: installationId ? Number(installationId) : null,
+    writeEnabled: ['1', 'true', 'yes'].includes(
+      (process.env.HACINGHUB_GITHUB_APP_WRITE_ENABLED ?? '').toLowerCase(),
+    ),
+    allowAllUsers: ['1', 'true', 'yes'].includes(
+      (process.env.HACINGHUB_GITHUB_APP_ALLOW_ALL_USERS ?? '').toLowerCase(),
+    ),
+  };
+}
+
+function loadHuggingFaceConfig(port: number): HuggingFaceOAuthConfig | null {
+  const clientId = process.env.HACINGHUB_HF_CLIENT_ID?.trim();
+  if (!clientId) return null;
+  const publicUrl = process.env.HACINGHUB_PUBLIC_URL?.trim() || `http://localhost:${port}`;
+  const callbackUrl =
+    process.env.HACINGHUB_HF_CALLBACK_URL?.trim() ||
+    new URL('/api/providers/oauth/huggingface/callback', publicUrl).toString();
+  const callback = new URL(callbackUrl);
+  if (callback.protocol !== 'http:' && callback.protocol !== 'https:') {
+    throw new Error('HACINGHUB_HF_CALLBACK_URL must use http or https');
+  }
+  return {
+    clientId,
+    clientSecret: process.env.HACINGHUB_HF_CLIENT_SECRET?.trim() || null,
+    callbackUrl: callback.toString(),
+    scopes:
+      process.env.HACINGHUB_HF_SCOPES?.trim() || 'openid profile email inference-api',
+    authorizeUrl:
+      process.env.HACINGHUB_HF_AUTHORIZE_URL?.trim() || 'https://huggingface.co/oauth/authorize',
+    tokenUrl: process.env.HACINGHUB_HF_TOKEN_URL?.trim() || 'https://huggingface.co/oauth/token',
+    userinfoUrl:
+      process.env.HACINGHUB_HF_USERINFO_URL?.trim() || 'https://huggingface.co/oauth/userinfo',
+  };
+}
+
+function loadTerminalConfig(): TerminalConfig {
+  return {
+    enabled: process.env.HACINGHUB_TERMINAL_ENABLED !== '0',
+    shell: process.env.HACINGHUB_TERMINAL_SHELL?.trim() || (process.platform === 'win32' ? 'cmd.exe' : '/bin/sh'),
+    timeoutMs: Math.min(
+      120_000,
+      Math.max(1000, Number(process.env.HACINGHUB_TERMINAL_TIMEOUT_MS ?? 20_000) || 20_000),
+    ),
+    maxOutputBytes: Math.min(
+      1_000_000,
+      Math.max(4000, Number(process.env.HACINGHUB_TERMINAL_MAX_OUTPUT_BYTES ?? 200_000) || 200_000),
+    ),
+    isolation: 'workspace-subprocess',
+  };
+}
+
 export function loadConfig(): AppConfig {
   const isProduction = process.env.NODE_ENV === 'production';
   const dataDir = path.resolve(process.env.HACINGHUB_DATA_DIR ?? 'data');
@@ -116,6 +248,10 @@ export function loadConfig(): AppConfig {
       .map((s) => s.trim())
       .filter(Boolean),
     github: loadGithubConfig(port),
+    githubApp: loadGitHubAppConfig(),
+    githubAppSlug: process.env.HACINGHUB_GITHUB_APP_SLUG?.trim() || 'hacinghub',
+    huggingFace: loadHuggingFaceConfig(port),
+    terminal: loadTerminalConfig(),
     logLevel: process.env.HACINGHUB_LOG_LEVEL ?? (isProduction ? 'info' : 'debug'),
     maxBodyBytes: Number(process.env.HACINGHUB_MAX_BODY_BYTES ?? 2_000_000),
     runWorkers: process.env.HACINGHUB_RUN_WORKERS !== '0',

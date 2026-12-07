@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import type { AppContext } from '../context.js';
 import { forbidden } from '../http/errors.js';
 
-export const VERSION = '0.2.0';
+export const VERSION = '0.3.0';
 
 export function registerPlatformRoutes(app: FastifyInstance, ctx: AppContext): void {
   app.get('/platform/services', async () => {
@@ -40,6 +40,9 @@ export function registerPlatformRoutes(app: FastifyInstance, ctx: AppContext): v
       models: number;
       tools_calls: number;
       pending_approvals: number;
+      integrations: number;
+      integration_runs: number;
+      terminal_commands: number;
     }>(
       `SELECT
         (SELECT COUNT(*) FROM conversations WHERE user_id = ?) AS conversations,
@@ -51,7 +54,13 @@ export function registerPlatformRoutes(app: FastifyInstance, ctx: AppContext): v
         (SELECT COUNT(*) FROM providers WHERE user_id = ?) AS providers,
         (SELECT COUNT(*) FROM models WHERE user_id = ?) AS models,
         (SELECT COUNT(*) FROM tool_invocations WHERE user_id = ?) AS tools_calls,
-        (SELECT COUNT(*) FROM approvals WHERE user_id = ? AND status = 'pending') AS pending_approvals`,
+        (SELECT COUNT(*) FROM approvals WHERE user_id = ? AND status = 'pending') AS pending_approvals,
+        (SELECT COUNT(*) FROM integrations WHERE user_id = ?) AS integrations,
+        (SELECT COUNT(*) FROM integration_runs WHERE user_id = ?) AS integration_runs,
+        (SELECT COUNT(*) FROM terminal_commands WHERE user_id = ?) AS terminal_commands`,
+      userId,
+      userId,
+      userId,
       userId,
       userId,
       userId,

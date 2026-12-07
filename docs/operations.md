@@ -24,6 +24,7 @@ The ASP.NET Core host serves `apps/web/dist` and proxies API traffic to Fastify.
 
 - `HACINGHUB_JWT_SECRET`: signing secret, at least 32 random characters.
 - `HACINGHUB_ENCRYPTION_KEY`: base64 encoding of exactly 32 random bytes.
+- `HACINGHUB_GITHUB_APP_ID`, `HACINGHUB_GITHUB_APP_PRIVATE_KEY_PATH` and `HACINGHUB_GITHUB_APP_SLUG`: optional platform GitHub App. Without them, GitHub App routes report `configured: false`; see [github-app.md](github-app.md).
 
 Without both, production startup fails. Losing the encryption key makes stored provider credentials unreadable; losing the JWT secret invalidates all sessions.
 
@@ -47,12 +48,14 @@ Data lives in `HACINGHUB_DATA_DIR`:
 hacinghub.db          SQLite database (WAL)
 hacinghub.db-wal      write-ahead log while running
 secrets.json          development-generated secrets (0600)
-workspace/<userId>/   per-user tool files
+workspace/<userId>/   per-user files, terminal sessions and command artifacts
 ```
+
+The workspace is shared by file tools, the terminal and CLI integrations. Back it up with the database when terminal output or generated files matter. Integration credentials live encrypted in the database, not in the workspace.
 
 Back up with SQLite's online backup or by stopping the API and copying the database plus WAL/SHM. Do not copy only the main file while a writer is active. Test restore into a separate data directory before relying on it.
 
-Retention is a settings value in the UI. The current implementation stores it but does not run a deletion job; implement a scheduled prune before claiming automatic retention.
+Retention is a settings value in the UI. The current implementation stores it but does not run a deletion job; implement a scheduled prune before claiming automatic retention. Terminal command history and integration runs grow with use; prune them together with conversations if storage matters.
 
 ## Migrations
 
@@ -66,7 +69,7 @@ The current runtime is single-node:
 - comparison, orchestration and custom runs execute inside the API process;
 - SSE subscribers are in-memory.
 
-For horizontal scale, move runs to a queue and workers, replace SQLite with PostgreSQL, and put an event bus between API instances. Do not run multiple API writers against the same SQLite file.
+For horizontal scale, move runs to a queue and workers, replace SQLite with PostgreSQL, and put an event bus between API instances. Do not run multiple API writers against the same SQLite file. The terminal and CLI integrations also assume a shared workspace volume if the API is replicated.
 
 ## Incident checklist
 
@@ -75,7 +78,9 @@ For horizontal scale, move runs to a queue and workers, replace SQLite with Post
 3. If policy calls fail, the API falls back to the TypeScript baseline and records `typescript-baseline` in the decision. Restore the policy service to regain the remote engine.
 4. If tool calls fail, check approval state, tool enabled state, agent allowlist and budget.
 5. If runs are stuck, inspect `orchestration_events` / `agent_run_messages`; cancel and re-run after fixing the cause.
-6. If disk is full, check SQLite WAL growth, workspace files and logs.
+6. If terminal commands fail, check `HACINGHUB_TERMINAL_ENABLED`, the shell path, `prlimit` availability and the command status (`denied`, `timeout`, `failed`). The command history keeps the reason.
+7. If integrations fail, run the integration test route, inspect the recorded run, and verify the base URL, operation name and credential state. MCP servers must answer `initialize`.
+8. If disk is full, check SQLite WAL growth, workspace files and logs.
 
 ## Logging
 
@@ -87,4 +92,4 @@ Fastify logs are JSON. Authorization headers, API keys and provider credentials 
 ./scripts/verify.sh
 ```
 
-It must pass typecheck, build, Vitest, ASP.NET host checks, PHP, .NET and Python suites. A passing unit suite does not prove external provider connectivity; state that separately.
+It must pass typecheck, build, Vitest, ASP.NET host checks, PHP, .NET and Python suites. A passing unit suite does not prove external provider connectivity; state that separately. Hugging Face OAuth is tested against a local mock authorization/token/profile server, not a real Hugging Face account, unless credentials are supplied and the flow is exercised manually.

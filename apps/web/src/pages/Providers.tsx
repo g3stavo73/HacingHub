@@ -1,22 +1,33 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   Activity,
   Cloud,
+  Cpu,
   DownloadCloud,
   KeyRound,
+  Link2,
   Lock,
   Plus,
   RefreshCw,
   Server,
   ShieldCheck,
-  Sparkles,
   Trash2,
+  UserRound,
   Wifi,
 } from 'lucide-react';
-import type { Capability, DiscoveredModel, ModelView, ProviderKind, ProviderView } from '@hacinghub/shared';
+import type {
+  Capability,
+  DiscoveredModel,
+  ModelView,
+  ProviderCapabilitiesView,
+  ProviderKind,
+  ProviderView,
+} from '@hacinghub/shared';
 import { api } from '../api';
 import { usePlatform, useToast } from '../store';
 import { Badge, EmptyState, ErrorBanner, Field, Modal, PageHead, Spinner, Toggle } from '../components/ui';
+import { ProviderLogo } from '../components/ProviderLogo';
 import { formatCost, formatNumber, timeAgo } from '../lib/format';
 
 const KINDS: Array<{
@@ -29,23 +40,128 @@ const KINDS: Array<{
   {
     kind: 'openai',
     label: 'OpenAI',
-    description: 'Chat Completions API and compatible endpoints',
+    description: 'GPT models through the Chat Completions API',
     baseUrl: 'https://api.openai.com/v1',
     needsKey: true,
   },
   {
     kind: 'anthropic',
     label: 'Anthropic',
-    description: 'Claude Messages API',
+    description: 'Claude models through the Messages API',
     baseUrl: 'https://api.anthropic.com',
     needsKey: true,
   },
   {
     kind: 'gemini',
     label: 'Google Gemini',
-    description: 'Gemini generateContent API',
+    description: 'Gemini models through generateContent',
     baseUrl: 'https://generativelanguage.googleapis.com',
     needsKey: true,
+  },
+  {
+    kind: 'xai',
+    label: 'xAI',
+    description: 'Grok models through the OpenAI-compatible API',
+    baseUrl: 'https://api.x.ai/v1',
+    needsKey: true,
+  },
+  {
+    kind: 'mistral',
+    label: 'Mistral AI',
+    description: 'Mistral, Mixtral and Codestral models',
+    baseUrl: 'https://api.mistral.ai/v1',
+    needsKey: true,
+  },
+  {
+    kind: 'deepseek',
+    label: 'DeepSeek',
+    description: 'DeepSeek chat and reasoning models',
+    baseUrl: 'https://api.deepseek.com/v1',
+    needsKey: true,
+  },
+  {
+    kind: 'groq',
+    label: 'Groq',
+    description: 'Low-latency inference on Groq hardware',
+    baseUrl: 'https://api.groq.com/openai/v1',
+    needsKey: true,
+  },
+  {
+    kind: 'qwen',
+    label: 'Qwen',
+    description: 'Alibaba DashScope OpenAI-compatible endpoint',
+    baseUrl: 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1',
+    needsKey: true,
+  },
+  {
+    kind: 'moonshot',
+    label: 'Moonshot / Kimi',
+    description: 'Kimi models from Moonshot AI',
+    baseUrl: 'https://api.moonshot.ai/v1',
+    needsKey: true,
+  },
+  {
+    kind: 'cohere',
+    label: 'Cohere',
+    description: 'Command models through the compatibility API',
+    baseUrl: 'https://api.cohere.ai/compatibility/v1',
+    needsKey: true,
+  },
+  {
+    kind: 'perplexity',
+    label: 'Perplexity',
+    description: 'Sonar models with live web search grounding',
+    baseUrl: 'https://api.perplexity.ai',
+    needsKey: true,
+  },
+  {
+    kind: 'together',
+    label: 'Together AI',
+    description: 'Hosted open models on Together inference',
+    baseUrl: 'https://api.together.xyz/v1',
+    needsKey: true,
+  },
+  {
+    kind: 'fireworks',
+    label: 'Fireworks AI',
+    description: 'Fast hosted inference for open models',
+    baseUrl: 'https://api.fireworks.ai/inference/v1',
+    needsKey: true,
+  },
+  {
+    kind: 'cerebras',
+    label: 'Cerebras',
+    description: 'Wafer-scale inference through an OpenAI-compatible API',
+    baseUrl: 'https://api.cerebras.ai/v1',
+    needsKey: true,
+  },
+  {
+    kind: 'openrouter',
+    label: 'OpenRouter',
+    description: 'One endpoint across many upstream model providers',
+    baseUrl: 'https://openrouter.ai/api/v1',
+    needsKey: true,
+  },
+  {
+    kind: 'huggingface',
+    label: 'Hugging Face',
+    description: 'Inference Providers router with a token or account connection',
+    baseUrl: 'https://router.huggingface.co/v1',
+    needsKey: true,
+  },
+  {
+    kind: 'ollama',
+    label: 'Ollama',
+    description: 'Local Ollama runtime through its OpenAI-compatible endpoint',
+    baseUrl: 'http://127.0.0.1:11434/v1',
+    needsKey: false,
+  },
+  {
+    kind: 'compatible',
+    label: 'OpenAI-compatible',
+    description: 'vLLM, LM Studio, LiteLLM, gateways and custom servers',
+    baseUrl: '',
+    needsKey: false,
   },
   {
     kind: 'mock',
@@ -57,7 +173,7 @@ const KINDS: Array<{
   {
     kind: 'external',
     label: 'External adapter',
-    description: 'Delegate wire formats to the PHP provider gateway or another host',
+    description: 'Delegate wire formats to the PHP gateway or another host',
     baseUrl: 'http://127.0.0.1:12200',
     needsKey: false,
   },
@@ -97,6 +213,7 @@ const EMPTY_MODEL: ModelForm = {
 
 export function Providers() {
   const { providers, models, refreshModels, refreshStats } = usePlatform();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { push } = useToast();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [addOpen, setAddOpen] = useState(false);
@@ -120,6 +237,8 @@ export function Providers() {
   const [modelOpen, setModelOpen] = useState(false);
   const [modelForm, setModelForm] = useState<ModelForm>(EMPTY_MODEL);
   const [addingModel, setAddingModel] = useState(false);
+  const [capabilities, setCapabilities] = useState<ProviderCapabilitiesView | null>(null);
+  const [connecting, setConnecting] = useState(false);
 
   const selected = providers.find((provider) => provider.id === selectedId) ?? providers[0] ?? null;
   const selectedModels = useMemo(
@@ -130,6 +249,28 @@ export function Providers() {
   useEffect(() => {
     if (!selectedId && providers[0]) setSelectedId(providers[0].id);
   }, [providers, selectedId]);
+
+  useEffect(() => {
+    void api<ProviderCapabilitiesView>('/providers/oauth/capabilities')
+      .then(setCapabilities)
+      .catch(() => setCapabilities(null));
+  }, []);
+
+  useEffect(() => {
+    const status = searchParams.get('hf');
+    if (!status) return;
+    if (status === 'connected') {
+      push('success', 'Hugging Face connected', `Account @${searchParams.get('account') ?? 'linked'}`);
+      void refreshModels();
+      void refreshStats();
+    } else {
+      push('error', 'Hugging Face connection failed', searchParams.get('hf_error') ?? 'Unknown error');
+    }
+    searchParams.delete('hf');
+    searchParams.delete('account');
+    searchParams.delete('hf_error');
+    setSearchParams(searchParams, { replace: true });
+  }, [searchParams, setSearchParams, push, refreshModels, refreshStats]);
 
   const chooseKind = (kind: ProviderKind) => {
     const definition = KINDS.find((entry) => entry.kind === kind);
@@ -151,6 +292,12 @@ export function Providers() {
         baseUrl: form.baseUrl.trim() || undefined,
         apiKey: form.apiKey.trim() || undefined,
         organization: form.organization.trim() || undefined,
+        authMethod:
+          form.kind === 'mock' || form.kind === 'ollama'
+            ? 'none'
+            : form.apiKey.trim()
+              ? 'api_key'
+              : 'none',
       };
       if (form.kind === 'external') {
         body.config = {
@@ -169,6 +316,20 @@ export function Providers() {
       setError(caught);
     } finally {
       setSaving(false);
+    }
+  };
+
+  const connectHuggingFace = async () => {
+    setConnecting(true);
+    try {
+      const started = await api<{ url: string }>('/providers/oauth/huggingface/start', {
+        method: 'POST',
+        body: { redirect: window.location.href },
+      });
+      window.location.assign(started.url);
+    } catch (caught) {
+      setError(caught);
+      setConnecting(false);
     }
   };
 
@@ -311,11 +472,46 @@ export function Providers() {
         title="Provider and model registry"
         description="HacingHub normalizes different wire formats behind a common adapter contract. Register a provider, verify connectivity, discover models and control exactly which models are available."
         actions={
-          <button className="btn btn-primary" onClick={() => setAddOpen(true)}>
-            <Plus /> Add provider
-          </button>
+          <>
+            {capabilities?.huggingfaceOAuth.enabled && (
+              <button className="btn" onClick={() => void connectHuggingFace()} disabled={connecting}>
+                {connecting ? <span className="spinner" /> : <Link2 size={13} />} Connect Hugging Face
+              </button>
+            )}
+            <button className="btn btn-primary" onClick={() => setAddOpen(true)}>
+              <Plus /> Add provider
+            </button>
+          </>
         }
       />
+
+      <div className="connection-methods">
+        <div className="connection-method">
+          <span className="method-icon"><KeyRound size={15} /></span>
+          <div>
+            <div className="small strong">API key</div>
+            <div className="tiny dim">OpenAI, Anthropic, Gemini, xAI, Mistral, DeepSeek, Groq, Qwen and gateway tokens</div>
+          </div>
+        </div>
+        <div className="connection-method">
+          <span className="method-icon"><UserRound size={15} /></span>
+          <div>
+            <div className="small strong">Account connection</div>
+            <div className="tiny dim">
+              {capabilities?.huggingfaceOAuth.enabled
+                ? 'Hugging Face OAuth with automatic token refresh'
+                : 'Set HACINGHUB_HF_CLIENT_ID to enable Hugging Face account connection'}
+            </div>
+          </div>
+        </div>
+        <div className="connection-method">
+          <span className="method-icon"><Cpu size={15} /></span>
+          <div>
+            <div className="small strong">Local & self-hosted</div>
+            <div className="tiny dim">Ollama, vLLM, LM Studio, LiteLLM and OpenAI-compatible servers</div>
+          </div>
+        </div>
+      </div>
 
       {error && (
         <div style={{ marginBottom: 14 }}>
@@ -349,9 +545,7 @@ export function Providers() {
                 >
                   <div className="row-between" style={{ alignItems: 'flex-start' }}>
                     <div className="row" style={{ gap: 9 }}>
-                      <div className="tool-icon" style={{ width: 32, height: 32 }}>
-                        {provider.kind === 'mock' ? <Sparkles /> : provider.kind === 'external' ? <Server /> : <Cloud />}
-                      </div>
+                      <ProviderLogo kind={provider.kind} size={32} />
                       <div>
                         <div className="small" style={{ fontWeight: 650 }}>
                           {provider.name}
@@ -366,7 +560,12 @@ export function Providers() {
                   <div className="row mt-8" style={{ gap: 5, flexWrap: 'wrap' }}>
                     <Badge tone="blue">{provider.modelCount} models</Badge>
                     <Badge tone={provider.hasCredential ? 'ok' : 'warn'}>
-                      <KeyRound size={10} /> {provider.hasCredential ? provider.credentialHint ?? 'credential set' : 'no key'}
+                      {provider.authMethod === 'oauth' ? <UserRound size={10} /> : <KeyRound size={10} />}
+                      {provider.authMethod === 'oauth'
+                        ? `@${provider.accountLabel ?? 'account'}`
+                        : provider.hasCredential
+                          ? provider.credentialHint ?? 'credential set'
+                          : 'no key'}
                     </Badge>
                   </div>
                   {(test || provider.baseUrl) && (
@@ -412,10 +611,13 @@ export function Providers() {
             <>
               <div className="card">
                 <div className="card-head">
-                  <div>
-                    <h3>{selected.name}</h3>
-                    <div className="tiny dim">
-                      {selected.kind} · created {timeAgo(selected.createdAt)} · updated {timeAgo(selected.updatedAt)}
+                  <div className="row" style={{ gap: 10, alignItems: 'center' }}>
+                    <ProviderLogo kind={selected.kind} size={36} />
+                    <div>
+                      <h3>{selected.name}</h3>
+                      <div className="tiny dim">
+                        {selected.kind} · created {timeAgo(selected.createdAt)} · updated {timeAgo(selected.updatedAt)}
+                      </div>
                     </div>
                   </div>
                   <div className="row" style={{ gap: 5 }}>
@@ -432,14 +634,18 @@ export function Providers() {
                       <div className="small mono truncate">{selected.baseUrl ?? 'adapter default'}</div>
                     </div>
                     <div>
-                      <div className="stat-label">Credential</div>
+                      <div className="stat-label">Connection</div>
                       <div className="small">
-                        {selected.hasCredential ? (
+                        {selected.authMethod === 'oauth' ? (
                           <span className="row" style={{ gap: 5 }}>
-                            <Lock size={12} style={{ color: 'var(--ok)' }} /> encrypted at rest
+                            <UserRound size={12} style={{ color: 'var(--ok)' }} /> @{selected.accountLabel ?? 'account'}
+                          </span>
+                        ) : selected.hasCredential ? (
+                          <span className="row" style={{ gap: 5 }}>
+                            <Lock size={12} style={{ color: 'var(--ok)' }} /> encrypted API key
                           </span>
                         ) : (
-                          'not configured'
+                          'no credential'
                         )}
                       </div>
                     </div>
@@ -487,10 +693,20 @@ export function Providers() {
                         {selectedModels.map((model) => (
                           <tr key={model.id}>
                             <td>
-                              <div className="small" style={{ fontWeight: 620 }}>
-                                {model.displayName}
+                              <div className="row" style={{ gap: 8 }}>
+                                <ProviderLogo
+                                  kind={selected?.kind}
+                                  modelId={model.modelId}
+                                  displayName={model.displayName}
+                                  size={22}
+                                />
+                                <div>
+                                  <div className="small" style={{ fontWeight: 620 }}>
+                                    {model.displayName}
+                                  </div>
+                                  <div className="tiny dim mono">{model.modelId}</div>
+                                </div>
                               </div>
-                              <div className="tiny dim mono">{model.modelId}</div>
                             </td>
                             <td className="num">{formatNumber(model.contextWindow)}</td>
                             <td className="num">{formatNumber(model.maxOutputTokens)}</td>
@@ -572,8 +788,11 @@ export function Providers() {
                 background: form.kind === kind.kind ? 'rgba(94,234,212,0.06)' : 'var(--bg-soft)',
               }}
             >
-              <div className="small" style={{ fontWeight: 650 }}>
-                {kind.label}
+              <div className="row" style={{ gap: 8, alignItems: 'center' }}>
+                <ProviderLogo kind={kind.kind} size={22} />
+                <span className="small" style={{ fontWeight: 650 }}>
+                  {kind.label}
+                </span>
               </div>
               <div className="tiny dim mt-8">{kind.description}</div>
             </button>

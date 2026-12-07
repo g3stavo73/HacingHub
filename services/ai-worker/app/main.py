@@ -26,7 +26,7 @@ from typing import Any
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 WORD_RE = re.compile(r"[\w'-]+", re.UNICODE)
 SENTENCE_RE = re.compile(r"[.!?]+(?:\s|$)")
 CODE_BLOCK_RE = re.compile(r"```")

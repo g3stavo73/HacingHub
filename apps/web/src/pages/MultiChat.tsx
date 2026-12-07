@@ -2,10 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   Archive,
+  ArchiveRestore,
   ArrowDown,
   Bot,
   Copy,
-  Cpu,
   MessageSquarePlus,
   MessagesSquare,
   Pin,
@@ -27,6 +27,7 @@ import { api, downloadFile, streamSse } from '../api';
 import { useAuth, usePlatform, useToast } from '../store';
 import { Badge, CopyButton, EmptyState, ErrorBanner, Field, Modal, PageHead, Spinner, StatusBadge } from '../components/ui';
 import { Markdown } from '../components/Markdown';
+import { ProviderLogo } from '../components/ProviderLogo';
 import { formatCost, formatMs, formatNumber, initials, timeAgo } from '../lib/format';
 
 interface NewConversationForm {
@@ -52,6 +53,7 @@ export function MultiChat() {
   const [conversations, setConversations] = useState<ConversationView[]>([]);
   const [detail, setDetail] = useState<ConversationDetail | null>(null);
   const [search, setSearch] = useState('');
+  const [showArchived, setShowArchived] = useState(false);
   const [loadingList, setLoadingList] = useState(true);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -75,7 +77,7 @@ export function MultiChat() {
   const refreshList = useCallback(async () => {
     setLoadingList(true);
     try {
-      const list = await api<ConversationView[]>('/conversations');
+      const list = await api<ConversationView[]>(`/conversations${showArchived ? '?archived=true' : ''}`);
       setConversations(list);
       return list;
     } catch (caught) {
@@ -84,7 +86,7 @@ export function MultiChat() {
     } finally {
       setLoadingList(false);
     }
-  }, []);
+  }, [showArchived]);
 
   const loadConversation = useCallback(async (id: string) => {
     setLoadingDetail(true);
@@ -176,7 +178,13 @@ export function MultiChat() {
     if (!detail) return;
     try {
       await api(`/conversations/${detail.id}`, { method: 'PATCH', body: patch });
-      await loadConversation(detail.id);
+      if (patch.archived !== undefined) {
+        if (showArchived && patch.archived === false) setShowArchived(false);
+        setSearchParams({});
+        setDetail(null);
+      } else {
+        await loadConversation(detail.id);
+      }
       await refreshList();
     } catch (caught) {
       setError(caught);
@@ -234,8 +242,10 @@ export function MultiChat() {
                 conversationId,
                 role: 'assistant',
                 content: '',
-                model: current.model?.displayName ?? null,
+                model: current.model?.modelId ?? null,
+                modelName: current.model?.displayName ?? null,
                 provider: current.model?.providerName ?? null,
+                providerKind: current.model?.providerKind ?? null,
                 usage: null,
                 usageEstimated: false,
                 costUsd: null,
@@ -322,7 +332,9 @@ export function MultiChat() {
       role: 'user',
       content,
       model: null,
+      modelName: null,
       provider: null,
+      providerKind: null,
       usage: null,
       usageEstimated: false,
       costUsd: null,
@@ -400,7 +412,20 @@ export function MultiChat() {
                 Threads
               </span>
             </div>
-            <Badge>{conversations.length}</Badge>
+            <div className="row" style={{ gap: 5 }}>
+              <Badge>{conversations.length}</Badge>
+              <button
+                className="icon-btn"
+                title={showArchived ? 'Show active conversations' : 'Show archived conversations'}
+                onClick={() => {
+                  setShowArchived((value) => !value);
+                  setSearchParams({});
+                  setDetail(null);
+                }}
+              >
+                {showArchived ? <MessagesSquare /> : <Archive />}
+              </button>
+            </div>
           </div>
           <div style={{ padding: '8px 10px 4px' }}>
             <div style={{ position: 'relative' }}>
@@ -433,6 +458,14 @@ export function MultiChat() {
                 >
                   <div className="row" style={{ gap: 6 }}>
                     {conversation.pinned && <Pin size={11} style={{ color: 'var(--accent)' }} />}
+                    {conversation.model && (
+                      <ProviderLogo
+                        kind={conversation.model.providerKind}
+                        modelId={conversation.model.modelId}
+                        displayName={conversation.model.displayName}
+                        size={16}
+                      />
+                    )}
                     <span className="conv-item-title grow">{conversation.title}</span>
                   </div>
                   <span className="conv-item-meta">
@@ -444,12 +477,14 @@ export function MultiChat() {
             ) : (
               <EmptyState
                 icon={<MessagesSquare />}
-                title="No conversations"
-                description="Create a thread and pick a model to begin."
+                title={showArchived ? 'No archived conversations' : 'No conversations'}
+                description={showArchived ? 'Archived threads stay available here.' : 'Create a thread and pick a model to begin.'}
                 action={
-                  <button className="btn btn-sm btn-primary" onClick={() => setNewOpen(true)}>
-                    New conversation
-                  </button>
+                  showArchived ? undefined : (
+                    <button className="btn btn-sm btn-primary" onClick={() => setNewOpen(true)}>
+                      New conversation
+                    </button>
+                  )
                 }
               />
             )}
@@ -462,6 +497,14 @@ export function MultiChat() {
               <div className="chat-main-head">
                 <div className="grow" style={{ minWidth: 0 }}>
                   <div className="row" style={{ gap: 7 }}>
+                    {detail.model && (
+                      <ProviderLogo
+                        kind={detail.model.providerKind}
+                        modelId={detail.model.modelId}
+                        displayName={detail.model.displayName}
+                        size={18}
+                      />
+                    )}
                     <span className="small truncate" style={{ fontWeight: 660 }}>
                       {detail.title}
                     </span>
@@ -503,8 +546,12 @@ export function MultiChat() {
                   >
                     <Settings2 />
                   </button>
-                  <button className="icon-btn" title="Archive" onClick={() => void patchConversation({ archived: true })}>
-                    <Archive />
+                  <button
+                    className="icon-btn"
+                    title={showArchived ? 'Restore' : 'Archive'}
+                    onClick={() => void patchConversation({ archived: !showArchived })}
+                  >
+                    {showArchived ? <ArchiveRestore /> : <Archive />}
                   </button>
                   <button className="icon-btn" title="Delete" onClick={() => void removeConversation()}>
                     <Trash2 />
@@ -529,13 +576,26 @@ export function MultiChat() {
                   if (isPlaceholder && !streaming && !content) return null;
                   return (
                     <div className={`msg ${message.role}`} key={message.id}>
-                      <div className="msg-avatar">
-                        {message.role === 'user' ? <User size={14} /> : <Bot size={14} />}
-                      </div>
+                      {message.role === 'user' ? (
+                        <div className="msg-avatar">
+                          <User size={14} />
+                        </div>
+                      ) : (
+                        <ProviderLogo
+                          className="msg-avatar"
+                          kind={message.providerKind ?? detail.model?.providerKind}
+                          modelId={message.model ?? detail.model?.modelId}
+                          displayName={message.modelName ?? detail.model?.displayName}
+                          size={28}
+                          title={message.provider ?? detail.model?.providerName ?? 'Assistant'}
+                        />
+                      )}
                       <div className="msg-body">
                         <div className="msg-meta">
                           <strong>
-                            {message.role === 'user' ? user?.name ?? 'You' : message.model ?? detail.model?.displayName ?? 'Assistant'}
+                            {message.role === 'user'
+                              ? user?.name ?? 'You'
+                              : message.modelName ?? message.model ?? detail.model?.displayName ?? 'Assistant'}
                           </strong>
                           {message.provider && <span>· {message.provider}</span>}
                           {message.latencyMs !== null && <span>· {formatMs(message.latencyMs)}</span>}
@@ -572,9 +632,14 @@ export function MultiChat() {
                 })}
                 {streaming && !detail.messages.some((message) => message.id.startsWith('stream-')) && (
                   <div className="msg assistant">
-                    <div className="msg-avatar">
-                      <Bot size={14} />
-                    </div>
+                    <ProviderLogo
+                      className="msg-avatar"
+                      kind={detail.model?.providerKind}
+                      modelId={detail.model?.modelId}
+                      displayName={detail.model?.displayName}
+                      size={28}
+                      title={detail.model?.providerName ?? 'Assistant'}
+                    />
                     <div className="msg-body">
                       <div className="msg-content">
                         {streamText ? <Markdown content={streamText} /> : <Spinner label="Thinking" />}
@@ -665,7 +730,12 @@ export function MultiChat() {
                   <h4>Model</h4>
                   <div className="card card-pad" style={{ background: 'var(--bg-soft)' }}>
                     <div className="row" style={{ gap: 8 }}>
-                      <Cpu size={15} style={{ color: 'var(--accent)' }} />
+                      <ProviderLogo
+                        kind={detail.model?.providerKind}
+                        modelId={detail.model?.modelId}
+                        displayName={detail.model?.displayName}
+                        size={28}
+                      />
                       <div className="grow" style={{ minWidth: 0 }}>
                         <div className="small truncate" style={{ fontWeight: 620 }}>
                           {detail.model?.displayName ?? 'Not selected'}

@@ -234,6 +234,9 @@ export interface PlatformStats {
     models: number;
     tools_calls: number;
     pending_approvals: number;
+    integrations: number;
+    integration_runs: number;
+    terminal_commands: number;
   };
   today: { tokens: number; cost: number; requests: number };
   recentConversations: Array<{ id: string; title: string; updated_at: string }>;

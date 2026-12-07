@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { randomBytes } from 'node:crypto';
+import { createServer, type Server } from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -78,6 +79,16 @@ beforeAll(async () => {
     policyToken: '',
     corsOrigins: ['http://client.example'],
     github: null,
+    githubApp: null,
+    githubAppSlug: 'hacinghub',
+    huggingFace: null,
+    terminal: {
+      enabled: true,
+      shell: '/bin/sh',
+      timeoutMs: 10_000,
+      maxOutputBytes: 50_000,
+      isolation: 'workspace-subprocess',
+    },
     logLevel: 'silent',
     maxBodyBytes: 2_000_000,
     runWorkers: false,
@@ -157,6 +168,59 @@ describe('authentication and isolation', () => {
   });
 });
 
+describe('provider credentials', () => {
+  it('registers every hosted provider kind with its default endpoint', async () => {
+    const expected: Record<string, string> = {
+      groq: 'https://api.groq.com/openai/v1',
+      mistral: 'https://api.mistral.ai/v1',
+      deepseek: 'https://api.deepseek.com/v1',
+      openrouter: 'https://openrouter.ai/api/v1',
+      xai: 'https://api.x.ai/v1',
+      together: 'https://api.together.xyz/v1',
+      fireworks: 'https://api.fireworks.ai/inference/v1',
+      perplexity: 'https://api.perplexity.ai',
+      qwen: 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1',
+      moonshot: 'https://api.moonshot.ai/v1',
+      cerebras: 'https://api.cerebras.ai/v1',
+      cohere: 'https://api.cohere.ai/compatibility/v1',
+    };
+    for (const [kind, baseUrl] of Object.entries(expected)) {
+      const created = await request(
+        'POST',
+        '/api/providers',
+        { name: `Hosted ${kind}`, kind, apiKey: 'test-key' },
+        owner.token,
+      );
+      expect(created.statusCode, kind).toBe(201);
+      const provider = created.json() as { kind: string; baseUrl: string | null; authMethod: string };
+      expect(provider.kind).toBe(kind);
+      expect(provider.baseUrl).toBe(baseUrl);
+      expect(provider.authMethod).toBe('api_key');
+    }
+  });
+
+  it('keeps the auth method consistent when a key is added or cleared', async () => {
+    const created = await request(
+      'POST',
+      '/api/providers',
+      { name: 'Key lifecycle', kind: 'compatible', baseUrl: 'https://example.invalid/v1', apiKey: 'first-secret' },
+      owner.token,
+    );
+    expect(created.statusCode).toBe(201);
+    const provider = created.json() as { id: string; authMethod: string; hasCredential: boolean };
+    expect(provider.authMethod).toBe('api_key');
+    expect(provider.hasCredential).toBe(true);
+
+    const cleared = await request('PATCH', `/api/providers/${provider.id}`, { apiKey: '' }, owner.token);
+    expect((cleared.json() as { authMethod: string; hasCredential: boolean }).authMethod).toBe('none');
+    expect((cleared.json() as { hasCredential: boolean }).hasCredential).toBe(false);
+
+    const restored = await request('PATCH', `/api/providers/${provider.id}`, { apiKey: 'second-secret' }, owner.token);
+    expect((restored.json() as { authMethod: string; hasCredential: boolean }).authMethod).toBe('api_key');
+    expect((restored.json() as { hasCredential: boolean }).hasCredential).toBe(true);
+  });
+});
+
 describe('multi-chat', () => {
   it('creates a conversation and persists a mock completion with usage and cost', async () => {
     const created = await request(
@@ -176,10 +240,21 @@ describe('multi-chat', () => {
     );
     expect(sent.statusCode).toBe(200);
     const body = sent.json() as {
-      assistantMessage: { content: string; usage: { totalTokens: number }; costUsd: number | null; error: string | null };
+      assistantMessage: {
+        content: string;
+        model: string | null;
+        modelName: string | null;
+        providerKind: string | null;
+        usage: { totalTokens: number };
+        costUsd: number | null;
+        error: string | null;
+      };
     };
     expect(body.assistantMessage.error).toBeNull();
     expect(body.assistantMessage.content).toContain('[mock:Test mock/mock-deep');
+    expect(body.assistantMessage.model).toBe('mock-deep');
+    expect(body.assistantMessage.modelName).toBe('Mock Deep');
+    expect(body.assistantMessage.providerKind).toBe('mock');
     expect(body.assistantMessage.usage.totalTokens).toBeGreaterThan(0);
     expect(body.assistantMessage.costUsd).not.toBeNull();
 
@@ -215,6 +290,157 @@ describe('multi-chat', () => {
     expect(stream.statusCode).toBe(200);
     expect(stream.headers['access-control-allow-origin']).toBe('http://client.example');
     expect(stream.body).toContain('event: done');
+  });
+});
+
+describe('OpenAI-compatible provider', () => {
+  it('treats a missing model list as reachable without inventing models', async () => {
+    const server: Server = createServer((_req, res) => {
+      res.writeHead(404, { 'content-type': 'text/plain' });
+      res.end('no model listing');
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const address = server.address();
+    const port = typeof address === 'object' && address ? address.port : 0;
+    try {
+      const created = await request(
+        'POST',
+        '/api/providers',
+        { name: 'No model list', kind: 'perplexity', baseUrl: `http://127.0.0.1:${port}`, apiKey: 'test-key' },
+        owner.token,
+      );
+      expect(created.statusCode).toBe(201);
+      const providerId = (created.json() as { id: string }).id;
+      const tested = await request('POST', `/api/providers/${providerId}/test`, undefined, owner.token);
+      expect(tested.statusCode).toBe(200);
+      expect(tested.json()).toMatchObject({ ok: true, detail: 'Reachable; this endpoint does not expose a model list' });
+      const discovered = await request('POST', `/api/providers/${providerId}/discover-models`, undefined, owner.token);
+      expect((discovered.json() as { models: unknown[] }).models).toEqual([]);
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
+  it('discovers, tests, calls and streams through the compatible adapter', async () => {
+    let streamPayload: { stream?: boolean; stream_options?: unknown } | null = null;
+    const server: Server = createServer((req, res) => {
+      let body = '';
+      req.on('data', (chunk) => { body += chunk.toString(); });
+      req.on('end', () => {
+        if (req.url?.endsWith('/models')) {
+          res.writeHead(200, { 'content-type': 'application/json' });
+          res.end(JSON.stringify({ data: [{ id: 'remote-model', owned_by: 'test-lab' }] }));
+          return;
+        }
+        if (req.url?.endsWith('/chat/completions')) {
+          const parsed = JSON.parse(body || '{}') as { stream?: boolean; stream_options?: unknown };
+          if (parsed.stream) {
+            streamPayload = parsed;
+            res.writeHead(200, { 'content-type': 'text/event-stream' });
+            res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: 'remote ' } }] })}\n\n`);
+            res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: 'stream' }, finish_reason: 'stop' }], usage: { prompt_tokens: 4, completion_tokens: 2, total_tokens: 6 } })}\n\n`);
+            res.end('data: [DONE]\n\n');
+            return;
+          }
+          res.writeHead(200, { 'content-type': 'application/json' });
+          res.end(JSON.stringify({
+            choices: [{ message: { content: 'remote answer' }, finish_reason: 'stop' }],
+            usage: { prompt_tokens: 5, completion_tokens: 3, total_tokens: 8 },
+          }));
+          return;
+        }
+        res.writeHead(404).end();
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const address = server.address();
+    const port = typeof address === 'object' && address ? address.port : 0;
+    try {
+      const created = await request(
+        'POST',
+        '/api/providers',
+        { name: 'Remote compatible', kind: 'compatible', baseUrl: `http://127.0.0.1:${port}/v1` },
+        owner.token,
+      );
+      expect(created.statusCode).toBe(201);
+      const providerId = (created.json() as { id: string }).id;
+
+      const tested = await request('POST', `/api/providers/${providerId}/test`, undefined, owner.token);
+      expect((tested.json() as { ok: boolean }).ok).toBe(true);
+
+      const discovered = await request('POST', `/api/providers/${providerId}/discover-models`, undefined, owner.token);
+      const found = (discovered.json() as { models: Array<{ modelId: string; alreadyRegistered: boolean }> }).models;
+      expect(found).toEqual([{ modelId: 'remote-model', displayName: 'remote-model', capabilities: ['streaming'], metadata: { ownedBy: 'test-lab' }, alreadyRegistered: false }]);
+
+      const model = await request(
+        'POST',
+        `/api/providers/${providerId}/models`,
+        { modelId: 'remote-model', displayName: 'Remote Model', capabilities: ['streaming'] },
+        owner.token,
+      );
+      expect(model.statusCode).toBe(201);
+      const modelId = (model.json() as { id: string }).id;
+
+      const conversation = await request('POST', '/api/conversations', { modelRecordId: modelId }, owner.token);
+      const conversationId = (conversation.json() as { id: string }).id;
+      const sent = await request(
+        'POST',
+        `/api/conversations/${conversationId}/messages`,
+        { content: 'Say hello over HTTP.' },
+        owner.token,
+      );
+      const reply = (sent.json() as { assistantMessage: { content: string; usage: { totalTokens: number }; usageEstimated: boolean } }).assistantMessage;
+      expect(reply.content).toBe('remote answer');
+      expect(reply.usage.totalTokens).toBe(8);
+      expect(reply.usageEstimated).toBe(false);
+
+      const streamed = await request(
+        'POST',
+        `/api/conversations/${conversationId}/messages/stream`,
+        { content: 'Stream over HTTP.' },
+        owner.token,
+      );
+      expect(streamed.statusCode).toBe(200);
+      expect(streamed.body).toContain('remote ');
+      expect(streamed.body).toContain('stream');
+      expect(streamed.body).toContain('event: done');
+      expect(streamPayload?.stream_options).toBeUndefined();
+
+      const optIn = await request(
+        'POST',
+        '/api/providers',
+        {
+          name: 'Usage-aware compatible',
+          kind: 'compatible',
+          baseUrl: `http://127.0.0.1:${port}/v1`,
+          config: { supportsStreamUsage: true },
+        },
+        owner.token,
+      );
+      const optInModel = await request(
+        'POST',
+        `/api/providers/${(optIn.json() as { id: string }).id}/models`,
+        { modelId: 'remote-model', displayName: 'Usage-aware', capabilities: ['streaming'] },
+        owner.token,
+      );
+      const optInConversation = await request(
+        'POST',
+        '/api/conversations',
+        { modelRecordId: (optInModel.json() as { id: string }).id },
+        owner.token,
+      );
+      streamPayload = null;
+      const optInStream = await request(
+        'POST',
+        `/api/conversations/${(optInConversation.json() as { id: string }).id}/messages/stream`,
+        { content: 'Stream with usage.' },
+        owner.token,
+      );
+      expect(optInStream.statusCode).toBe(200);
+      expect(streamPayload?.stream_options).toEqual({ include_usage: true });
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
   });
 });
 
@@ -436,6 +662,226 @@ describe('tool ecosystem and approvals', () => {
     expect((retried.json() as { status: string }).status).toBe('approval_required');
     const file = path.join(dataDir, 'workspace', owner.user.id, 'notes', 'rejected.txt');
     expect(fs.existsSync(file)).toBe(false);
+  });
+});
+
+describe('agent terminal and integrations', () => {
+  it('runs commands in the private workspace and blocks privileged operations', async () => {
+    const created = await request('POST', '/api/terminal/sessions', { name: 'test-shell' }, owner.token);
+    expect(created.statusCode).toBe(201);
+    const session = created.json() as { id: string; name: string };
+    const pwd = await request(
+      'POST',
+      `/api/terminal/sessions/${session.id}/exec`,
+      { command: 'pwd' },
+      owner.token,
+    );
+    expect(pwd.statusCode).toBe(200);
+    const result = pwd.json() as { status: string; stdout: string; stderr: string; exitCode: number | null };
+    expect(result.status).toBe('ok');
+    expect(result.stdout.trim()).toBe(path.join(dataDir, 'workspace', owner.user.id));
+
+    const write = await request(
+      'POST',
+      `/api/terminal/sessions/${session.id}/exec`,
+      { command: "printf 'from terminal' > terminal.txt && cat terminal.txt" },
+      owner.token,
+    );
+    expect(write.statusCode).toBe(200);
+    expect((write.json() as { stdout: string }).stdout).toContain('from terminal');
+    expect(fs.readFileSync(path.join(dataDir, 'workspace', owner.user.id, 'terminal.txt'), 'utf8')).toBe(
+      'from terminal',
+    );
+
+    const denied = await request(
+      'POST',
+      `/api/terminal/sessions/${session.id}/exec`,
+      { command: 'sudo id' },
+      owner.token,
+    );
+    expect((denied.json() as { status: string; stderr: string }).status).toBe('denied');
+    expect((denied.json() as { stderr: string }).stderr).toContain('sudo');
+
+    const history = await request('GET', `/api/terminal/sessions/${session.id}/commands`, undefined, owner.token);
+    expect((history.json() as Array<unknown>).length).toBeGreaterThanOrEqual(3);
+
+    const crossRead = await request('GET', `/api/terminal/sessions/${session.id}/commands`, undefined, outsider.token);
+    expect(crossRead.statusCode).toBe(404);
+  });
+
+  it('executes a configured HTTP integration and records the run', async () => {
+    const server: Server = createServer((req, res) => {
+      if (req.url === '/health') {
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ ok: true }));
+        return;
+      }
+      if (req.url === '/echo' && req.method === 'POST') {
+        let body = '';
+        req.on('data', (chunk) => { body += chunk.toString(); });
+        req.on('end', () => {
+          res.writeHead(200, { 'content-type': 'application/json' });
+          res.end(JSON.stringify({ received: JSON.parse(body || '{}'), auth: req.headers.authorization ?? null }));
+        });
+        return;
+      }
+      res.writeHead(404);
+      res.end('not found');
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const address = server.address();
+    const port = typeof address === 'object' && address ? address.port : 0;
+    try {
+      const created = await request(
+        'POST',
+        '/api/integrations',
+        {
+          name: 'Local test service',
+          kind: 'http',
+          category: 'test',
+          baseUrl: `http://127.0.0.1:${port}`,
+          authType: 'bearer',
+          apiKey: 'integration-secret',
+          operations: [
+            { name: 'health', method: 'GET', path: '/health' },
+            { name: 'echo', method: 'POST', path: '/echo' },
+          ],
+        },
+        owner.token,
+      );
+      expect(created.statusCode).toBe(201);
+      const integration = created.json() as { id: string; hasCredential: boolean };
+      expect(integration.hasCredential).toBe(true);
+      const raw = JSON.stringify(created.json());
+      expect(raw).not.toContain('integration-secret');
+
+      const tested = await request('POST', `/api/integrations/${integration.id}/test`, undefined, owner.token);
+      expect((tested.json() as { ok: boolean }).ok).toBe(true);
+
+      const executed = await request(
+        'POST',
+        `/api/integrations/${integration.id}/execute`,
+        { operation: 'echo', args: { message: 'hello' } },
+        owner.token,
+      );
+      expect(executed.statusCode).toBe(200);
+      const run = executed.json() as { status: string; output: string };
+      expect(run.status).toBe('ok');
+      expect(run.output).toContain('hello');
+      expect(run.output).toContain('Bearer integration-secret');
+
+      const runs = await request('GET', '/api/integration-runs', undefined, owner.token);
+      expect((runs.json() as Array<unknown>).length).toBeGreaterThanOrEqual(1);
+
+      const cleared = await request(
+        'PATCH',
+        `/api/integrations/${integration.id}`,
+        { apiKey: '' },
+        owner.token,
+      );
+      expect(cleared.statusCode).toBe(200);
+      expect((cleared.json() as { hasCredential: boolean }).hasCredential).toBe(false);
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
+  it('rejects switching an integration to an HTTP kind without a base URL', async () => {
+    const created = await request(
+      'POST',
+      '/api/integrations',
+      { name: 'CLI only', kind: 'cli', category: 'test', authType: 'none', config: { command: 'echo' }, operations: [] },
+      owner.token,
+    );
+    expect(created.statusCode).toBe(201);
+    const id = (created.json() as { id: string }).id;
+
+    const rejected = await request('PATCH', `/api/integrations/${id}`, { kind: 'http' }, owner.token);
+    expect(rejected.statusCode).toBe(400);
+
+    const accepted = await request(
+      'PATCH',
+      `/api/integrations/${id}`,
+      { kind: 'http', baseUrl: 'https://example.invalid' },
+      owner.token,
+    );
+    expect(accepted.statusCode).toBe(200);
+    expect((accepted.json() as { kind: string }).kind).toBe('http');
+  });
+
+  it('initializes and calls an MCP integration over Streamable HTTP', async () => {
+    const server: Server = createServer((req, res) => {
+      let body = '';
+      req.on('data', (chunk) => { body += chunk.toString(); });
+      req.on('end', () => {
+        const message = JSON.parse(body || '{}') as { id?: number; method?: string };
+        if (message.method === 'notifications/initialized') {
+          res.writeHead(202);
+          res.end();
+          return;
+        }
+        res.setHeader('mcp-session-id', 'test-session');
+        res.writeHead(200, { 'content-type': 'application/json' });
+        if (message.method === 'initialize') {
+          res.end(JSON.stringify({
+            jsonrpc: '2.0',
+            id: message.id,
+            result: { protocolVersion: '2025-03-26', serverInfo: { name: 'mock-mcp', version: '1.0.0' } },
+          }));
+          return;
+        }
+        if (message.method === 'tools/call') {
+          res.end(JSON.stringify({
+            jsonrpc: '2.0',
+            id: message.id,
+            result: { content: [{ type: 'text', text: 'mcp says hello' }] },
+          }));
+          return;
+        }
+        res.end(JSON.stringify({ jsonrpc: '2.0', id: message.id, result: {} }));
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const address = server.address();
+    const port = typeof address === 'object' && address ? address.port : 0;
+    try {
+      const created = await request(
+        'POST',
+        '/api/integrations',
+        {
+          name: 'Mock MCP',
+          kind: 'mcp',
+          category: 'test',
+          baseUrl: `http://127.0.0.1:${port}/mcp`,
+          authType: 'none',
+          operations: [{ name: 'echo', tool: 'echo' }],
+        },
+        owner.token,
+      );
+      expect(created.statusCode).toBe(201);
+      const integration = created.json() as { id: string };
+      const tested = await request('POST', `/api/integrations/${integration.id}/test`, undefined, owner.token);
+      expect((tested.json() as { ok: boolean; detail: string }).ok).toBe(true);
+      expect((tested.json() as { detail: string }).detail).toContain('mock-mcp');
+      const executed = await request(
+        'POST',
+        `/api/integrations/${integration.id}/execute`,
+        { operation: 'echo', args: { text: 'hello' } },
+        owner.token,
+      );
+      expect(executed.statusCode).toBe(200);
+      expect((executed.json() as { status: string; output: string }).status).toBe('ok');
+      expect((executed.json() as { output: string }).output).toContain('mcp says hello');
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
+  it('exposes terminal and integration tools to agents', async () => {
+    const tools = await request('GET', '/api/tools', undefined, owner.token);
+    const slugs = (tools.json() as Array<{ slug: string }>).map((tool) => tool.slug);
+    expect(slugs).toContain('terminal_exec');
+    expect(slugs).toContain('integration_call');
   });
 });
 

@@ -3,7 +3,7 @@ import { addUsage, estimateTokens } from '@hacinghub/shared';
 import type { AppContext } from '../context.js';
 import type { ModelRow, ProviderRow } from '../db/rows.js';
 import { newId, now, sleep, truncate } from '../lib/util.js';
-import { adapterFor, adapterContext } from '../providers/index.js';
+import { adapterFor, adapterContextFor } from '../providers/index.js';
 import { ProviderError } from '../providers/types.js';
 import { costForModel, getModelForUser } from '../services/models.js';
 import { recordUsage } from '../services/usage.js';
@@ -192,7 +192,7 @@ async function callModel(
   const { ctx } = input;
   const { model, provider } = getModelForUser(ctx.db, input.userId, input.agent.modelRecordId);
   const adapter = adapterFor(provider.kind);
-  const adapterCtx = adapterContext(provider, ctx.vault);
+  const adapterCtx = await adapterContextFor(ctx, provider);
   const maxAttempts = input.budget.limits.retries + 1;
   let lastError: unknown;
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {

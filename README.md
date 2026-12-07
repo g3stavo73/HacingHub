@@ -25,10 +25,10 @@ Most AI products stop at a chat box. HacingHub treats models, providers, tools a
 | **Multi-chat** | Independent conversations with different models | Per-thread model and parameters, streaming, continuation, usage and cost, export |
 | **Comparison** | One prompt, many models | Side-by-side results, measured latency and token usage, deterministic evaluation, ratings, history |
 | **Orchestration** | Built-in multi-agent collaboration | Sequential, parallel, coordinator, collaborative and review strategies; timelines, budgets, retries and cancellation |
-| **Providers** | Connect independent AI providers | OpenAI, Anthropic, Gemini, Ollama-compatible and external adapters; model discovery, encrypted credentials, normalized errors |
+| **Providers** | Connect independent AI providers | OpenAI, Anthropic, Gemini, xAI, Mistral, DeepSeek, Groq, Qwen, Moonshot, Cohere, Perplexity, Together, Fireworks, Cerebras, OpenRouter, Hugging Face, local Ollama and OpenAI-compatible routers; API-key or account OAuth; model discovery, encrypted credentials, normalized errors |
 | **Customized** | Design your own agent systems | Arbitrary agent graphs, roles, edges, delegation, tools, permissions, review loops and completion conditions |
 
-Around those experiences: an extensible tool catalog, approval queue, audit log, usage reporting, service health, API keys, password accounts, optional GitHub sign-in and workspace settings.
+Around those experiences: an extensible tool catalog, approval queue, audit log, usage reporting, service health, API keys, password accounts, optional GitHub sign-in and workspace settings. **Integrations** add HTTP services, MCP servers, external agents and installed CLIs. The **agent terminal** provides real command execution in a private workspace.
 
 ## Screenshots
 
@@ -56,19 +56,24 @@ flowchart LR
   API -->|direct HTTPS| OpenAI
   API -->|direct HTTPS| Anthropic[Anthropic]
   API -->|direct HTTPS| Gemini[Google Gemini]
+  API -->|direct HTTPS| HF[Hugging Face router]
+  API -->|local HTTPS| Ollama[Ollama]
+  API -->|MCP JSON-RPC| MCP[MCP servers]
+  API -->|restricted subprocess| Shell[Per-user workspace terminal]
 ```
 
 | Layer | Technology | Responsibility |
 | --- | --- | --- |
 | Web client | React 19.3.1, TypeScript source, Vite | Five product experiences and platform consoles |
+| Command line | Node 24, TypeScript | Scriptable chat, comparison, orchestration, agent systems, tools, usage and GitHub App access |
 | Desktop shell | Electron 45 | Local API process, window management and release packaging |
 | Mobile client | Capacitor 9 / Android | Native shell for the standalone web client |
 | Web host | ASP.NET Core 8 / Kestrel | Static delivery, SPA fallback, security and cache headers, streaming API proxy |
-| API and runtime | Node 24, TypeScript, Fastify | Auth, persistence, provider adapters, chat, comparison, orchestration, tools, SSE |
+| API and runtime | Node 24, TypeScript, Fastify | Auth, persistence, provider adapters, chat, comparison, orchestration, integrations, terminal, tools, SSE |
 | AI worker | Python 3, FastAPI | Deterministic evaluation, token analytics, sandboxed Python execution |
 | Provider gateway | PHP 8, cURL | External adapter host for Ollama and OpenAI-compatible providers |
 | Policy engine | C# / .NET 8 | Tool authorization, approval requirements, quotas, agent graph validation |
-| Storage | SQLite (WAL) | Users, providers, models, conversations, runs, approvals, usage, audit log |
+| Storage | SQLite (WAL) | Users, providers, models, conversations, integrations, terminal commands, runs, approvals, usage, audit log |
 
 The API is a modular monolith. Python, PHP and .NET are separate processes with narrow HTTP contracts; they are not imported into the Node runtime. The ASP.NET host is a stateless web tier, not a second domain API. Read [docs/architecture.md](docs/architecture.md) and the [ADRs](docs/adr/) for the reasoning.
 
@@ -101,7 +106,30 @@ npm run dev
 | PHP gateway | http://127.0.0.1:12200 |
 | C# policy engine | http://127.0.0.1:12300 |
 
-Open the web app and register the first account; it becomes the workspace administrator. The **mock** provider works without credentials and is the fastest way to exercise every experience. Real provider calls require the matching API key.
+Open the web app and register the first account; it becomes the workspace administrator. The **mock** provider works without credentials and is the fastest way to exercise every experience. Real provider calls require the matching API key, a Hugging Face account connection, or a reachable local endpoint. The agent terminal is enabled by default on Linux; set `HACINGHUB_TERMINAL_ENABLED=0` to turn it off.
+
+## Command line
+
+The `hacinghub` CLI exposes the same platform contracts as the web client. It is useful for scripts, remote servers, CI and agents that need a stable command surface.
+
+```bash
+npm run cli:link            # make the hacinghub command available
+hacinghub login --email you@example.com
+hacinghub providers list
+hacinghub models list
+hacinghub models show "Atlas 7B"
+hacinghub chat send --new --title "Release review" --model gpt-5 "Review this plan"
+hacinghub chat send --file prompt.md --system-file reviewer.md --new
+hacinghub chat export <id> --format markdown --out thread.md
+hacinghub compare run --models gpt-5,claude,gemini "Design a retry policy"
+hacinghub orchestrate run --strategy review \
+  --agents "Planner=gpt-5,Builder=claude,Reviewer=gemini" \
+  --review-agent Reviewer "Produce a deployment checklist"
+hacinghub tools list
+hacinghub github status
+```
+
+Without linking, use `npm run cli -- <command>` or `node apps/cli/dist/index.js <command>`. Credentials live in the user config file with mode `0600`; `--json`, `--url`, `--token`, `--api-key`, `--config` and `--quiet` are available globally. Read [docs/cli.md](docs/cli.md) for the full command reference.
 
 ## Downloads
 
@@ -113,8 +141,8 @@ The [latest release](https://github.com/g3stavo73/HacingHub/releases/latest) pub
 | Linux x64 | `HacingHub-linux-x64.zip` | Portable; bundles the API and web client |
 | macOS Apple silicon | `HacingHub-darwin-arm64.zip` | Unsigned |
 | macOS Intel | `HacingHub-darwin-x64.zip` | Unsigned |
-| Android | `HacingHub-android-0.2.0-debug.apk` | Debug-signed; sideload only |
-| Web / Pages | `hacinghub-pages-0.2.0.zip` | Static client; connect to a HacingHub server |
+| Android | `HacingHub-android-0.3.0-debug.apk` | Debug-signed; sideload only |
+| Web / Pages | `hacinghub-pages-0.3.0.zip` | Static client; connect to a HacingHub server |
 
 The [GitHub Pages site](https://g3stavo73.github.io/HacingHub/) hosts the project overview and the same static client under `/app/`. The desktop packages start their own local server and work without external infrastructure. The Android and static web builds ask for a HacingHub server origin at sign-in; start one locally or deploy the API, then allow the client origins through `HACINGHUB_CORS_ORIGINS`.
 
@@ -140,8 +168,8 @@ The suite runs the real components and fails on syntax-only assumptions.
 
 | Suite | Checks |
 | --- | --- |
-| TypeScript | Typecheck + production build for shared, API and web |
-| Vitest | 25 API integration and frontend unit tests |
+| TypeScript | Typecheck + production build for shared, API, web and CLI |
+| Vitest | 83 tests: 60 API tests including hosted provider presets, provider OAuth, GitHub App JWT/installation-token flows, OpenAI-compatible adapters over HTTP, MCP, terminal execution, SSRF address guards and workspace symlink boundaries; 14 frontend tests; 9 CLI tests |
 | ASP.NET host | 25 checks: static delivery, caching, SPA fallback, proxy bodies and headers, status propagation, SSE, health, 502 outage |
 | PHP gateway | 32 checks: adapters, SSRF guard, local upstream HTTP, proxy and SSE |
 | .NET policy | 24 tests: tool policy, quotas, graph validation, HTTP surface |
@@ -163,6 +191,19 @@ Copy [.env.example](.env.example) for local overrides. Development generates `da
 | `ASPNETCORE_URLS` | `http://0.0.0.0:12001` | ASP.NET web host bind address |
 | `HACINGHUB_API_ORIGIN` | `http://127.0.0.1:12000` | Fastify origin used by the ASP.NET proxy |
 | `HACINGHUB_WEB_ROOT` | resolved `apps/web/dist` | Built React directory; startup fails without `index.html` |
+| `HACINGHUB_GITHUB_APP_ID` | unset | GitHub App id; enables installation-token access |
+| `HACINGHUB_GITHUB_APP_PRIVATE_KEY` / `_PATH` | unset | App private key (PEM, base64 PEM, or file path) |
+| `HACINGHUB_GITHUB_APP_SLUG` | `hacinghub` | App slug used for the install URL |
+| `HACINGHUB_GITHUB_APP_INSTALLATION_ID` | auto-discovered | Pin one installation instead of listing them |
+| `HACINGHUB_GITHUB_APP_WRITE_ENABLED` | `0` | Allow issue creation and comments |
+| `HACINGHUB_GITHUB_APP_ALLOW_ALL_USERS` | `0` | Let non-admin users use the app installation |
+| `HACINGHUB_HF_CLIENT_ID` | unset | Enables the Hugging Face provider account connection |
+| `HACINGHUB_HF_CLIENT_SECRET` | unset | Hugging Face OAuth client secret |
+| `HACINGHUB_HF_CALLBACK_URL` | derived from public URL | Hugging Face OAuth callback |
+| `HACINGHUB_HF_SCOPES` | `openid profile email inference-api` | Hugging Face OAuth scopes |
+| `HACINGHUB_TERMINAL_ENABLED` | `1` | Enable agent terminal execution |
+| `HACINGHUB_TERMINAL_TIMEOUT_MS` | `20000` | Per-command timeout, max 120000 |
+| `HACINGHUB_TERMINAL_MAX_OUTPUT_BYTES` | `200000` | Captured output cap, max 1000000 |
 | `POLICY_TOKEN` / `GATEWAY_TOKEN` | empty | Optional shared secrets for policy and gateway calls |
 
 Provider credentials are AES-256-GCM encrypted at rest and never returned by the API.
@@ -171,6 +212,7 @@ Provider credentials are AES-256-GCM encrypted at rest and never returned by the
 
 ```text
 apps/api/                   Fastify API, provider adapters, engines, tools, persistence
+apps/cli/                   hacinghub command-line client
 apps/web/                   React 19.3.1 application and design system
 packages/shared/            Shared TypeScript contracts and validation schemas
 services/web-host/          ASP.NET Core static host and streaming API proxy
@@ -183,17 +225,18 @@ scripts/                    Development stack and verification entrypoints
 
 ## Security
 
-Authentication uses signed bearer tokens, hashed API keys and optional GitHub sign-in with a verified email. Every resource query is scoped by user id. Provider credentials are encrypted with the instance key. Tool calls are authorized by the .NET policy engine, sensitive tools require explicit approval, `http_fetch` blocks private networks by default, and file tools are confined to a per-user workspace. The ASP.NET web host adds frame denial, MIME sniffing protection, referrer and permissions policies, immutable caching for hashed assets and no-cache for the shell.
+Authentication uses signed bearer tokens, hashed API keys and optional GitHub sign-in with a verified email. Every resource query is scoped by user id. Provider and integration credentials are encrypted with the instance key. Tool calls are authorized by the .NET policy engine, sensitive tools require explicit approval, `http_fetch` blocks private networks by default, and file tools are confined to a per-user workspace. The GitHub App is admin-only by default, writes are disabled until explicitly enabled, and installation tokens never leave the API process. The agent terminal uses a restricted subprocess with a minimal environment, resource limits, blocked privileged operations and full command history. The ASP.NET web host adds frame denial, MIME sniffing protection, referrer and permissions policies, immutable caching for hashed assets and no-cache for the shell.
 
-Read [docs/authentication.md](docs/authentication.md) for password, API-key and GitHub sign-in details, and [docs/security.md](docs/security.md) for the threat model and known gaps. Report vulnerabilities according to [SECURITY.md](SECURITY.md).
+Read [docs/authentication.md](docs/authentication.md) for password, API-key and GitHub sign-in details, [docs/github-app.md](docs/github-app.md) for installation-token access, and [docs/security.md](docs/security.md) for the threat model and known gaps. Report vulnerabilities according to [SECURITY.md](SECURITY.md).
 
 ## Project status and limits
 
-- Real OpenAI, Anthropic and Gemini calls are implemented but require user-supplied credentials. Automated tests exercise the mock provider and the PHP external-adapter path against a local mock upstream; they do not prove external provider connectivity.
+- Real OpenAI, Anthropic, Gemini and hosted OpenAI-compatible calls are implemented but require user-supplied credentials. Automated tests exercise the mock provider and OpenAI-compatible adapters against local mock upstreams; they do not prove external provider connectivity.
 - `web_search` requires a Tavily key or a SearXNG endpoint. Without configuration it reports that search is unavailable rather than inventing results.
-- `python_exec` is a best-effort local subprocess sandbox with resource and output limits. It is not a container or VM boundary.
+- `python_exec` and `terminal_exec` are best-effort local subprocess sandboxes with resource and output limits. They are not a container or VM boundary. The terminal is a denylist and workspace boundary, not a hardened multi-tenant sandbox.
 - Storage is single-node SQLite. Long-running orchestration and agent runs execute inside the API process; there is no external job queue yet.
 - The ASP.NET Core host is the web tier and reverse proxy. Fastify remains the domain API.
+- The HacingHub GitHub App exists at https://github.com/apps/hacinghub and its public page reports app id `1401488693436528`. Installation-token calls still require the private key and an installation, which must be copied from the app settings while signed in to GitHub. The API reports `configured: false` until then; no live GitHub App call is claimed.
 - The stack is verified on Linux. macOS and Windows are not verified.
 
 ## Documentation
@@ -203,7 +246,11 @@ Read [docs/authentication.md](docs/authentication.md) for password, API-key and 
 | [Architecture](docs/architecture.md) | Component boundaries, request flow and data ownership |
 | [Security](docs/security.md) | Threat model, tool controls and network hardening |
 | [Operations](docs/operations.md) | Run modes, health, backup, scaling and incident checklist |
-| [Providers](docs/providers.md) | Provider setup and normalization rules |
+| [Providers](docs/providers.md) | Provider setup, auth methods and normalization rules |
+| [Integrations](docs/integrations.md) | HTTP, MCP, CLI and agent integration contracts |
+| [Agent terminal](docs/terminal.md) | Execution boundaries, limits and API |
+| [CLI](docs/cli.md) | Command reference, configuration and scripting |
+| [GitHub App](docs/github-app.md) | App installation, credentials, API and agent tools |
 | [Adapter protocol](docs/adapter-protocol.md) | External provider adapter contract |
 | [ADRs](docs/adr/) | Architectural decisions and trade-offs |
 | [Changelog](CHANGELOG.md) | Release history |

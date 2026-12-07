@@ -4,7 +4,64 @@ All notable changes to HacingHub are recorded here. The format follows [Keep a C
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-06
+
+The command-line release: HacingHub gains a first-class CLI, GitHub App integration, broader provider coverage and a rebuilt workspace interface.
+
 ### Added
+
+- `@hacinghub/cli` command-line client (`hacinghub`) for accounts, providers, models, multi-chat, comparison, orchestration, custom agent systems, tools and approvals, usage, health and the GitHub App. Supports streaming, `--json`, config files with `0600` permissions and stdin API-key login.
+- CLI prompt ergonomics: `chat send --file` and `--system-file` read long prompts and system instructions from disk, and `chat export --format markdown` writes a readable transcript.
+- CLI model inspection: `models show` prints provider, context, output limit, pricing, capabilities and enabled state. Model and provider lookup now accepts provider-qualified IDs and unique partial names.
+- Keyboard shortcut sheet (`?` or the help button) documenting global, palette and multi-chat composer shortcuts.
+- Command palette now searches recent conversations alongside pages and creation actions, and exposes the shortcut sheet directly.
+- The workspace runtime badge links to the release page, and the web client version is injected from package metadata instead of a hard-coded fallback.
+- Platform GitHub App integration using RS256 app JWTs and cached installation tokens. Adds `/api/github/status`, installation/repository/issue/pull routes, optional write operations, and `github_read` / `github_write` agent tools.
+- Documentation for the [CLI](docs/cli.md) and [GitHub App](docs/github-app.md), plus GitHub App environment variables in `.env.example` and the README.
+- Multi-method provider ecosystem: Hugging Face Inference, local Ollama and OpenAI-compatible routers alongside API-key, account OAuth and no-credential connection methods.
+- Hosted provider presets for xAI, Mistral, DeepSeek, Groq, Qwen, Moonshot, Cohere, Perplexity, Together, Fireworks, Cerebras and OpenRouter, each with a default endpoint and the OpenAI-compatible adapter.
+- Provider and model identity is stored with assistant messages and shown with official provider or model-family logos across chat threads, messages, comparison cards, orchestration tasks, agent editors, custom systems and the model registry.
+- Hugging Face provider account connection using OAuth 2.0 with PKCE, single-use state, encrypted access/refresh tokens and automatic token refresh.
+- AI integration layer for HTTP services, MCP Streamable HTTP servers, external agents, model gateways and installed CLI tools. Operations are named, credentials are encrypted, and every execution is recorded.
+- Agent terminal with per-user workspace sessions, real command execution, output capture, timeouts, Linux `prlimit` resource limits, a minimal environment, blocked privileged operations and full command history.
+- `terminal_exec` and `integration_call` tools in the agent catalog, both high sensitivity and approval-gated by default.
+- Redesigned workspace shell: command palette (`Ctrl/Cmd+K`), grouped navigation, runtime signal panel, integrations workspace, terminal console and a new command-center dashboard.
+- `GET /api/providers/oauth/capabilities`, `GET /api/integrations/cli/discover`, `POST /api/providers/oauth/huggingface/start`, `GET /api/providers/oauth/huggingface/callback`, integration CRUD/test/execute routes and terminal session/command routes.
+- Documentation for [AI integrations](docs/integrations.md), the [agent terminal](docs/terminal.md), provider connection methods and Hugging Face account connection.
+
+### Changed
+
+- Provider views expose `authMethod`, `accountLabel` and `credentialExpiresAt`; credentials remain encrypted and are never returned.
+- Provider credential edits now keep `authMethod` consistent: clearing a key switches to `none`, and adding a key switches to `api_key`.
+- The OpenAI-compatible adapter sends `stream_options.include_usage` only for the `openai` kind by default. Compatible endpoints can opt in through provider config.
+- MCP requests send the `MCP-Protocol-Version` header after initialization, and streamed OpenAI-compatible error events are normalized instead of producing an empty success.
+- Terminal sessions return to `ready` after a timed-out command so the session status does not stay stuck.
+- The dashboard reports only real provider credentials, rather than counting mock or local-only providers as connected.
+- Multi-chat can show archived threads and restore them, instead of hiding archived conversations with no way back.
+- Integrations can be edited from the workspace, including operations, endpoint and credential rotation.
+- The provider adapter context refreshes expiring Hugging Face tokens before chat, streaming, discovery and health checks.
+- OpenAI-compatible discovery and health checks treat a missing model listing (404/405) as reachable without inventing models; those providers accept model IDs added manually.
+- The dashboard, providers page, layout and visual system were rebuilt around the expanded platform surface.
+
+### Security
+
+- GitHub App access is admin-only by default, writes are disabled until `HACINGHUB_GITHUB_APP_WRITE_ENABLED=1`, and installation tokens are cached only in API memory. `github_write` remains approval-gated for agents.
+- Terminal commands run in a restricted subprocess with a minimal environment, process-group timeout kill, output caps and blocked privileged patterns. This is documented as a workspace boundary, not a hardened VM.
+- Terminal workspaces are created with mode `0700`. Documentation states that commands run as the API process user and are not filesystem-confined.
+- Integration HTTP operations are pinned to the configured origin; CLI operations pass through the terminal policy; credentials stay encrypted at rest.
+- The `http_fetch` guard rejects IPv4-mapped and IPv4-compatible IPv6 addresses, so private targets cannot be reached through an IPv6 literal.
+- Workspace file tools resolve real paths before reading or writing, so a symlink cannot move a file operation outside the user workspace.
+- Terminal execution, integration execution, provider network checks and the provider OAuth callback have per-route rate limits.
+
+### Fixed
+
+- Clearing an integration API key or basic password now removes the stored credential instead of leaving the previous secret active.
+- The provider OAuth fallback redirect now derives from the actual request origin instead of the first configured CORS origin.
+- Fixed an undefined CSS variable on the sign-in separator.
+- Refreshed the README screenshots against the redesigned workspace.
+- Provider logos no longer depend on a runtime icon package; the marks are embedded in the web client.
+
+### Added (previous)
 
 - Optional GitHub sign-in using a GitHub App's OAuth credentials. The flow supports account creation from a verified GitHub email, explicit linking from Settings, hashed one-time state and exchange codes, allowed redirect origins, and a browser-bound exchange that blocks login CSRF.
 - `GET /api/auth/providers` lets clients show only the sign-in methods the server actually supports.

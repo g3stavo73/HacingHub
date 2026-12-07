@@ -3,6 +3,7 @@ import type {
   ChatParams,
   ChatStreamEvent,
   MessageView,
+  ProviderKind,
   Usage,
 } from '@hacinghub/shared';
 import { estimateTokens } from '@hacinghub/shared';
@@ -11,7 +12,7 @@ import type { Database } from '../db/database.js';
 import { parseJson } from '../db/database.js';
 import type { ConversationRow, MessageRow, ModelRow, ProviderRow } from '../db/rows.js';
 import { clip, newId, now, truncate } from '../lib/util.js';
-import { adapterFor, adapterContext } from '../providers/index.js';
+import { adapterFor, adapterContextFor } from '../providers/index.js';
 import type { AdapterResult } from '../providers/types.js';
 import { costForModel, getModelForUser } from './models.js';
 import { recordUsage } from './usage.js';
@@ -23,7 +24,9 @@ export function toMessageView(row: MessageRow): MessageView {
     role: row.role as MessageView['role'],
     content: row.content,
     model: row.model,
+    modelName: row.model_name,
     provider: row.provider,
+    providerKind: (row.provider_kind as MessageView['providerKind']) ?? null,
     usage: parseJson<Usage | null>(row.usage, null),
     usageEstimated: Boolean(row.usage_estimated),
     costUsd: row.cost_usd,
@@ -59,7 +62,9 @@ export function appendUserMessage(
     role: 'user',
     content,
     model: null,
+    model_name: null,
     provider: null,
+    provider_kind: null,
     usage: null,
     usage_estimated: 0,
     cost_usd: null,
@@ -123,7 +128,9 @@ function persistAssistant(
     conversationId: string;
     content: string;
     model: string;
+    modelName: string;
     provider: string;
+    providerKind: string;
     usage: Usage | null;
     usageEstimated: boolean;
     costUsd: number | null;
@@ -135,13 +142,15 @@ function persistAssistant(
   const createdAt = now();
   db.run(
     `INSERT INTO messages
-      (id, conversation_id, role, content, model, provider, usage, usage_estimated, cost_usd, latency_ms, error, created_at)
-     VALUES (?, ?, 'assistant', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      (id, conversation_id, role, content, model, model_name, provider, provider_kind, usage, usage_estimated, cost_usd, latency_ms, error, created_at)
+     VALUES (?, ?, 'assistant', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     id,
     input.conversationId,
     input.content,
     input.model,
+    input.modelName,
     input.provider,
+    input.providerKind,
     input.usage ? JSON.stringify(input.usage) : null,
     input.usageEstimated ? 1 : 0,
     input.costUsd,
@@ -156,7 +165,9 @@ function persistAssistant(
     role: 'assistant',
     content: input.content,
     model: input.model,
+    model_name: input.modelName,
     provider: input.provider,
+    provider_kind: input.providerKind,
     usage: input.usage ? JSON.stringify(input.usage) : null,
     usage_estimated: input.usageEstimated ? 1 : 0,
     cost_usd: input.costUsd,
@@ -180,7 +191,7 @@ export async function* streamAssistant(
     return;
   }
   const adapter = adapterFor(provider.kind);
-  const adapterCtx = adapterContext(provider, ctx.vault);
+  const adapterCtx = await adapterContextFor(ctx, provider);
   const assistantId = newId('msg');
   const startedAt = Date.now();
   let firstTokenAt: number | null = null;
@@ -191,7 +202,13 @@ export async function* streamAssistant(
 
   yield {
     event: 'start',
-    data: { messageId: assistantId, model: model.model_id, provider: provider.name },
+    data: {
+      messageId: assistantId,
+      model: model.model_id,
+      modelName: model.display_name,
+      provider: provider.name,
+      providerKind: provider.kind as ProviderKind,
+    },
   };
 
   try {
@@ -238,7 +255,9 @@ export async function* streamAssistant(
       conversationId: conversation.id,
       content,
       model: model.model_id,
+      modelName: model.display_name,
       provider: provider.name,
+      providerKind: provider.kind,
       usage,
       usageEstimated,
       costUsd,
@@ -269,7 +288,9 @@ export async function* streamAssistant(
       conversationId: conversation.id,
       content,
       model: model.model_id,
+      modelName: model.display_name,
       provider: provider.name,
+      providerKind: provider.kind,
       usage: usage ?? null,
       usageEstimated: usageEstimated || !usage,
       costUsd: null,
@@ -294,7 +315,7 @@ export async function completeAssistant(
   const params = mergedParams(conversation, options.params);
   const messages = buildHistory(ctx.db, conversation, model, params);
   const adapter = adapterFor(provider.kind);
-  const adapterCtx = adapterContext(provider, ctx.vault);
+  const adapterCtx = await adapterContextFor(ctx, provider);
   const startedAt = Date.now();
   const result: AdapterResult = await adapter.chat(
     adapterCtx,
@@ -321,7 +342,9 @@ export async function completeAssistant(
     conversationId: conversation.id,
     content: result.content,
     model: model.model_id,
+    modelName: model.display_name,
     provider: provider.name,
+    providerKind: provider.kind,
     usage,
     usageEstimated: result.usageEstimated,
     costUsd,

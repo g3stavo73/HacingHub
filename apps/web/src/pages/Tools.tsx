@@ -34,6 +34,8 @@ const EXAMPLES: Record<string, Record<string, unknown>> = {
   python_exec: { code: 'print(sum(range(10)))' },
   data_analyze: { values: [12, 7, 19, 4, 22, 15], operation: 'summary' },
   web_search: { query: 'multi-agent orchestration patterns' },
+  terminal_exec: { command: 'pwd && ls -la', session: 'agent' },
+  integration_call: { integration: 'Integration name or id', operation: 'operation-name', args: {} },
 };
 
 function categoryIcon(category: string) {

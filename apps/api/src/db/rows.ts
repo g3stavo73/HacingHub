@@ -21,6 +21,10 @@ export interface ProviderRow {
   headers: string;
   config: string;
   enabled: number;
+  auth_method: string;
+  account_label: string | null;
+  credential_expires_at: string | null;
+  credential_refresh: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -62,7 +66,9 @@ export interface MessageRow {
   role: string;
   content: string;
   model: string | null;
+  model_name: string | null;
   provider: string | null;
+  provider_kind: string | null;
   usage: string | null;
   usage_estimated: number;
   cost_usd: number | null;
@@ -229,5 +235,75 @@ export interface UsageRow {
   total_tokens: number;
   cost_usd: number | null;
   latency_ms: number | null;
+  created_at: string;
+}
+
+export interface ProviderOAuthStateRow {
+  state_hash: string;
+  user_id: string;
+  provider: string;
+  redirect: string;
+  code_verifier: string;
+  created_at: string;
+  expires_at: string;
+  used_at: string | null;
+}
+
+export interface IntegrationRow {
+  id: string;
+  user_id: string;
+  name: string;
+  kind: string;
+  category: string;
+  description: string;
+  base_url: string | null;
+  auth_type: string;
+  auth_header: string | null;
+  credential: string | null;
+  headers: string;
+  operations: string;
+  config: string;
+  enabled: number;
+  last_status: string | null;
+  last_checked_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface IntegrationRunRow {
+  id: string;
+  user_id: string;
+  integration_id: string;
+  integration_name: string;
+  operation: string;
+  status: string;
+  exit_code: number | null;
+  output: string;
+  error: string | null;
+  duration_ms: number;
+  created_at: string;
+}
+
+export interface TerminalSessionRow {
+  id: string;
+  user_id: string;
+  name: string;
+  cwd: string;
+  status: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface TerminalCommandRow {
+  id: string;
+  user_id: string;
+  session_id: string;
+  command: string;
+  cwd: string;
+  status: string;
+  exit_code: number | null;
+  stdout: string;
+  stderr: string;
+  duration_ms: number;
   created_at: string;
 }

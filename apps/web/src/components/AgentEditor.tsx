@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import type { AgentSpec, ToolView } from '@hacinghub/shared';
-import { ChevronDown, ChevronRight, Copy, Plus, Trash2, UserRound, Wrench } from 'lucide-react';
+import { ChevronDown, ChevronRight, Copy, Plus, Trash2, Wrench } from 'lucide-react';
 import { usePlatform } from '../store';
 import { Badge } from './ui';
+import { ProviderLogo } from './ProviderLogo';
 
 export function makeAgent(index: number, modelRecordId = ''): AgentSpec {
   return {
@@ -79,6 +80,7 @@ export function AgentEditor({
       )}
       {agents.map((agent, index) => {
         const open = expanded === agent.key;
+        const model = enabledModels.find((entry) => entry.id === agent.modelRecordId);
         return (
           <div className="card" key={agent.key} style={{ background: 'var(--bg-soft)' }}>
             <button
@@ -96,17 +98,19 @@ export function AgentEditor({
             >
               <span className="row" style={{ gap: 9, minWidth: 0 }}>
                 {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-                <span className="agent-avatar" style={{ width: 26, height: 26 }}>
-                  <UserRound size={13} />
-                </span>
+                <ProviderLogo
+                  kind={model?.providerKind}
+                  modelId={model?.modelId}
+                  displayName={model?.displayName}
+                  size={26}
+                />
                 <span style={{ minWidth: 0 }}>
                   <span className="small truncate" style={{ display: 'block', fontWeight: 640 }}>
                     {agent.name || 'Untitled agent'}
                   </span>
                   <span className="tiny dim truncate" style={{ display: 'block' }}>
                     {agent.key} ·{' '}
-                    {enabledModels.find((model) => model.id === agent.modelRecordId)?.displayName ??
-                      'no model'}{' '}
+                    {model?.displayName ?? 'no model'}{' '}
                     · {agent.tools.length} tools
                   </span>
                 </span>

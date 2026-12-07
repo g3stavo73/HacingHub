@@ -1,0 +1,18 @@
+{
+  "name": "@hacinghub/cli",
+  "version": "0.3.0",
+  "private": true,
+  "type": "module",
+  "description": "Command-line client for HacingHub chat, comparison, orchestration, providers, agents and GitHub tools",
+  "bin": {
+    "hacinghub": "./dist/index.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "start": "node dist/index.js"
+  },
+  "dependencies": {
+    "@hacinghub/shared": "*"
+  }
+}

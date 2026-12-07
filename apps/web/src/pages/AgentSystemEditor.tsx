@@ -28,6 +28,7 @@ import type {
 } from '@hacinghub/shared';
 import { api, downloadFile, streamSse } from '../api';
 import { usePlatform, useToast } from '../store';
+import { ProviderLogo } from '../components/ProviderLogo';
 import { AgentEditor, makeAgent } from '../components/AgentEditor';
 import { Badge, EmptyState, ErrorBanner, Field, Modal, PageHead, Spinner, StatusBadge } from '../components/ui';
 import { Markdown } from '../components/Markdown';
@@ -149,6 +150,11 @@ export function AgentSystemEditor() {
   const initialized = useRef(false);
 
   const enabledModels = useMemo(() => models.filter((model) => model.enabled), [models]);
+  const modelById = useMemo(() => new Map(models.map((model) => [model.id, model])), [models]);
+  const runAgentByKey = useMemo(
+    () => new Map((run?.config.agents ?? []).map((agent) => [agent.key, agent])),
+    [run],
+  );
 
   useEffect(() => {
     if (id === 'new') {
@@ -509,6 +515,7 @@ export function AgentSystemEditor() {
                 {layout.nodes.map((node) => {
                   const agent = node.agent;
                   const isEntry = agent.key === config.entryAgentKey;
+                  const model = modelById.get(agent.modelRecordId);
                   return (
                     <g
                       key={agent.key}
@@ -523,11 +530,19 @@ export function AgentSystemEditor() {
                           ENTRY
                         </text>
                       )}
-                      <text x={node.x + 10} y={node.y + 24}>
-                        {agent.name.length > 20 ? `${agent.name.slice(0, 19)}…` : agent.name}
+                      <foreignObject x={node.x + 8} y={node.y + 8} width={22} height={22}>
+                        <ProviderLogo
+                          kind={model?.providerKind}
+                          modelId={model?.modelId}
+                          displayName={model?.displayName}
+                          size={20}
+                        />
+                      </foreignObject>
+                      <text x={node.x + 36} y={node.y + 22}>
+                        {agent.name.length > 16 ? `${agent.name.slice(0, 15)}…` : agent.name}
                       </text>
-                      <text className="node-role" x={node.x + 10} y={node.y + 40}>
-                        {agent.key} · {agent.modelRecordId ? 'model set' : 'no model'}
+                      <text className="node-role" x={node.x + 36} y={node.y + 38}>
+                        {agent.key} · {model?.displayName ?? 'no model'}
                       </text>
                     </g>
                   );
@@ -1004,13 +1019,27 @@ export function AgentSystemEditor() {
                     <div className="tl-marker">{index + 1}</div>
                     <div className="tl-card">
                       <div className="tl-head">
-                        <div>
-                          <div className="tl-title">
-                            {step.agentName} <span className="dim tiny">hop {step.hop}</span>
-                          </div>
-                          <div className="tiny dim">
-                            {step.toolCalls.length} tool calls
-                            {step.usage ? ` · ${formatNumber(step.usage.totalTokens)} tokens` : ''}
+                        <div className="row" style={{ gap: 8, minWidth: 0 }}>
+                          {(() => {
+                            const agent = runAgentByKey.get(step.agentKey);
+                            const model = modelById.get(agent?.modelRecordId ?? '');
+                            return (
+                              <ProviderLogo
+                                kind={model?.providerKind}
+                                modelId={model?.modelId}
+                                displayName={model?.displayName}
+                                size={24}
+                              />
+                            );
+                          })()}
+                          <div style={{ minWidth: 0 }}>
+                            <div className="tl-title">
+                              {step.agentName} <span className="dim tiny">hop {step.hop}</span>
+                            </div>
+                            <div className="tiny dim">
+                              {step.toolCalls.length} tool calls
+                              {step.usage ? ` · ${formatNumber(step.usage.totalTokens)} tokens` : ''}
+                            </div>
                           </div>
                         </div>
                         <StatusBadge status={step.status} />
@@ -1033,6 +1062,18 @@ export function AgentSystemEditor() {
                   {run.messages.map((message) => (
                     <div className="feed-msg" key={message.id}>
                       <div className="feed-msg-head">
+                        {(() => {
+                          const agent = runAgentByKey.get(message.fromAgent);
+                          const model = modelById.get(agent?.modelRecordId ?? '');
+                          return (
+                            <ProviderLogo
+                              kind={model?.providerKind}
+                              modelId={model?.modelId}
+                              displayName={model?.displayName}
+                              size={18}
+                            />
+                          );
+                        })()}
                         <strong>{message.fromAgent}</strong>
                         {message.toAgent && (
                           <>

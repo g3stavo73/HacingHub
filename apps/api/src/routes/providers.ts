@@ -11,7 +11,7 @@ import { audit } from '../auth.js';
 import { badRequest, notFound } from '../http/errors.js';
 import { newId, now } from '../lib/util.js';
 import { parseBody } from '../lib/validate.js';
-import { adapterFor, adapterContext, DEFAULT_BASE_URLS } from '../providers/index.js';
+import { adapterFor, adapterContextFor, DEFAULT_BASE_URLS } from '../providers/index.js';
 import {
   MODEL_SELECT,
   toModelView,
@@ -42,15 +42,29 @@ export function registerProviderRoutes(app: FastifyInstance, ctx: AppContext): v
     const input = parseBody(providerInputSchema, request.body);
     const baseUrl =
       input.baseUrl?.replace(/\/$/, '') ?? DEFAULT_BASE_URLS[input.kind] ?? '';
-    if (input.kind === 'external' && !baseUrl) {
-      throw badRequest('External providers require a baseUrl pointing at an adapter host');
+    if ((input.kind === 'external' || input.kind === 'compatible') && !baseUrl) {
+      throw badRequest('This provider kind requires a baseUrl');
+    }
+    const authMethod =
+      input.authMethod ??
+      (input.kind === 'mock' || input.kind === 'ollama'
+        ? 'none'
+        : input.apiKey
+          ? 'api_key'
+          : 'none');
+    if (authMethod === 'oauth') {
+      throw badRequest('Use the provider account connection flow for OAuth');
+    }
+    if (authMethod === 'api_key' && !input.apiKey) {
+      throw badRequest('This connection method requires an API key');
     }
     const id = newId('prv');
     const createdAt = now();
     ctx.db.run(
       `INSERT INTO providers
-        (id, user_id, name, kind, base_url, credential, organization, headers, config, enabled, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        (id, user_id, name, kind, base_url, credential, organization, headers, config, enabled,
+         auth_method, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       id,
       request.user!.id,
       input.name,
@@ -61,6 +75,7 @@ export function registerProviderRoutes(app: FastifyInstance, ctx: AppContext): v
       JSON.stringify(input.headers ?? {}),
       JSON.stringify(input.config ?? {}),
       input.enabled === false ? 0 : 1,
+      authMethod,
       createdAt,
       createdAt,
     );
@@ -93,9 +108,17 @@ export function registerProviderRoutes(app: FastifyInstance, ctx: AppContext): v
         : input.apiKey === ''
           ? null
           : ctx.vault.encrypt(input.apiKey);
+    let nextAuthMethod =
+      input.authMethod === 'oauth'
+        ? current.auth_method
+        : input.authMethod ?? current.auth_method;
+    if (input.authMethod === undefined) {
+      if (input.apiKey === '') nextAuthMethod = 'none';
+      else if (input.apiKey) nextAuthMethod = 'api_key';
+    }
     ctx.db.run(
       `UPDATE providers SET name = ?, kind = ?, base_url = ?, credential = ?, organization = ?,
-         headers = ?, config = ?, enabled = ?, updated_at = ? WHERE id = ? AND user_id = ?`,
+         headers = ?, config = ?, enabled = ?, auth_method = ?, updated_at = ? WHERE id = ? AND user_id = ?`,
       input.name ?? current.name,
       input.kind ?? current.kind,
       input.baseUrl === undefined ? current.base_url : input.baseUrl.replace(/\/$/, ''),
@@ -104,6 +127,7 @@ export function registerProviderRoutes(app: FastifyInstance, ctx: AppContext): v
       input.headers === undefined ? current.headers : JSON.stringify(input.headers),
       input.config === undefined ? current.config : JSON.stringify(input.config),
       input.enabled === undefined ? current.enabled : input.enabled ? 1 : 0,
+      nextAuthMethod,
       now(),
       id,
       request.user!.id,
@@ -123,13 +147,16 @@ export function registerProviderRoutes(app: FastifyInstance, ctx: AppContext): v
     return reply.code(204).send();
   });
 
-  app.post('/providers/:id/test', async (request) => {
+  app.post(
+    '/providers/:id/test',
+    { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } },
+    async (request) => {
     const { id } = request.params as { id: string };
     const row = providerOrThrow(ctx, request.user!.id, id);
     const adapter = adapterFor(row.kind);
     const started = Date.now();
     try {
-      const result = await adapter.test(adapterContext(row, ctx.vault));
+      const result = await adapter.test(await adapterContextFor(ctx, row));
       return { ...result, checkedAt: now() };
     } catch (error) {
       return {
@@ -139,21 +166,26 @@ export function registerProviderRoutes(app: FastifyInstance, ctx: AppContext): v
         checkedAt: now(),
       };
     }
-  });
+    },
+  );
 
-  app.post('/providers/:id/discover-models', async (request) => {
+  app.post(
+    '/providers/:id/discover-models',
+    { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } },
+    async (request) => {
     const { id } = request.params as { id: string };
     const row = providerOrThrow(ctx, request.user!.id, id);
     const adapter = adapterFor(row.kind);
     if (!adapter.listModels) return { models: [] };
-    const models = await adapter.listModels(adapterContext(row, ctx.vault));
+    const models = await adapter.listModels(await adapterContextFor(ctx, row));
     const existing = new Set(
       ctx.db
         .all<{ model_id: string }>('SELECT model_id FROM models WHERE provider_id = ? AND user_id = ?', id, request.user!.id)
         .map((m) => m.model_id),
     );
     return { models: models.map((m) => ({ ...m, alreadyRegistered: existing.has(m.modelId) })) };
-  });
+    },
+  );
 
   app.get('/models', async (request) => {
     const query = request.query as { providerId?: string; capability?: string };

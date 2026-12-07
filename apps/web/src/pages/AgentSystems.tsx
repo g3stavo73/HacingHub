@@ -13,12 +13,14 @@ import {
 } from 'lucide-react';
 import type { AgentSystemView } from '@hacinghub/shared';
 import { api, downloadFile } from '../api';
-import { useToast } from '../store';
+import { usePlatform, useToast } from '../store';
 import { Badge, EmptyState, ErrorBanner, Field, Modal, PageHead, Spinner } from '../components/ui';
 import { timeAgo } from '../lib/format';
+import { ProviderLogo } from '../components/ProviderLogo';
 
 export function AgentSystems() {
   const { push } = useToast();
+  const { models } = usePlatform();
   const navigate = useNavigate();
   const [systems, setSystems] = useState<AgentSystemView[]>([]);
   const [loading, setLoading] = useState(true);
@@ -131,19 +133,25 @@ export function AgentSystems() {
         <div className="grid grid-3">
           {systems.map((system) => {
             const config = system.config;
+            const byId = new Map(models.map((model) => [model.id, model]));
             return (
               <div className="card reveal" key={system.id}>
                 <div className="card-body col" style={{ gap: 11 }}>
                   <div className="row-between" style={{ alignItems: 'flex-start' }}>
-                    <div
-                      className="agent-avatar"
-                      style={{
-                        width: 38,
-                        height: 38,
-                        background: 'linear-gradient(135deg, rgba(129,140,248,0.3), rgba(94,234,212,0.2))',
-                      }}
-                    >
-                      <Boxes size={17} />
+                    <div className="provider-logo-stack">
+                      {config.agents.slice(0, 4).map((agent) => {
+                        const model = byId.get(agent.modelRecordId);
+                        return (
+                          <ProviderLogo
+                            key={agent.key}
+                            kind={model?.providerKind}
+                            modelId={model?.modelId}
+                            displayName={model?.displayName}
+                            size={34}
+                          />
+                        );
+                      })}
+                      {config.agents.length > 4 && <Badge>+{config.agents.length - 4}</Badge>}
                     </div>
                     <div className="row" style={{ gap: 4 }}>
                       <Badge tone="violet">v{system.version}</Badge>

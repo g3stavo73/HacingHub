@@ -13,7 +13,11 @@ import { ProviderError } from './providers/types.js';
 import { metrics } from './metrics.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerGitHubAuthRoutes } from './routes/githubAuth.js';
+import { registerGitHubAppRoutes } from './routes/githubApp.js';
 import { registerProviderRoutes } from './routes/providers.js';
+import { registerProviderOAuthRoutes } from './routes/providerOAuth.js';
+import { registerIntegrationRoutes } from './routes/integrations.js';
+import { registerTerminalRoutes } from './routes/terminal.js';
 import { registerConversationRoutes } from './routes/conversations.js';
 import { registerComparisonRoutes } from './routes/comparisons.js';
 import { registerOrchestrationRoutes } from './routes/orchestrations.js';
@@ -35,6 +39,7 @@ const PUBLIC_PATHS = new Set([
   '/api/auth/github/start',
   '/api/auth/github/callback',
   '/api/auth/github/exchange',
+  '/api/providers/oauth/huggingface/callback',
 ]);
 
 export async function buildApp(config: AppConfig, db: Database): Promise<BuiltApp> {
@@ -151,7 +156,7 @@ export async function buildApp(config: AppConfig, db: Database): Promise<BuiltAp
     });
   });
 
-  app.get('/healthz', async () => ({ ok: true, version: '0.2.0' }));
+  app.get('/healthz', async () => ({ ok: true, version: '0.3.0' }));
   app.get('/readyz', async (_request, reply) => {
     try {
       db.get('SELECT 1 AS ok');
@@ -172,7 +177,11 @@ export async function buildApp(config: AppConfig, db: Database): Promise<BuiltAp
     async (api) => {
       registerAuthRoutes(api, ctx);
       registerGitHubAuthRoutes(api, ctx);
+      registerGitHubAppRoutes(api, ctx);
       registerProviderRoutes(api, ctx);
+      registerProviderOAuthRoutes(api, ctx);
+      registerIntegrationRoutes(api, ctx);
+      registerTerminalRoutes(api, ctx);
       registerConversationRoutes(api, ctx);
       registerComparisonRoutes(api, ctx);
       registerOrchestrationRoutes(api, ctx);

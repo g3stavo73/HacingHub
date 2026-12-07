@@ -88,10 +88,28 @@ export const providerKindSchema = z.enum([
   'openai',
   'anthropic',
   'gemini',
+  'huggingface',
+  'groq',
+  'mistral',
+  'deepseek',
+  'openrouter',
+  'xai',
+  'together',
+  'fireworks',
+  'perplexity',
+  'qwen',
+  'moonshot',
+  'cerebras',
+  'cohere',
+  'ollama',
+  'compatible',
   'mock',
   'external',
 ]);
 export type ProviderKind = z.infer<typeof providerKindSchema>;
+
+export const providerAuthMethodSchema = z.enum(['api_key', 'oauth', 'none']);
+export type ProviderAuthMethod = z.infer<typeof providerAuthMethodSchema>;
 
 export const providerInputSchema = z.object({
   name: z.string().min(1).max(80),
@@ -101,6 +119,7 @@ export const providerInputSchema = z.object({
   organization: z.string().max(200).optional(),
   headers: z.record(z.string().max(200), z.string().max(2000)).optional(),
   config: z.record(z.unknown()).optional(),
+  authMethod: providerAuthMethodSchema.optional(),
   enabled: z.boolean().optional(),
 });
 export type ProviderInput = z.infer<typeof providerInputSchema>;
@@ -114,12 +133,25 @@ export interface ProviderView {
   headers: Record<string, string>;
   config: Record<string, unknown>;
   enabled: boolean;
+  authMethod: ProviderAuthMethod;
+  accountLabel: string | null;
+  credentialExpiresAt: string | null;
   hasCredential: boolean;
   credentialHint: string | null;
   createdAt: string;
   updatedAt: string;
   modelCount: number;
 }
+
+export interface ProviderCapabilitiesView {
+  huggingfaceOAuth: { enabled: boolean; authorizeUrl: string | null };
+}
+
+export const providerOAuthStartSchema = z.object({
+  redirect: z.string().url().max(2048).optional(),
+});
+export type ProviderOAuthStartInput = z.infer<typeof providerOAuthStartSchema>;
+
 
 export const capabilitySchema = z.enum([
   'streaming',
@@ -217,7 +249,9 @@ export interface MessageView {
   role: ChatRole;
   content: string;
   model: string | null;
+  modelName: string | null;
   provider: string | null;
+  providerKind: ProviderKind | null;
   usage: Usage | null;
   usageEstimated: boolean;
   costUsd: number | null;
@@ -559,6 +593,120 @@ export interface ApprovalView {
 }
 
 /* ------------------------------------------------------------------ */
+/* AI integrations                                                     */
+/* ------------------------------------------------------------------ */
+
+export const integrationKindSchema = z.enum(['http', 'mcp', 'cli', 'agent', 'gateway']);
+export type IntegrationKind = z.infer<typeof integrationKindSchema>;
+
+export const integrationAuthTypeSchema = z.enum(['none', 'bearer', 'api_key', 'basic']);
+export type IntegrationAuthType = z.infer<typeof integrationAuthTypeSchema>;
+
+export const integrationOperationSchema = z.object({
+  name: z.string().min(1).max(80).regex(/^[a-zA-Z0-9_.:-]+$/),
+  description: z.string().max(500).default(''),
+  method: z.enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']).default('POST'),
+  path: z.string().max(500).default(''),
+  command: z.string().max(2000).default(''),
+  tool: z.string().max(200).default(''),
+});
+export type IntegrationOperation = z.infer<typeof integrationOperationSchema>;
+
+export const integrationInputSchema = z.object({
+  name: z.string().min(1).max(120),
+  kind: integrationKindSchema,
+  category: z.string().min(1).max(60).default('custom'),
+  description: z.string().max(2000).default(''),
+  baseUrl: z.string().url().max(1000).optional(),
+  authType: integrationAuthTypeSchema.default('none'),
+  authHeader: z.string().max(120).optional(),
+  apiKey: z.string().max(8000).optional(),
+  username: z.string().max(200).optional(),
+  password: z.string().max(4000).optional(),
+  headers: z.record(z.string().max(200), z.string().max(2000)).optional(),
+  operations: z.array(integrationOperationSchema).max(100).default([]),
+  config: z.record(z.unknown()).optional(),
+  enabled: z.boolean().optional(),
+});
+export type IntegrationInput = z.infer<typeof integrationInputSchema>;
+
+export interface IntegrationView {
+  id: string;
+  name: string;
+  kind: IntegrationKind;
+  category: string;
+  description: string;
+  baseUrl: string | null;
+  authType: IntegrationAuthType;
+  authHeader: string | null;
+  headers: Record<string, string>;
+  operations: IntegrationOperation[];
+  config: Record<string, unknown>;
+  enabled: boolean;
+  hasCredential: boolean;
+  credentialHint: string | null;
+  lastStatus: string | null;
+  lastCheckedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface IntegrationRunView {
+  id: string;
+  integrationId: string;
+  integrationName: string;
+  operation: string;
+  status: 'ok' | 'failed' | 'timeout' | 'denied';
+  exitCode: number | null;
+  output: string;
+  error: string | null;
+  durationMs: number;
+  createdAt: string;
+}
+
+export interface CliToolView {
+  command: string;
+  available: boolean;
+  version: string | null;
+  path: string | null;
+  purpose: string;
+}
+
+/* ------------------------------------------------------------------ */
+/* Agent terminal                                                      */
+/* ------------------------------------------------------------------ */
+
+export interface TerminalSessionView {
+  id: string;
+  name: string;
+  cwd: string;
+  status: string;
+  commandCount: number;
+  lastExitCode: number | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TerminalCommandView {
+  id: string;
+  sessionId: string;
+  command: string;
+  cwd: string;
+  status: 'ok' | 'failed' | 'timeout' | 'denied';
+  exitCode: number | null;
+  stdout: string;
+  stderr: string;
+  durationMs: number;
+  createdAt: string;
+}
+
+export const terminalExecSchema = z.object({
+  command: z.string().min(1).max(8000),
+  timeoutMs: z.number().int().min(1000).max(60_000).optional(),
+});
+export type TerminalExecInput = z.infer<typeof terminalExecSchema>;
+
+/* ------------------------------------------------------------------ */
 /* Usage & settings                                                    */
 /* ------------------------------------------------------------------ */
 
@@ -614,7 +762,7 @@ export interface StreamEvent<T = Record<string, unknown>> {
 }
 
 export type ChatStreamEvent =
-  | { event: 'start'; data: { messageId: string; model: string; provider: string } }
+  | { event: 'start'; data: { messageId: string; model: string; modelName?: string; provider: string; providerKind?: ProviderKind } }
   | { event: 'delta'; data: { text: string } }
   | { event: 'usage'; data: { usage: Usage; costUsd: number; latencyMs: number } }
   | { event: 'done'; data: { message: MessageView } }

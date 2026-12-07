@@ -77,3 +77,18 @@ The callback never places a HacingHub session token in a URL. GitHub's access to
 ### Verification status
 
 The flow is covered by API tests with a controlled GitHub upstream, including state replay, one-time exchange codes, redirect allowlisting, email collisions, account linking and upstream failure handling. A live GitHub App authorization requires credentials and was not exercised in this repository; configure the app and use a test account to confirm your deployment.
+
+
+## Hugging Face provider connection
+
+Hugging Face account connection is separate from user sign-in. It connects an inference account to one provider record:
+
+1. `POST /api/providers/oauth/huggingface/start` requires an authenticated session and an allowed redirect origin. It creates a single-use state and PKCE verifier.
+2. The browser goes to `https://huggingface.co/oauth/authorize` with the configured scopes, default `openid profile email inference-api`.
+3. `GET /api/providers/oauth/huggingface/callback` consumes the state, exchanges the code, reads `/oauth/userinfo` and upserts the user's Hugging Face provider.
+4. Access and refresh tokens are encrypted. The provider list exposes the account label and expiry, never the token.
+5. Before a model request, an access token within two minutes of expiry is refreshed. A refresh failure becomes `auth_failed` and the user reconnects the account.
+
+Required configuration: `HACINGHUB_HF_CLIENT_ID`, optionally `HACINGHUB_HF_CLIENT_SECRET`, `HACINGHUB_HF_CALLBACK_URL` and `HACINGHUB_HF_SCOPES`. Without a client id the capability endpoint reports the connection disabled and the start route returns 503.
+
+Hugging Face tokens are scoped to inference and profile access. The platform never uses them to sign a user into HacingHub.

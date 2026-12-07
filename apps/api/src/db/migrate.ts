@@ -350,6 +350,93 @@ const MIGRATIONS: string[] = [
   );
   CREATE INDEX idx_oauth_codes_expiry ON oauth_codes(expires_at);
   `,
+  `
+  ALTER TABLE providers ADD COLUMN auth_method TEXT NOT NULL DEFAULT 'api_key';
+  ALTER TABLE providers ADD COLUMN account_label TEXT;
+  ALTER TABLE providers ADD COLUMN credential_expires_at TEXT;
+  ALTER TABLE providers ADD COLUMN credential_refresh TEXT;
+
+  CREATE TABLE provider_oauth_states (
+    state_hash TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    provider TEXT NOT NULL,
+    redirect TEXT NOT NULL,
+    code_verifier TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    used_at TEXT
+  );
+  CREATE INDEX idx_provider_oauth_expiry ON provider_oauth_states(expires_at);
+
+  CREATE TABLE integrations (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    category TEXT NOT NULL DEFAULT 'custom',
+    description TEXT NOT NULL DEFAULT '',
+    base_url TEXT,
+    auth_type TEXT NOT NULL DEFAULT 'none',
+    auth_header TEXT,
+    credential TEXT,
+    headers TEXT NOT NULL DEFAULT '{}',
+    operations TEXT NOT NULL DEFAULT '[]',
+    config TEXT NOT NULL DEFAULT '{}',
+    enabled INTEGER NOT NULL DEFAULT 1,
+    last_status TEXT,
+    last_checked_at TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+  CREATE INDEX idx_integrations_user ON integrations(user_id, created_at);
+
+  CREATE TABLE integration_runs (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    integration_id TEXT NOT NULL REFERENCES integrations(id) ON DELETE CASCADE,
+    integration_name TEXT NOT NULL,
+    operation TEXT NOT NULL,
+    status TEXT NOT NULL,
+    exit_code INTEGER,
+    output TEXT NOT NULL DEFAULT '',
+    error TEXT,
+    duration_ms INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+  );
+  CREATE INDEX idx_integration_runs_user ON integration_runs(user_id, created_at);
+
+  CREATE TABLE terminal_sessions (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    cwd TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'ready',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    UNIQUE(user_id, name)
+  );
+  CREATE INDEX idx_terminal_sessions_user ON terminal_sessions(user_id, updated_at);
+
+  CREATE TABLE terminal_commands (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    session_id TEXT NOT NULL REFERENCES terminal_sessions(id) ON DELETE CASCADE,
+    command TEXT NOT NULL,
+    cwd TEXT NOT NULL,
+    status TEXT NOT NULL,
+    exit_code INTEGER,
+    stdout TEXT NOT NULL DEFAULT '',
+    stderr TEXT NOT NULL DEFAULT '',
+    duration_ms INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+  );
+  CREATE INDEX idx_terminal_commands_session ON terminal_commands(session_id, created_at);
+  CREATE INDEX idx_terminal_commands_user ON terminal_commands(user_id, created_at);
+  `,
+  `
+  ALTER TABLE messages ADD COLUMN provider_kind TEXT;
+  ALTER TABLE messages ADD COLUMN model_name TEXT;
+  `,
 ];
 
 export function migrate(db: Database): void {

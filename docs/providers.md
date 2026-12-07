@@ -7,10 +7,50 @@
 | `openai` | OpenAI-compatible `/chat/completions` and `/models` | `https://api.openai.com/v1` | Bearer API key |
 | `anthropic` | Messages API with SSE | `https://api.anthropic.com` | `x-api-key` |
 | `gemini` | `generateContent` / `streamGenerateContent` | `https://generativelanguage.googleapis.com` | API key query parameter |
+| `huggingface` | OpenAI-compatible router `/chat/completions` and `/models` | `https://router.huggingface.co/v1` | HF token or account OAuth |
+| `groq` | OpenAI-compatible | `https://api.groq.com/openai/v1` | Bearer API key |
+| `mistral` | OpenAI-compatible | `https://api.mistral.ai/v1` | Bearer API key |
+| `deepseek` | OpenAI-compatible | `https://api.deepseek.com/v1` | Bearer API key |
+| `openrouter` | OpenAI-compatible | `https://openrouter.ai/api/v1` | Bearer API key |
+| `xai` | OpenAI-compatible | `https://api.x.ai/v1` | Bearer API key |
+| `together` | OpenAI-compatible | `https://api.together.xyz/v1` | Bearer API key |
+| `fireworks` | OpenAI-compatible | `https://api.fireworks.ai/inference/v1` | Bearer API key |
+| `perplexity` | OpenAI-compatible chat endpoint | `https://api.perplexity.ai` | Bearer API key |
+| `qwen` | OpenAI-compatible DashScope endpoint | `https://dashscope-intl.aliyuncs.com/compatible-mode/v1` | Bearer API key |
+| `moonshot` | OpenAI-compatible | `https://api.moonshot.ai/v1` | Bearer API key |
+| `cerebras` | OpenAI-compatible | `https://api.cerebras.ai/v1` | Bearer API key |
+| `cohere` | OpenAI-compatible compatibility API | `https://api.cohere.ai/compatibility/v1` | Bearer API key |
+| `ollama` | OpenAI-compatible `/chat/completions` and `/models` | `http://127.0.0.1:11434/v1` | none |
+| `compatible` | OpenAI-compatible `/chat/completions` and `/models` | required | optional bearer key |
 | `mock` | Deterministic local generator | `mock://local` | none |
 | `external` | Adapter protocol v1 over HTTP | configured adapter host | optional gateway token |
 
 Register a provider in **Providers**, add models with their context window, output limit, prices and capabilities, then enable it. Models are the unit selected by chat, comparison and agents.
+
+## Connection methods
+
+`authMethod` is stored per provider:
+
+| Method | Use |
+| --- | --- |
+| `api_key` | Encrypted bearer token or provider-specific key |
+| `oauth` | A connected account, currently Hugging Face; access tokens refresh automatically before expiry |
+| `none` | Local Ollama, mock and unauthenticated compatible endpoints |
+
+Creating a provider with `authMethod: "oauth"` through `POST /providers` is rejected. Use the account connection flow instead:
+
+1. `POST /api/providers/oauth/huggingface/start` with an allowed `redirect`.
+2. The browser goes to Hugging Face with PKCE and a single-use state.
+3. `GET /api/providers/oauth/huggingface/callback` exchanges the code, reads the profile and upserts one Hugging Face provider for the user.
+4. Access and refresh tokens are encrypted; the provider view exposes `authMethod`, `accountLabel` and `credentialExpiresAt`, never the token.
+
+If `HACINGHUB_HF_CLIENT_ID` is unset, the capabilities endpoint reports the connection as disabled and the start route returns 503. Refresh failures become normalized `auth_failed` provider errors and require reconnecting the account.
+
+## Local and compatible endpoints
+
+`ollama` defaults to `http://127.0.0.1:11434/v1`. `compatible` requires an explicit base URL and is intended for vLLM, LM Studio, LiteLLM, LocalAI and custom inference servers. Both use the OpenAI-compatible adapter. Model discovery calls `GET /models`; it is a real request to the configured endpoint and is not claimed to succeed unless the endpoint is reachable.
+
+The hosted OpenAI-compatible kinds (`groq`, `mistral`, `deepseek`, `openrouter`, `xai`, `together`, `fireworks`, `perplexity`, `qwen`, `moonshot`, `cerebras`, `cohere`) use the same adapter. A few hosts do not expose `GET /models`; in that case discovery returns an empty list and the health check reports that the endpoint is reachable but has no model list. Add those model IDs manually.
 
 ## Adapter contract
 
@@ -27,6 +67,8 @@ interface ProviderAdapter {
 ```
 
 `AdapterContext` contains the decrypted key, base URL, organization, custom headers, provider config and names. `AdapterResult` contains content, nullable usage, `usageEstimated`, and a finish reason.
+
+The OpenAI-compatible adapter sends `stream_options.include_usage` only for the `openai` kind by default. Set provider config `{ "supportsStreamUsage": true }` for a compatible endpoint that reports usage during streaming; otherwise streamed usage is absent and marked as estimated.
 
 Errors must become `ProviderError` with:
 
@@ -65,7 +107,7 @@ Provider config for an external registration:
 
 ## Credential lifecycle
 
-Credentials are encrypted before insert. Updating with an empty string clears the credential. The list endpoint returns `hasCredential` and a masked hint only. A provider health check reports latency and a normalized detail; it does not spend tokens.
+Credentials are encrypted before insert. Updating with an empty string clears the credential. The list endpoint returns `hasCredential`, `authMethod`, `accountLabel`, `credentialExpiresAt` and a masked hint only. A provider health check reports latency and a normalized detail; it does not spend tokens. OAuth access tokens are refreshed inside the request path when they are within two minutes of expiry.
 
 ## Model discovery
 

@@ -2,6 +2,7 @@ import type { ChatMessage, DiscoveredModel, Usage } from '@hacinghub/shared';
 import { firstText } from '../lib/util.js';
 import { requestJson, requestStream } from './http.js';
 import { parseSse } from './sse.js';
+import { ProviderError } from './types.js';
 import type {
   AdapterChatRequest,
   AdapterContext,
@@ -20,6 +21,7 @@ interface OpenAiChoice {
 interface OpenAiResponse {
   choices?: OpenAiChoice[];
   usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number };
+  error?: { message?: string };
 }
 
 function usageOf(raw: OpenAiResponse['usage']): Usage | null {
@@ -41,6 +43,11 @@ function headers(ctx: AdapterContext): Record<string, string> {
   };
 }
 
+function streamUsageEnabled(ctx: AdapterContext): boolean {
+  const configured = ctx.config.supportsStreamUsage;
+  return configured === undefined ? ctx.providerKind === 'openai' : Boolean(configured);
+}
+
 function payload(
   request: AdapterChatRequest,
   stream: boolean,
@@ -58,10 +65,12 @@ function payload(
     ...(request.maxTokens !== undefined ? { max_tokens: request.maxTokens } : {}),
     ...(request.stop?.length ? { stop: request.stop } : {}),
     stream,
-    ...(stream && ctx.config.supportsStreamUsage !== false
-      ? { stream_options: { include_usage: true } }
-      : {}),
+    ...(stream && streamUsageEnabled(ctx) ? { stream_options: { include_usage: true } } : {}),
   };
+}
+
+function isMissingModelListing(error: unknown): boolean {
+  return error instanceof ProviderError && (error.statusCode === 404 || error.statusCode === 405);
 }
 
 export class OpenAiAdapter implements ProviderAdapter {
@@ -79,6 +88,7 @@ export class OpenAiAdapter implements ProviderAdapter {
       signal,
     });
     const response = body as OpenAiResponse;
+    if (response.error) throw new Error(response.error.message ?? 'Provider returned an error');
     const choice = response.choices?.[0];
     return {
       content: firstText(choice?.message?.content),
@@ -110,6 +120,7 @@ export class OpenAiAdapter implements ProviderAdapter {
       } catch {
         continue;
       }
+      if (chunk.error) throw new Error(chunk.error.message ?? 'Provider stream error');
       const delta = firstText(chunk.choices?.[0]?.delta?.content);
       if (delta) {
         content += delta;
@@ -129,32 +140,46 @@ export class OpenAiAdapter implements ProviderAdapter {
   }
 
   async listModels(ctx: AdapterContext): Promise<DiscoveredModel[]> {
-    const { body } = await requestJson(`${ctx.baseUrl}/models`, {
-      headers: headers(ctx),
-      signal: AbortSignal.timeout(30_000),
-    });
-    const data = (body as { data?: Array<{ id?: string; owned_by?: string }> }).data ?? [];
-    return data
-      .filter((item) => typeof item.id === 'string')
-      .map((item) => ({
-        modelId: item.id as string,
-        displayName: item.id as string,
-        capabilities: ['streaming'],
-        metadata: item.owned_by ? { ownedBy: item.owned_by } : {},
-      }));
+    try {
+      const { body } = await requestJson(`${ctx.baseUrl}/models`, {
+        headers: headers(ctx),
+        signal: AbortSignal.timeout(30_000),
+      });
+      const data = (body as { data?: Array<{ id?: string; owned_by?: string }> }).data ?? [];
+      return data
+        .filter((item) => typeof item.id === 'string')
+        .map((item) => ({
+          modelId: item.id as string,
+          displayName: item.id as string,
+          capabilities: ['streaming'],
+          metadata: item.owned_by ? { ownedBy: item.owned_by } : {},
+        }));
+    } catch (error) {
+      if (isMissingModelListing(error)) return [];
+      throw error;
+    }
   }
 
   async test(ctx: AdapterContext): Promise<ProviderTestResult> {
     const started = Date.now();
-    const { body } = await requestJson(`${ctx.baseUrl}/models`, {
-      headers: headers(ctx),
-      signal: AbortSignal.timeout(20_000),
-    });
-    const count = (body as { data?: unknown[] }).data?.length ?? 0;
-    return {
-      ok: true,
-      latencyMs: Date.now() - started,
-      detail: `Reachable; ${count} models reported`,
-    };
+    try {
+      const { body } = await requestJson(`${ctx.baseUrl}/models`, {
+        headers: headers(ctx),
+        signal: AbortSignal.timeout(20_000),
+      });
+      const count = (body as { data?: unknown[] }).data?.length ?? 0;
+      return {
+        ok: true,
+        latencyMs: Date.now() - started,
+        detail: `Reachable; ${count} models reported`,
+      };
+    } catch (error) {
+      if (!isMissingModelListing(error)) throw error;
+      return {
+        ok: true,
+        latencyMs: Date.now() - started,
+        detail: 'Reachable; this endpoint does not expose a model list',
+      };
+    }
   }
 }

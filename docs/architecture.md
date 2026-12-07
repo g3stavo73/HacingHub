@@ -29,6 +29,7 @@ apps/api (Fastify) -- SQLite WAL
 - SQLite with WAL gives transactional persistence without an external database to operate. Repositories are thin SQL helpers, so a later PostgreSQL move does not require rewriting the engines.
 - The React client consumes only same-origin URLs. In production the ASP.NET Core host serves `apps/web/dist` and proxies API traffic; Vite's development server proxies the same paths for hot reload.
 - The web app has no server-side data access and no provider credentials.
+- `apps/cli` is a Node/TypeScript client over the same `/api` contracts. It stores its own credentials in a `0600` config file and adds no domain logic.
 
 ## Web host
 
@@ -42,12 +43,18 @@ apps/api (Fastify) -- SQLite WAL
 
 The domain API remains Fastify so the web host has no database credentials, no provider credentials and no agent execution state.
 
+## GitHub App
+
+The platform GitHub App is separate from GitHub sign-in. `apps/api/src/services/githubApp.ts` signs a short-lived RS256 JWT with the app private key, discovers or pins an installation, exchanges the JWT for an installation access token, and caches that token in memory until shortly before expiry. Routes in `src/routes/githubApp.ts` normalize repositories, issues and pull requests; `src/tools/builtin.ts` exposes `github_read` and `github_write` to agents. Writes are disabled by default and `github_write` is approval-gated.
+
+The CLI calls the same routes. No client ever receives the app JWT or installation token.
+
 ## API layers
 
 | Path | Responsibility |
 | --- | --- |
 | `src/routes/` | HTTP contracts, validation, ownership checks, SSE framing |
-| `src/services/` | Chat, comparison, model registry, usage, settings, policy client, GitHub OAuth client |
+| `src/services/` | Chat, comparison, model registry, usage, settings, policy client, GitHub OAuth client, GitHub App client |
 | `src/providers/` | Adapter interface, vendor adapters, SSE parser, credential context |
 | `src/engine/` | Orchestration strategies and custom graph execution |
 | `src/tools/` | Tool catalog, calculator, SSRF-safe HTTP, runtime and approvals |
@@ -135,3 +142,32 @@ Direct console invocations are user-authorized and use the full built-in catalog
 - Add a tool definition in `apps/api/src/tools/builtin.ts` with schema, sensitivity and handler; the policy engine sees its metadata automatically.
 - Add an orchestration strategy in `engine/orchestrator.ts`, extend the shared enum and UI selector.
 - Add an external service behind a narrow HTTP contract; keep it out of the database.
+
+
+## Integrations and execution
+
+The current surface adds two capability layers without splitting the domain API:
+
+- **AI integrations** (`integrations`, `integration_runs`) connect HTTP services, MCP servers, external agents, model gateways and installed CLIs. Each integration belongs to a user, stores encrypted credentials, and exposes named operations. `integration_call` is a high-sensitivity tool that executes one configured operation and records the run.
+- **Agent terminal** (`terminal_sessions`, `terminal_commands`) provides a real restricted subprocess per user workspace. It is shared by the Terminal page, the `terminal_exec` tool and CLI integrations. Execution uses a minimal environment, wall-clock timeout, `prlimit` resource limits on Linux, output caps and a command denylist.
+
+Both layers reuse the existing ownership, audit, approval and tool-policy boundaries. They are not separate services. The provider gateway still handles `external` adapters; direct `huggingface`, `ollama` and `compatible` providers use the OpenAI-compatible adapter inside the API.
+
+```mermaid
+flowchart LR
+  UI[React workspace] --> API[Fastify API]
+  API --> Providers[Provider adapters]
+  Providers --> HF[Hugging Face / compatible]
+  Providers --> Ollama[Ollama]
+  API --> Integrations[Integration service]
+  Integrations --> HTTP[HTTP services]
+  Integrations --> MCP[MCP servers]
+  Integrations --> CLI[CLI operations]
+  API --> Terminal[Terminal service]
+  Terminal --> Workspace[(Per-user workspace)]
+  CLI --> Terminal
+  API --> Policy[C# policy engine]
+  API --> Approvals[(Approval queue)]
+```
+
+The terminal is deliberately described as a restricted subprocess, not a sandbox VM. Replacing it with a container or microVM executor should preserve the session, command and approval contracts.

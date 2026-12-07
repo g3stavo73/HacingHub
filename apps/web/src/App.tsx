@@ -13,6 +13,8 @@ import { Orchestration } from './pages/Orchestration';
 import { AgentSystems } from './pages/AgentSystems';
 import { AgentSystemEditor } from './pages/AgentSystemEditor';
 import { Providers } from './pages/Providers';
+import { Integrations } from './pages/Integrations';
+import { Terminal } from './pages/Terminal';
 import { Tools } from './pages/Tools';
 import { Usage } from './pages/Usage';
 import { Settings } from './pages/Settings';
@@ -140,6 +142,8 @@ export function App() {
                   <Route path="systems" element={<AgentSystems />} />
                   <Route path="systems/:id" element={<AgentSystemEditor />} />
                   <Route path="providers" element={<Providers />} />
+                  <Route path="integrations" element={<Integrations />} />
+                  <Route path="terminal" element={<Terminal />} />
                   <Route path="tools" element={<Tools />} />
                   <Route path="usage" element={<Usage />} />
                   <Route path="settings" element={<Settings />} />

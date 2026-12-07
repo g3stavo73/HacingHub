@@ -185,9 +185,9 @@ export function Login() {
                 <Github size={16} /> Continue with GitHub
               </button>
               <div className="row" style={{ gap: 10, margin: '16px 0' }}>
-                <div style={{ flex: 1, height: 1, background: 'var(--border)' }} />
+                <div style={{ flex: 1, height: 1, background: 'var(--line)' }} />
                 <span className="tiny dim">or use a password</span>
-                <div style={{ flex: 1, height: 1, background: 'var(--border)' }} />
+                <div style={{ flex: 1, height: 1, background: 'var(--line)' }} />
               </div>
             </>
           )}

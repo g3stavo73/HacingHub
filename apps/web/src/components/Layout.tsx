@@ -2,21 +2,28 @@ import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   BarChart3,
+  Blocks,
   Boxes,
   Columns3,
+  Command,
+  HelpCircle,
   LayoutDashboard,
   LogOut,
   Menu,
   MessagesSquare,
   Plug,
+  Search,
   Settings,
   Sparkles,
+  TerminalSquare,
   Wrench,
   Workflow,
   X,
 } from 'lucide-react';
 import { useAuth, usePlatform, useToast } from '../store';
 import { initials } from '../lib/format';
+import { CommandPalette } from './CommandPalette';
+import { KeyboardShortcuts } from './KeyboardShortcuts';
 
 const NAV = [
   {
@@ -28,17 +35,24 @@ const NAV = [
     ],
   },
   {
-    label: 'Build',
+    label: 'Compose',
     items: [
       { to: '/orchestrate', label: 'Orchestration', icon: Workflow },
       { to: '/systems', label: 'Customized', icon: Boxes },
-      { to: '/tools', label: 'Tool ecosystem', icon: Wrench },
+      { to: '/tools', label: 'Agent tools', icon: Wrench },
+    ],
+  },
+  {
+    label: 'Connect',
+    items: [
+      { to: '/providers', label: 'Providers', icon: Plug },
+      { to: '/integrations', label: 'Integrations', icon: Blocks },
+      { to: '/terminal', label: 'Terminal', icon: TerminalSquare },
     ],
   },
   {
     label: 'Platform',
     items: [
-      { to: '/providers', label: 'Providers', icon: Plug },
       { to: '/usage', label: 'Usage & cost', icon: BarChart3 },
       { to: '/settings', label: 'Settings', icon: Settings },
     ],
@@ -51,8 +65,10 @@ function sectionFor(pathname: string): string {
   if (pathname.startsWith('/compare')) return 'Comparison';
   if (pathname.startsWith('/orchestrate')) return 'Orchestration';
   if (pathname.startsWith('/systems')) return 'Customized';
-  if (pathname.startsWith('/tools')) return 'Tool ecosystem';
+  if (pathname.startsWith('/tools')) return 'Agent tools';
   if (pathname.startsWith('/providers')) return 'Providers';
+  if (pathname.startsWith('/integrations')) return 'Integrations';
+  if (pathname.startsWith('/terminal')) return 'Terminal';
   if (pathname.startsWith('/usage')) return 'Usage & cost';
   if (pathname.startsWith('/settings')) return 'Settings';
   return 'Workspace';
@@ -67,29 +83,37 @@ function ServiceCluster() {
       </span>
     );
   }
-  const entries: Array<[string, { ok: boolean; detail: string }]> = [
+  const entries = [
     ['API', services.services.api],
     ['DB', services.services.database],
-    ['AI worker', services.services.aiWorker],
+    ['Worker', services.services.aiWorker],
     ['Policy', services.services.policyEngine],
-  ];
+  ] as const;
   return (
-    <div className="row" style={{ gap: 5 }}>
+    <div className="service-cluster">
       {entries.map(([label, status]) => (
         <span
           key={label}
-          className={`badge ${status.ok ? 'badge-ok' : 'badge-danger'}`}
+          className={`service-dot ${status.ok ? 'ok' : 'down'}`}
           title={`${label}: ${status.detail}`}
         >
-          <span className="dot" /> {label}
+          <span className="dot" />
+          {label}
         </span>
       ))}
     </div>
   );
 }
 
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  return target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
+}
+
 export function Layout() {
   const [open, setOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const { user, logout } = useAuth();
   const { services } = usePlatform();
   const { toasts, dismiss } = useToast();
@@ -100,21 +124,47 @@ export function Layout() {
     setOpen(false);
   }, [location.pathname]);
 
+  useEffect(() => {
+    const handler = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setPaletteOpen((current) => !current);
+        return;
+      }
+      if (event.key === '?' && !isEditableTarget(event.target)) {
+        event.preventDefault();
+        setShortcutsOpen((current) => !current);
+      }
+    };
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, []);
+
   return (
     <div className="app-shell">
+      <div className={`sidebar-scrim ${open ? 'open' : ''}`} onClick={() => setOpen(false)} />
       <aside className={`sidebar ${open ? 'open' : ''}`}>
         <div className="brand">
           <div className="brand-mark">HH</div>
-          <div>
+          <div className="grow">
             <div className="brand-name">HacingHub</div>
-            <div className="brand-sub">AI control room</div>
+            <div className="brand-sub">AI operating surface</div>
           </div>
-          <button className="icon-btn mobile-only" style={{ marginLeft: 'auto' }} onClick={() => setOpen(false)}>
+          <button className="icon-btn mobile-only" onClick={() => setOpen(false)} aria-label="Close navigation">
             <X />
           </button>
         </div>
 
-        <nav className="col" style={{ gap: 18 }}>
+        <button className="workspace-switcher" onClick={() => setPaletteOpen(true)}>
+          <span className="workspace-avatar">{initials(user?.name ?? 'HH')}</span>
+          <span className="grow" style={{ minWidth: 0 }}>
+            <span className="workspace-name">Personal workspace</span>
+            <span className="workspace-sub">Models · agents · tools</span>
+          </span>
+          <Command size={14} />
+        </button>
+
+        <nav className="side-nav">
           {NAV.map((group) => (
             <div className="nav-group" key={group.label}>
               <div className="nav-label">{group.label}</div>
@@ -137,31 +187,37 @@ export function Layout() {
         </nav>
 
         <div className="sidebar-foot">
-          <div className="row-between">
-            <span className="tiny dim">Platform</span>
-            <span className="tiny mono" style={{ color: 'var(--accent)' }}>
-              v{services?.version ?? '0.2.0'}
-            </span>
-          </div>
-          <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
-            {(services ? Object.entries(services.services) : []).map(([name, status]) => (
-              <span
-                key={name}
-                className={`badge ${status.ok ? 'badge-ok' : 'badge-danger'}`}
-                title={`${name}: ${status.detail}`}
+          <div className="runtime-card">
+            <div className="row-between">
+              <span className="runtime-title">Runtime</span>
+              <a
+                className="tiny mono accent-text"
+                href="https://github.com/g3stavo73/HacingHub/releases"
+                target="_blank"
+                rel="noreferrer noopener"
+                title="Open HacingHub releases"
               >
-                <span className="dot" />
-                {name.replace(/([A-Z])/g, ' $1').toLowerCase()}
-              </span>
-            ))}
+                v{services?.version ?? __HACINGHUB_VERSION__}
+              </a>
+            </div>
+            <div className="runtime-services">
+              {(services ? Object.entries(services.services) : []).map(([name, status]) => (
+                <span
+                  key={name}
+                  className={`service-dot ${status.ok ? 'ok' : 'down'}`}
+                  title={`${name}: ${status.detail}`}
+                >
+                  <span className="dot" />
+                  {name.replace(/([A-Z])/g, ' $1').toLowerCase()}
+                </span>
+              ))}
+              {!services && <span className="tiny dim">Connecting to services…</span>}
+            </div>
           </div>
-          <div className="divider" style={{ margin: '2px 0' }} />
-          <div className="row" style={{ gap: 9 }}>
+          <div className="sidebar-user">
             <div className="agent-avatar">{initials(user?.name ?? 'HH')}</div>
             <div className="grow" style={{ minWidth: 0 }}>
-              <div className="small truncate" style={{ fontWeight: 620 }}>
-                {user?.name ?? 'Operator'}
-              </div>
+              <div className="small truncate strong">{user?.name ?? 'Operator'}</div>
               <div className="tiny dim truncate">{user?.email}</div>
             </div>
             <button
@@ -180,23 +236,34 @@ export function Layout() {
 
       <div className="main">
         <header className="topbar">
-          <div className="row" style={{ gap: 12 }}>
+          <div className="row" style={{ gap: 10, minWidth: 0 }}>
             <button className="icon-btn mobile-only" onClick={() => setOpen(true)} aria-label="Open navigation">
               <Menu />
             </button>
             <div className="crumbs">
-              <Sparkles size={13} style={{ color: 'var(--accent)' }} />
+              <Sparkles size={13} className="accent-text" />
               <span>HacingHub</span>
               <span>/</span>
               <strong>{sectionFor(location.pathname)}</strong>
             </div>
           </div>
           <div className="topbar-actions">
+            <button className="command-trigger" onClick={() => setPaletteOpen(true)}>
+              <Search size={14} />
+              <span>Search or run a command</span>
+              <kbd>⌘K</kbd>
+            </button>
             <ServiceCluster />
-            <div className="row" style={{ gap: 8 }}>
-              <div className="agent-avatar" title={user?.email}>
-                {initials(user?.name ?? 'HH')}
-              </div>
+            <button
+              className="icon-btn"
+              title="Keyboard shortcuts (?)"
+              aria-label="Show keyboard shortcuts"
+              onClick={() => setShortcutsOpen(true)}
+            >
+              <HelpCircle size={16} />
+            </button>
+            <div className="agent-avatar" title={user?.email}>
+              {initials(user?.name ?? 'HH')}
             </div>
           </div>
         </header>
@@ -204,6 +271,13 @@ export function Layout() {
           <Outlet />
         </main>
       </div>
+
+      <CommandPalette
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        onShortcuts={() => setShortcutsOpen(true)}
+      />
+      <KeyboardShortcuts open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
 
       <div className="toasts">
         {toasts.map((toast) => (

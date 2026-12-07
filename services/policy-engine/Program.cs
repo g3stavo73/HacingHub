@@ -32,7 +32,7 @@ app.MapGet("/health", () => Results.Ok(new
 {
     ok = true,
     service = "hacinghub-policy-engine",
-    version = "0.2.0",
+    version = "0.3.0",
     engine = ToolPolicyEvaluator.EngineName,
     graphEngine = GraphValidator.EngineName,
     runtime = Environment.Version.ToString(),
