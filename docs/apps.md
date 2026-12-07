@@ -38,7 +38,7 @@ xvfb-run -a env HACINGHUB_SMOKE_TEST=1 HACINGHUB_SMOKE_OUT=/tmp/hh-smoke.json \
 
 ## Android
 
-Prerequisites: JDK 21 and an Android SDK with platform and build tools matching `apps/web/android/variables.gradle`.
+Prerequisites: Node.js 24+, JDK 21 and an Android SDK with platform and build tools matching `apps/web/android/variables.gradle`.
 
 ```bash
 npm run build:standalone -w @hacinghub/web
@@ -56,9 +56,9 @@ npm run build:pages -w @hacinghub/web        # base /HacingHub/app/
 node scripts/assemble-pages.mjs
 ```
 
-Standalone builds use hash routing and show a server field on the sign-in screen. The Pages workflow builds the same client, copies the landing page from `docs/pages`, and deploys the artifact with `actions/deploy-pages`.
+Standalone builds use hash routing and show a server field on the sign-in screen. The Pages workflow builds the same client, copies the landing page from `docs/pages`, and force-pushes the result to the `gh-pages` branch. Repository Pages serves that branch at https://g3stavo73.github.io/HacingHub/.
 
-Set `VITE_BASE` to override the asset base. For a custom domain, use `VITE_BASE=/app/` when building the Pages client.
+Set `VITE_BASE` to override the asset base. For a custom domain, use `VITE_BASE=/app/` when building the Pages client. The branch deployment needs only `contents: write`; enabling Pages itself is a one-time repository setting.
 
 ## Connecting a remote client
 
@@ -76,4 +76,4 @@ Capacitor's Android WebView uses `https://localhost` on current Capacitor versio
 - Linux desktop packaging and Electron startup were executed locally under Xvfb.
 - Windows and macOS packages were cross-packaged on Linux; they were not executed on those operating systems.
 - The Android APK was built and inspected, but was not installed on a physical device or emulator.
-- GitHub Pages deployment depends on repository Pages permissions. The workflow requests `pages: write` and uses `configure-pages` with `enablement: true`.
+- The Pages workflow publishes a `gh-pages` branch; GitHub Pages serves it with the legacy branch builder. The deployed overview and `/app/` client were fetched over HTTPS after release.
