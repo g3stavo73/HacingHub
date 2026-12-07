@@ -15,16 +15,17 @@ import {
  * the frontend bundle and identify the Firebase project to the JS SDK.
  * They can be overridden with `VITE_FIREBASE_*` environment variables at
  * build time; the defaults below match the Firebase console (project
- * hacinghub, with Google, Microsoft and GitHub sign-in enabled). Provider
- * client secrets live only in the Firebase console and are never stored
- * in this repo.
+ * hacinghub, with Google, Microsoft and GitHub sign-in enabled), except
+ * `apiKey`, which has no default and must come from
+ * `VITE_FIREBASE_API_KEY` at build time. Provider client secrets live
+ * only in the Firebase console and are never stored in this repo.
  *
  * The deployment domain must also be listed under Firebase Authentication
  * > Settings > Authorized domains, otherwise sign-in fails with
  * `auth/unauthorized-domain`.
  */
 const firebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || 'AIzaSyBDk38kOSYVS4YiH9CCbrpf5iJY2FETvUQ',
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
   authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || 'hacinghub.firebaseapp.com',
   projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || 'hacinghub',
   storageBucket:
