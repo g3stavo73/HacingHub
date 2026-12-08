@@ -203,7 +203,9 @@ describe('authentication and isolation', () => {
   it('does not expose one user\'s provider or conversation to another', async () => {
     const providers = await request('GET', '/api/providers', undefined, outsider.token);
     expect(providers.statusCode).toBe(200);
-    expect(providers.json()).toEqual([]);
+    // Seeded defaults only: the outsider sees their own Demo + Ollama providers, never the owner's 'Test mock'.
+    const list = providers.json() as Array<{ name: string }>;
+    expect(list.map((entry) => entry.name).sort()).toEqual(['HacingHub Demo', 'Local Ollama']);
 
     const conversation = await request('POST', '/api/conversations', { title: 'Private' }, owner.token);
     const id = (conversation.json() as { id: string }).id;

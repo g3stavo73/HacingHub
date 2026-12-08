@@ -201,13 +201,16 @@ describe('Hugging Face AI account sign-in', () => {
     const providers = await request('GET', '/api/providers', undefined, session.token);
     expect(providers.statusCode).toBe(200);
     const list = providers.json() as ProviderView[];
-    expect(list).toHaveLength(1);
-    expect(list[0]).toMatchObject({
+    // Seeded defaults (Demo + Ollama) plus the connected Hugging Face account.
+    expect(list).toHaveLength(3);
+    expect(list.map((entry) => entry.kind).sort()).toEqual(['huggingface', 'mock', 'ollama']);
+    const hf = list.find((entry) => entry.kind === 'huggingface');
+    expect(hf).toMatchObject({
       kind: 'huggingface',
       authMethod: 'oauth',
       accountLabel: 'hf-user',
     });
-    expect(list[0].credential).toBeUndefined();
+    expect(hf?.credential).toBeUndefined();
 
     const replay = await request('POST', '/api/auth/huggingface/exchange', { code, binding });
     expect(replay.statusCode).toBe(401);
