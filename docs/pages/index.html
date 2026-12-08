@@ -3,22 +3,44 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="color-scheme" content="light" />
-    <meta name="theme-color" content="#ffffff" />
+    <meta name="color-scheme" content="light dark" />
+    <meta id="theme-color-meta" name="theme-color" content="#ffffff" />
     <title>HacingHub — Multi-model AI control room</title>
     <meta
       name="description"
       content="HacingHub is a multi-model AI control room for independent chats, model comparison, multi-agent orchestration, provider integrations and custom agent systems."
     />
-    <link rel="icon" href="./assets/icon.png" />
+    <link rel="icon" type="image/webp" href="./assets/hacinghub-logo.webp" />
     <link rel="stylesheet" href="./styles.css" />
+    <script>
+      /* Apply the landing theme before first paint: a stored choice wins,
+         otherwise follow the OS preference; light is the fallback. The
+         nav toggle (bottom of the page) stores the choice in localStorage
+         under `hacinghub-landing-theme`. */
+      (function () {
+        try {
+          var stored = localStorage.getItem('hacinghub-landing-theme');
+          var theme =
+            stored === 'dark' || stored === 'light'
+              ? stored
+              : window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+                ? 'dark'
+                : 'light';
+          document.documentElement.setAttribute('data-theme', theme);
+          var meta = document.getElementById('theme-color-meta');
+          if (meta) meta.setAttribute('content', theme === 'dark' ? '#0a0f1a' : '#ffffff');
+        } catch (e) {
+          /* Storage or matchMedia unavailable: stay on the light default. */
+        }
+      })();
+    </script>
   </head>
   <body>
     <div class="orb orb-a"></div>
     <div class="orb orb-b"></div>
     <header class="nav">
       <a class="brand" href="./">
-        <img class="brand-icon" src="./assets/icon.png" alt="HacingHub logo" width="38" height="38" />
+        <img class="brand-icon" src="./assets/hacinghub-logo.webp" alt="HacingHub logo" width="38" height="38" />
         <span>HacingHub<small>Multi-model AI control room</small></span>
       </a>
       <nav>
@@ -29,6 +51,16 @@
         <a href="#pricing">Pricing</a>
       </nav>
       <div class="auth-actions">
+        <button
+          id="theme-toggle"
+          class="theme-toggle"
+          type="button"
+          aria-label="Switch to dark theme"
+          aria-pressed="false"
+          title="Switch theme"
+        >
+          <span id="theme-toggle-glyph" aria-hidden="true">☾</span>
+        </button>
         <a class="btn btn-ghost" href="./app/#/login">Sign in</a>
         <a class="btn btn-primary" href="./app/#/login?mode=register">Sign up</a>
       </div>
@@ -243,7 +275,17 @@
           <a class="card link-card" href="https://github.com/g3stavo73/HacingHub#documentation">
             <div class="icon">▤</div>
             <h3>Documentation</h3>
-            <p>Setup, architecture, provider configuration and the full feature list in the repository README.</p>
+            <p>Setup, architecture, provider configuration, the GitHub App, themes and settings, and the full feature list in the repository README.</p>
+          </a>
+          <a class="card link-card" href="https://github.com/g3stavo73/HacingHub/blob/main/docs/github-app.md">
+            <div class="icon">⬡</div>
+            <h3>GitHub App</h3>
+            <p>Let agents work with repositories, issues and pull requests through the platform-managed GitHub App — install it, set the server key, and test the connection.</p>
+          </a>
+          <a class="card link-card" href="https://github.com/g3stavo73/HacingHub/blob/main/docs/providers.md">
+            <div class="icon">⌁</div>
+            <h3>Providers</h3>
+            <p>Connect OpenAI, Anthropic, Gemini, Groq, DeepSeek, Ollama and more. Providers are grouped by status, with one clear setup action and plain-language guidance for each.</p>
           </a>
           <a class="card link-card" href="https://github.com/g3stavo73/HacingHub/releases">
             <div class="icon">↓</div>
@@ -280,5 +322,34 @@
         <a href="https://github.com/g3stavo73/HacingHub/releases">Releases</a>
       </span>
     </footer>
+    <script>
+      /* Landing theme toggle: light/dark, persisted in localStorage. The
+         initial theme was already applied in <head> to avoid a flash. */
+      (function () {
+        var toggle = document.getElementById('theme-toggle');
+        var glyph = document.getElementById('theme-toggle-glyph');
+        var meta = document.getElementById('theme-color-meta');
+        if (!toggle || !glyph) return;
+        function render(theme) {
+          var dark = theme === 'dark';
+          document.documentElement.setAttribute('data-theme', theme);
+          glyph.textContent = dark ? '☀' : '☾';
+          toggle.setAttribute('aria-label', dark ? 'Switch to light theme' : 'Switch to dark theme');
+          toggle.setAttribute('aria-pressed', dark ? 'true' : 'false');
+          if (meta) meta.setAttribute('content', dark ? '#0a0f1a' : '#ffffff');
+        }
+        render(document.documentElement.getAttribute('data-theme') || 'light');
+        toggle.addEventListener('click', function () {
+          var next =
+            document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+          try {
+            localStorage.setItem('hacinghub-landing-theme', next);
+          } catch (e) {
+            /* Private mode or blocked storage: theme still switches for this visit. */
+          }
+          render(next);
+        });
+      })();
+    </script>
   </body>
 </html>

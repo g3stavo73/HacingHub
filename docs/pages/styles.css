@@ -1,6 +1,12 @@
 /* HacingHub landing — light-first identity.
- * Static page: system font stack only, no external fetches, no JS. */
+ * Static page: system font stack only, no external fetches.
+ * Theme: light by default; a small inline script in index.html applies a
+ * stored choice (localStorage `hacinghub-landing-theme`) or the OS
+ * prefers-color-scheme before first paint, and the nav toggle switches it.
+ * Every color on the page comes from the variables below, so the dark
+ * theme is a single variable override — no hard-coded light colors remain. */
 :root {
+  color-scheme: light;
   --bg: #ffffff;
   --bg-soft: #f6f8fb;
   --panel: #ffffff;
@@ -18,6 +24,55 @@
   --shadow-sm: 0 2px 8px -2px rgba(15, 35, 65, 0.12);
   --shadow: 0 24px 60px -32px rgba(15, 35, 65, 0.22);
   --radius: 16px;
+}
+/* Dark theme — overrides every section: nav, hero, composer, feature
+ * cards, comparison, platform, pricing, resources, company, footer.
+ * The logo (hacinghub-logo.webp) is a dark tile that works on both. */
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0a0f1a;
+  --bg-soft: #111827;
+  --panel: #101a2c;
+  --line: #223048;
+  --line-soft: #182238;
+  --line-strong: #33465f;
+  --text: #e9eff8;
+  --muted: #a9b7cc;
+  --dim: #7e8ea8;
+  --accent: #2dd4bf;
+  --accent-strong: #5eead4;
+  --accent-soft: rgba(45, 212, 191, 0.12);
+  --accent-2: #60a5fa;
+  --ok: #34d399;
+  --shadow-sm: 0 2px 8px -2px rgba(0, 0, 0, 0.45);
+  --shadow: 0 24px 60px -32px rgba(0, 0, 0, 0.6);
+}
+[data-theme="dark"] .orb {
+  opacity: 0.22;
+}
+[data-theme="dark"] .btn-primary {
+  color: #04121a;
+  box-shadow: 0 10px 30px rgba(45, 212, 191, 0.22);
+}
+[data-theme="dark"] .btn-primary:hover {
+  background: var(--accent-strong);
+  border-color: var(--accent-strong);
+}
+[data-theme="dark"] .composer-send {
+  color: #04121a;
+}
+[data-theme="dark"] .dot {
+  box-shadow: 0 0 0 4px rgba(52, 211, 153, 0.18);
+}
+[data-theme="dark"] h1 span {
+  background: linear-gradient(120deg, var(--accent), #38bdf8 60%, var(--accent-2));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+[data-theme="dark"] .figure img {
+  /* Screenshots are of the dark in-app UI; keep them as-is. */
+  filter: none;
 }
 * {
   box-sizing: border-box;
@@ -109,6 +164,35 @@ nav a:hover {
   align-items: center;
   gap: 8px;
   flex: none;
+}
+/* Theme toggle: a small circular button in the nav. The glyph swaps
+ * between moon (light theme: switch to dark) and sun (dark theme:
+ * switch to light); the label is set by the script for screen readers. */
+.theme-toggle {
+  width: 38px;
+  height: 38px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid var(--line-strong);
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  transition: border-color 120ms ease, background 120ms ease, color 120ms ease, transform 120ms ease;
+}
+.theme-toggle:hover {
+  transform: translateY(-1px);
+  border-color: var(--dim);
+  color: var(--text);
+  background: var(--bg-soft);
+}
+.theme-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 .hero {
   max-width: 880px;
