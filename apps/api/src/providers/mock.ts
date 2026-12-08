@@ -14,6 +14,28 @@ import type {
  * Deterministic local provider. It never contacts a network and always reports
  * itself as a mock so that simulated output is never mistaken for a real model.
  */
+
+/**
+ * The fixed demo catalog: the two demo models every fresh account is seeded
+ * with. Discovery returns exactly these — the mock adapter has no upstream
+ * model list to query, and returning [] made "Discover models" a dead end
+ * for the demo provider. Both entries are labelled demo in their metadata;
+ * their responses are canned, not real model output.
+ */
+export const DEMO_CATALOG: DiscoveredModel[] = [
+  {
+    modelId: 'demo-general',
+    displayName: 'Demo General',
+    capabilities: ['streaming'],
+    metadata: { demo: true, purpose: 'general' },
+  },
+  {
+    modelId: 'demo-coder',
+    displayName: 'Demo Coder',
+    capabilities: ['streaming'],
+    metadata: { demo: true, purpose: 'coding' },
+  },
+];
 export class MockAdapter implements ProviderAdapter {
   readonly kind = 'mock';
 
@@ -82,7 +104,7 @@ export class MockAdapter implements ProviderAdapter {
   }
 
   async listModels(): Promise<DiscoveredModel[]> {
-    return [];
+    return DEMO_CATALOG.map((model) => ({ ...model, metadata: { ...model.metadata } }));
   }
 
   async test(): Promise<ProviderTestResult> {

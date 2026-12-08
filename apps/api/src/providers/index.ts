@@ -68,7 +68,16 @@ export function adapterContext(row: ProviderRow, vault: CredentialVault): Adapte
     try {
       apiKey = vault.decrypt(row.credential);
     } catch {
-      apiKey = null;
+      // Never silently continue without a credential: an unauthenticated
+      // request would surface as a confusing provider 401. Fail loudly so
+      // the user is told the stored credential is unreadable instead.
+      throw new ProviderError(
+        'credential_unreadable',
+        `The stored credential for provider "${row.name}" is unreadable. ` +
+          'Remove the credential and add it again from Providers.',
+        null,
+        false,
+      );
     }
   }
   const baseUrl = (row.base_url || DEFAULT_BASE_URLS[row.kind] || '').replace(/\/$/, '');
