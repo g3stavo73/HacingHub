@@ -10,6 +10,7 @@ import type {
 import type { AppContext } from '../context.js';
 import type { IntegrationRow, IntegrationRunRow } from '../db/rows.js';
 import { newId, now, truncate } from '../lib/util.js';
+import { VERSION } from '../routes/platform.js';
 import { executeTerminalCommand } from './terminal.js';
 
 const execFileAsync = promisify(execFile);
@@ -317,7 +318,7 @@ async function mcpInitialize(
       params: {
         protocolVersion: '2025-03-26',
         capabilities: {},
-        clientInfo: { name: 'HacingHub', version: '0.4.0' },
+        clientInfo: { name: 'HacingHub', version: VERSION },
       },
     },
     null,
