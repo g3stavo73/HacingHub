@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type KeyboardEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Activity,
@@ -11,17 +11,20 @@ import {
   LogOut,
   MessagesSquare,
   Plug,
+  Send,
   ShieldAlert,
   Sparkles,
   TerminalSquare,
+  Users,
   Workflow,
   Wrench,
   Zap,
 } from 'lucide-react';
-import type { ComparisonView, OrchestrationRunView } from '@hacinghub/shared';
+import type { ComparisonView, ConversationView, OrchestrationRunView } from '@hacinghub/shared';
 import { api } from '../api';
 import { useAuth, usePlatform } from '../store';
-import { Badge, Stat, StatusBadge, UserAvatar } from '../components/ui';
+import { Badge, ErrorBanner, Stat, StatusBadge, UserAvatar } from '../components/ui';
+import { ProviderLogo } from '../components/ProviderLogo';
 import { ServerConnect } from '../components/ServerConnect';
 import { formatCost, formatNumber, timeAgo } from '../lib/format';
 
@@ -58,6 +61,15 @@ const EXPERIENCES = [
     tone: 'amber',
     action: 'Build a system',
   },
+];
+
+const HERO_CHIPS = [
+  { to: '/chat', icon: MessagesSquare, label: 'Multi-chat' },
+  { to: '/compare', icon: Columns3, label: 'Arena' },
+  { to: '/orchestrate', icon: Workflow, label: 'Orchestration' },
+  { to: '/systems', icon: Boxes, label: 'Customized' },
+  { to: '/providers', icon: Plug, label: 'Providers' },
+  { to: '/tools', icon: Wrench, label: 'Agent Tools' },
 ];
 
 const CONNECTIONS = [
@@ -105,7 +117,43 @@ export function Dashboard() {
   const accountEmail = user?.email ?? socialProfile?.email ?? '';
   const providerLabel = socialProfile?.providerLabel ?? (user?.huggingFaceLogin ? 'Hugging Face' : null);
   const showAccount = Boolean(user || socialProfile);
-  const firstName = accountName.split(' ')[0] ?? accountName;
+  const [heroPrompt, setHeroPrompt] = useState('');
+  const [heroModelId, setHeroModelId] = useState('');
+  const [heroBusy, setHeroBusy] = useState(false);
+  const [heroError, setHeroError] = useState<unknown>(null);
+  const heroModel = heroModelId || enabledModels[0]?.id || '';
+  const heroModelView = enabledModels.find((model) => model.id === heroModel);
+
+  const sendHero = async () => {
+    if (!heroPrompt.trim() || heroBusy || !serverConnected || !heroModel) return;
+    setHeroBusy(true);
+    setHeroError(null);
+    try {
+      const created = await api<ConversationView>('/conversations', {
+        method: 'POST',
+        body: {
+          title: heroPrompt.trim().slice(0, 80),
+          modelRecordId: heroModel,
+        },
+      });
+      await api(`/conversations/${created.id}/messages`, {
+        method: 'POST',
+        body: { content: heroPrompt.trim(), modelRecordId: heroModel },
+      });
+      navigate(`/chat?c=${created.id}`);
+    } catch (caught) {
+      setHeroError(caught);
+    } finally {
+      setHeroBusy(false);
+    }
+  };
+
+  const onHeroKey = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key === 'Enter' && !event.shiftKey) {
+      event.preventDefault();
+      void sendHero();
+    }
+  };
 
   useEffect(() => {
     if (!serverConnected) return;
@@ -127,30 +175,94 @@ export function Dashboard() {
 
   return (
     <>
-      <div className="page-head page-head-command">
-        <div>
-          <div className="eyebrow">Overview</div>
-          <h1>{showAccount ? `Welcome back, ${firstName}.` : 'Your AI workspace.'}</h1>
-          <p>
-            {serverConnected
-              ? 'Providers, models, conversations, comparisons and agent runs — everything below comes from the running platform.'
-              : 'Connect a HacingHub server to load platform data, providers, conversations and agent execution.'}
-          </p>
-        </div>
-        {serverConnected && (
-          <div className="row wrap">
-            <Link className="btn btn-primary" to="/chat">
-              <MessagesSquare size={14} /> New conversation
+      <section className="ws-hero" aria-label="Start">
+        <h1>Operate every model. Coordinate every agent.</h1>
+        <p className="ws-hero-sub">
+          Ask once, compare answers across models, or hand the work to a team of agents — all from the
+          providers and models you connect.
+        </p>
+        <div className="ws-hero-composer card">
+          <div className="ws-mode-tabs" role="tablist" aria-label="Workspace mode">
+            <span className="ws-mode-tab active" role="tab" aria-selected="true">
+              <MessagesSquare size={13} /> Chat
+            </span>
+            <Link className="ws-mode-tab" to="/compare" role="tab" aria-selected="false">
+              <Columns3 size={13} /> Compare
             </Link>
-            <Link className="btn" to="/compare">
-              <Columns3 size={14} /> Compare models
-            </Link>
-            <Link className="btn" to="/orchestrate">
-              <Workflow size={14} /> Launch orchestration
+            <Link className="ws-mode-tab" to="/orchestrate" role="tab" aria-selected="false">
+              <Users size={13} /> Collaborate
             </Link>
           </div>
-        )}
-      </div>
+          <textarea
+            className="ws-hero-input"
+            value={heroPrompt}
+            onChange={(event) => setHeroPrompt(event.target.value)}
+            onKeyDown={onHeroKey}
+            placeholder={
+              !serverConnected
+                ? 'Connect a server below to start chatting'
+                : enabledModels.length
+                  ? `Ask ${heroModelView?.displayName ?? 'a model'} anything — Enter to send, Shift+Enter for a new line`
+                  : 'Add a provider and model first'
+            }
+            disabled={!serverConnected || !enabledModels.length || heroBusy}
+            rows={2}
+            aria-label="Ask HacingHub"
+          />
+          <div className="ws-hero-foot">
+            <span className="ws-model-pill" title={heroModelView ? `${heroModelView.providerName} · ${heroModelView.displayName}` : 'No model available'}>
+              {heroModelView && (
+                <ProviderLogo
+                  kind={heroModelView.providerKind}
+                  modelId={heroModelView.modelId}
+                  displayName={heroModelView.displayName}
+                  size={16}
+                />
+              )}
+              {enabledModels.length ? (
+                <select
+                  className="select"
+                  value={heroModel}
+                  onChange={(event) => setHeroModelId(event.target.value)}
+                  aria-label="Model for the new conversation"
+                  disabled={!serverConnected || heroBusy}
+                >
+                  {enabledModels.map((model) => (
+                    <option key={model.id} value={model.id}>
+                      {model.providerName} / {model.displayName}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <span className="tiny dim">No models yet</span>
+              )}
+            </span>
+            <button
+              className="btn btn-primary"
+              type="button"
+              onClick={() => void sendHero()}
+              disabled={!heroPrompt.trim() || heroBusy || !serverConnected || !heroModel}
+            >
+              {heroBusy ? <span className="spinner" /> : <Send size={13} />} Ask
+            </button>
+          </div>
+        </div>
+        {heroError ? (
+          <div className="ws-hero-error">
+            <ErrorBanner error={heroError} onRetry={() => void sendHero()} />
+          </div>
+        ) : null}
+        <div className="ws-hero-chips" aria-label="Go to a workspace">
+          {HERO_CHIPS.map((chip) => {
+            const Icon = chip.icon;
+            return (
+              <Link key={chip.to} className="ws-hero-chip" to={chip.to}>
+                <Icon size={13} /> {chip.label}
+              </Link>
+            );
+          })}
+        </div>
+      </section>
 
       {showAccount && (
         <section className="card card-pad account-card" aria-label="Your account">
