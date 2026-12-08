@@ -4,7 +4,15 @@ import type { Database, Row } from '../db/database.js';
 import { parseJson } from '../db/database.js';
 import type { ModelRow, ProviderRow } from '../db/rows.js';
 import { notFound } from '../http/errors.js';
+import { newId, now } from '../lib/util.js';
+import { DEFAULT_BASE_URLS } from '../providers/index.js';
+import { DEMO_CATALOG } from '../providers/mock.js';
 import { maskCredential, type CredentialVault } from '../security/crypto.js';
+import {
+  getStoredSettings,
+  markDefaultProvidersSeeded,
+  setDefaultModelIfUnset,
+} from './settings.js';
 
 export const MODEL_SELECT = `
   SELECT m.*, p.name AS provider_name, p.kind AS provider_kind
@@ -109,4 +117,190 @@ export function providerModelCount(db: Database, providerId: string): number {
 export function countRows(db: Database, sql: string, ...params: unknown[]): number {
   const row = db.get<Row>(sql, ...params);
   return Number(row?.count ?? 0);
+}
+
+/* ------------------------------------------------------------------ */
+/* Default providers (no key needed)                                   */
+/* ------------------------------------------------------------------ */
+
+/**
+ * The two providers every account starts with, so chat works with zero
+ * setup and no API key. Both are honest about what they are:
+ *
+ * - "HacingHub Demo" (mock): deterministic canned responses, NOT a real
+ *   model. Its two models come from the mock adapter's DEMO_CATALOG.
+ * - "Local Ollama" (ollama): suggested model rows only. They work only if
+ *   Ollama is running on the same computer as the HacingHub API server
+ *   with those models pulled (`ollama pull <model>`); a hosted API cannot
+ *   reach Ollama on the user's own machine. No model weights are bundled.
+ */
+export const DEFAULT_DEMO_PROVIDER_NAME = 'HacingHub Demo';
+export const DEFAULT_OLLAMA_PROVIDER_NAME = 'Local Ollama';
+
+/**
+ * Suggested Ollama models. `contextWindow` values are the models' real
+ * published context sizes (llama3.2: 128k, qwen2.5-coder: 32k); prices are
+ * zero because local inference has no per-token vendor charge.
+ */
+export const OLLAMA_SUGGESTED_MODELS: Array<{
+  modelId: string;
+  displayName: string;
+  contextWindow: number;
+  purpose: 'general' | 'coding';
+}> = [
+  { modelId: 'llama3.2:3b', displayName: 'Llama 3.2 3B (Ollama)', contextWindow: 131072, purpose: 'general' },
+  { modelId: 'qwen2.5-coder:1.5b', displayName: 'Qwen2.5 Coder 1.5B (Ollama)', contextWindow: 32768, purpose: 'coding' },
+];
+
+export interface DefaultProvidersSeed {
+  demoProviderId: string;
+  ollamaProviderId: string;
+  demoGeneralModelId: string;
+  demoCoderModelId: string;
+  ollamaGeneralModelId: string;
+  ollamaCoderModelId: string;
+}
+
+function ensureSeededProvider(
+  db: Database,
+  userId: string,
+  name: string,
+  kind: string,
+  baseUrl: string,
+): string {
+  const existing = db.get<{ id: string }>(
+    'SELECT id FROM providers WHERE user_id = ? AND kind = ? AND name = ?',
+    userId,
+    kind,
+    name,
+  );
+  if (existing) return existing.id;
+  const id = newId('prv');
+  const createdAt = now();
+  db.run(
+    `INSERT INTO providers
+        (id, user_id, name, kind, base_url, credential, organization, headers, config, enabled,
+         auth_method, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, NULL, NULL, '{}', '{}', 1, 'none', ?, ?)`,
+    id,
+    userId,
+    name,
+    kind,
+    baseUrl || null,
+    createdAt,
+    createdAt,
+  );
+  return id;
+}
+
+function ensureSeededModel(
+  db: Database,
+  userId: string,
+  providerId: string,
+  model: {
+    modelId: string;
+    displayName: string;
+    contextWindow?: number;
+    capabilities?: Capability[];
+    metadata?: Record<string, unknown>;
+  },
+): string {
+  const existing = db.get<{ id: string }>(
+    'SELECT id FROM models WHERE user_id = ? AND provider_id = ? AND model_id = ?',
+    userId,
+    providerId,
+    model.modelId,
+  );
+  if (existing) return existing.id;
+  const id = newId('mdl');
+  db.run(
+    `INSERT INTO models
+        (id, user_id, provider_id, model_id, display_name, context_window, max_output_tokens,
+         input_price_per_mtok, output_price_per_mtok, capabilities, enabled, metadata, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, 0, 0, 0, ?, 1, ?, ?)`,
+    id,
+    userId,
+    providerId,
+    model.modelId,
+    model.displayName,
+    model.contextWindow ?? 0,
+    JSON.stringify(model.capabilities ?? ['streaming']),
+    JSON.stringify(model.metadata ?? {}),
+    now(),
+  );
+  return id;
+}
+
+/**
+ * Create the default no-key providers (Demo + Local Ollama) and their four
+ * models for a user, and point the user's default model at the demo-general
+ * model when they have no default yet. Idempotent: repeat calls find the
+ * existing rows by (user, kind, name) / (user, provider, model_id) and
+ * never duplicate them, and the `defaultProvidersSeeded` settings flag
+ * means a user who deletes a seeded provider does not get it resurrected.
+ * Every user-owned row is filtered by user_id.
+ */
+export function ensureDefaultProviders(db: Database, userId: string): DefaultProvidersSeed {
+  return db.transaction(() => {
+    const settings = getStoredSettings(db, userId);
+    const demoProviderId = ensureSeededProvider(
+      db,
+      userId,
+      DEFAULT_DEMO_PROVIDER_NAME,
+      'mock',
+      DEFAULT_BASE_URLS.mock ?? 'mock://local',
+    );
+    const ollamaProviderId = ensureSeededProvider(
+      db,
+      userId,
+      DEFAULT_OLLAMA_PROVIDER_NAME,
+      'ollama',
+      DEFAULT_BASE_URLS.ollama ?? 'http://127.0.0.1:11434/v1',
+    );
+    const demoGeneralModelId = ensureSeededModel(db, userId, demoProviderId, {
+      modelId: DEMO_CATALOG[0]!.modelId,
+      displayName: DEMO_CATALOG[0]!.displayName,
+      capabilities: DEMO_CATALOG[0]!.capabilities,
+      metadata: DEMO_CATALOG[0]!.metadata,
+    });
+    const demoCoderModelId = ensureSeededModel(db, userId, demoProviderId, {
+      modelId: DEMO_CATALOG[1]!.modelId,
+      displayName: DEMO_CATALOG[1]!.displayName,
+      capabilities: DEMO_CATALOG[1]!.capabilities,
+      metadata: DEMO_CATALOG[1]!.metadata,
+    });
+    const [ollamaGeneral, ollamaCoder] = OLLAMA_SUGGESTED_MODELS;
+    const ollamaGeneralModelId = ensureSeededModel(db, userId, ollamaProviderId, {
+      modelId: ollamaGeneral!.modelId,
+      displayName: ollamaGeneral!.displayName,
+      contextWindow: ollamaGeneral!.contextWindow,
+      metadata: {
+        suggested: true,
+        purpose: ollamaGeneral!.purpose,
+        pullCommand: `ollama pull ${ollamaGeneral!.modelId}`,
+      },
+    });
+    const ollamaCoderModelId = ensureSeededModel(db, userId, ollamaProviderId, {
+      modelId: ollamaCoder!.modelId,
+      displayName: ollamaCoder!.displayName,
+      contextWindow: ollamaCoder!.contextWindow,
+      metadata: {
+        suggested: true,
+        purpose: ollamaCoder!.purpose,
+        pullCommand: `ollama pull ${ollamaCoder!.modelId}`,
+      },
+    });
+    if (!settings.defaultProvidersSeeded) {
+      setDefaultModelIfUnset(db, userId, demoGeneralModelId);
+      markDefaultProvidersSeeded(db, userId);
+    }
+    return {
+      demoProviderId,
+      ollamaProviderId,
+      demoGeneralModelId,
+      demoCoderModelId,
+      ollamaGeneralModelId,
+      ollamaCoderModelId,
+    };
+  });
 }

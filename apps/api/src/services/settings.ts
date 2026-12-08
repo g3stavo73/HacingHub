@@ -7,6 +7,8 @@ import { now } from '../lib/util.js';
 export interface StoredSettings {
   theme: 'dark' | 'light' | 'system';
   defaultModelRecordId: string | null;
+  /** True once the default (demo + Ollama) providers have been seeded. */
+  defaultProvidersSeeded: boolean;
   webSearch: {
     kind: 'none' | 'tavily' | 'searxng';
     url: string;
@@ -19,6 +21,7 @@ export interface StoredSettings {
 const DEFAULTS: StoredSettings = {
   theme: 'light',
   defaultModelRecordId: null,
+  defaultProvidersSeeded: false,
   webSearch: { kind: 'none', url: '', apiKeyEncrypted: null },
   disabledTools: [],
   retentionDays: 90,
@@ -36,8 +39,35 @@ export function getStoredSettings(db: Database, userId: string): StoredSettings 
   };
 }
 
-export function getSettingsView(ctx: AppContext, userId: string): SettingsView {
-  const settings = getStoredSettings(ctx.db, userId);
+function saveStoredSettings(db: Database, userId: string, next: StoredSettings): void {
+  db.run(
+    `INSERT INTO settings (user_id, data, updated_at) VALUES (?, ?, ?)
+     ON CONFLICT(user_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at`,
+    userId,
+    JSON.stringify(next),
+    now(),
+  );
+}
+
+/**
+ * Set the user's default model only when they have none yet. Used by the
+ * default-provider seeding so chat works out of the box; an explicit user
+ * choice is never overwritten.
+ */
+export function setDefaultModelIfUnset(db: Database, userId: string, modelRecordId: string): void {
+  const current = getStoredSettings(db, userId);
+  if (current.defaultModelRecordId) return;
+  saveStoredSettings(db, userId, { ...current, defaultModelRecordId: modelRecordId });
+}
+
+/** Record that the default providers have been seeded, so a later call never re-creates them. */
+export function markDefaultProvidersSeeded(db: Database, userId: string): void {
+  const current = getStoredSettings(db, userId);
+  if (current.defaultProvidersSeeded) return;
+  saveStoredSettings(db, userId, { ...current, defaultProvidersSeeded: true });
+}
+
+export function getSettingsView(ctx: AppContext, userId: string): SettingsView {  const settings = getStoredSettings(ctx.db, userId);
   return {
     theme: settings.theme,
     defaultModelRecordId: settings.defaultModelRecordId,
@@ -75,6 +105,7 @@ export function saveSettings(
     theme: patch.theme ?? current.theme,
     defaultModelRecordId:
       patch.defaultModelRecordId === undefined ? current.defaultModelRecordId : patch.defaultModelRecordId,
+    defaultProvidersSeeded: current.defaultProvidersSeeded,
     webSearch,
     disabledTools: current.disabledTools,
     retentionDays: patch.retentionDays ?? current.retentionDays,
