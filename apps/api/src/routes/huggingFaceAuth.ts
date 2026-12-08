@@ -9,6 +9,7 @@ import { badRequest, unauthorized, unavailable } from '../http/errors.js';
 import { newId, now } from '../lib/util.js';
 import { parseBody } from '../lib/validate.js';
 import { DEFAULT_BASE_URLS } from '../providers/index.js';
+import { ensureDefaultProviders } from '../services/models.js';
 import { publicUser } from './auth.js';
 
 const STATE_TTL_MS = 10 * 60 * 1000;
@@ -229,6 +230,7 @@ export function registerHuggingFaceAuthRoutes(app: FastifyInstance, ctx: AppCont
           profile.id,
         );
         let user: UserRow | undefined;
+        let createdUser = false;
         if (linked) {
           user = ctx.db.get<UserRow>('SELECT * FROM users WHERE id = ?', linked.user_id);
           if (user) {
@@ -278,8 +280,11 @@ export function registerHuggingFaceAuthRoutes(app: FastifyInstance, ctx: AppCont
             );
           });
           user = ctx.db.get<UserRow>('SELECT * FROM users WHERE id = ?', id);
+          createdUser = true;
         }
         if (!user) throw new Error('Failed to create Hugging Face user');
+        // Seeding runs after the creation transaction above, never inside it.
+        if (createdUser) ensureDefaultProviders(ctx.db, user.id);
 
         connectProvider(ctx, user.id, profile, tokens);
         const loginCode = newToken();

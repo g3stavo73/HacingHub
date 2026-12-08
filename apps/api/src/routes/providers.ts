@@ -14,6 +14,7 @@ import { parseBody } from '../lib/validate.js';
 import { adapterFor, adapterContextFor, DEFAULT_BASE_URLS } from '../providers/index.js';
 import {
   MODEL_SELECT,
+  ensureDefaultProviders,
   toModelView,
   toProviderView,
 } from '../services/models.js';
@@ -26,6 +27,10 @@ function providerOrThrow(ctx: AppContext, userId: string, id: string): ProviderR
 
 export function registerProviderRoutes(app: FastifyInstance, ctx: AppContext): void {
   app.get('/providers', async (request) => {
+    // First-run setup for accounts created before default seeding existed:
+    // a fresh list always contains the no-key Demo + Ollama providers.
+    // Idempotent — a user who deleted a seeded provider does not get it back.
+    ensureDefaultProviders(ctx.db, request.user!.id);
     const rows = ctx.db.all<ProviderRow>(
       'SELECT * FROM providers WHERE user_id = ? ORDER BY created_at DESC',
       request.user!.id,
@@ -102,6 +107,17 @@ export function registerProviderRoutes(app: FastifyInstance, ctx: AppContext): v
     const { id } = request.params as { id: string };
     const current = providerOrThrow(ctx, request.user!.id, id);
     const input = parseBody(providerInputSchema.partial(), request.body);
+    // Same rule as POST: external/compatible kinds are meaningless without
+    // a base URL. Resolve the post-patch values first, so changing the kind
+    // (or clearing the URL) on a provider without one is rejected too.
+    const nextKind = input.kind ?? current.kind;
+    const nextBaseUrl =
+      input.baseUrl === undefined
+        ? current.base_url
+        : input.baseUrl.replace(/\/$/, '');
+    if ((nextKind === 'external' || nextKind === 'compatible') && !nextBaseUrl) {
+      throw badRequest('This provider kind requires a baseUrl');
+    }
     const credential =
       input.apiKey === undefined
         ? current.credential

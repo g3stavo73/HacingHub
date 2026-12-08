@@ -9,6 +9,7 @@ import { verifyFirebaseIdToken, type FirebaseIdentity } from '../security/fireba
 import { hashPassword, verifyPassword } from '../security/passwords.js';
 import { newId, now } from '../lib/util.js';
 import { parseBody } from '../lib/validate.js';
+import { ensureDefaultProviders } from '../services/models.js';
 
 export function publicUser(row: UserRow): PublicUser {
   return {
@@ -51,6 +52,7 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext): void 
     );
     const row = ctx.db.get<UserRow>('SELECT * FROM users WHERE id = ?', id);
     if (!row) throw new Error('Failed to create user');
+    ensureDefaultProviders(ctx.db, row.id);
     const session = await ctx.tokens.sign({ sub: row.id, email: row.email, role: row.role });
     audit(ctx.db, row.id, 'auth.register', 'user', row.id, null, request.ip);
     const payload: AuthSession = { token: session.token, user: publicUser(row), expiresAt: session.expiresAt };
@@ -123,6 +125,7 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext): void 
       );
       return { row: user, created: isNew };
     });
+    if (created) ensureDefaultProviders(ctx.db, row.id);
     const session = await ctx.tokens.sign({ sub: row.id, email: row.email, role: row.role });
     audit(
       ctx.db,

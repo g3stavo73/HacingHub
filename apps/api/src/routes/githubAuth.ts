@@ -8,6 +8,7 @@ import { audit } from '../auth.js';
 import { AppError, badRequest, conflict, notFound, unauthorized, unavailable } from '../http/errors.js';
 import { newId, now } from '../lib/util.js';
 import { parseBody } from '../lib/validate.js';
+import { ensureDefaultProviders } from '../services/models.js';
 import { publicUser } from './auth.js';
 
 const STATE_TTL_MS = 10 * 60 * 1000;
@@ -243,6 +244,7 @@ export function registerGitHubAuthRoutes(app: FastifyInstance, ctx: AppContext):
         }
 
         let user = ctx.db.get<UserRow>('SELECT * FROM users WHERE github_id = ?', identity.id);
+        let createdUser = false;
         if (user) {
           ctx.db.run(
             'UPDATE users SET github_login = ?, avatar_url = ? WHERE id = ?',
@@ -283,7 +285,9 @@ export function registerGitHubAuthRoutes(app: FastifyInstance, ctx: AppContext):
           );
           user = ctx.db.get<UserRow>('SELECT * FROM users WHERE id = ?', id);
           if (!user) throw new Error('Failed to create GitHub user');
+          createdUser = true;
         }
+        if (createdUser) ensureDefaultProviders(ctx.db, user.id);
 
         const loginCode = newToken();
         ctx.db.run(
