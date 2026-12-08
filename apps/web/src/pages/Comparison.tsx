@@ -207,9 +207,9 @@ export function Comparison() {
         actions={
           <>
             <Link className="btn" to="/providers">
-              <Zap /> Manage models
+              <Zap /> Manage providers
             </Link>
-            <button className="btn btn-primary" onClick={() => setComposerOpen((open) => !open)}>
+            <button className="btn" onClick={() => setComposerOpen((open) => !open)}>
               <Columns3 /> New comparison
             </button>
           </>
@@ -252,9 +252,11 @@ export function Comparison() {
                 </div>
               ))
             ) : (
-              <div className="muted small" style={{ padding: 8 }}>
-                No comparisons yet.
-              </div>
+              <EmptyState
+                icon={<Columns3 />}
+                title="No comparisons yet"
+                description="Run your first comparison to see it here."
+              />
             )}
           </div>
         </aside>
@@ -267,7 +269,7 @@ export function Comparison() {
                 Comparison composer
               </h3>
               <button className="btn btn-sm btn-ghost" onClick={() => setComposerOpen((open) => !open)}>
-                {composerOpen ? 'Hide' : 'Show'}
+                {composerOpen ? 'Hide composer' : 'Show composer'}
               </button>
             </div>
             {composerOpen && (

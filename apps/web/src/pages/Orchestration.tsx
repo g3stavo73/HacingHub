@@ -301,7 +301,7 @@ export function Orchestration() {
             <Link className="btn" to="/systems">
               <Boxes /> Custom systems
             </Link>
-            <button className="btn btn-primary" onClick={() => setComposerOpen((open) => !open)}>
+            <button className="btn" onClick={() => setComposerOpen((open) => !open)}>
               <Workflow /> New orchestration
             </button>
           </>
@@ -345,9 +345,11 @@ export function Orchestration() {
                 </div>
               ))
             ) : (
-              <div className="muted small" style={{ padding: 8 }}>
-                No orchestration runs yet.
-              </div>
+              <EmptyState
+                icon={<Workflow />}
+                title="No orchestration runs yet"
+                description="Launch your first team to see it here."
+              />
             )}
           </div>
         </aside>
@@ -360,7 +362,7 @@ export function Orchestration() {
                 Orchestration composer
               </h3>
               <button className="btn btn-sm btn-ghost" onClick={() => setComposerOpen((open) => !open)}>
-                {composerOpen ? 'Hide' : 'Show'}
+                {composerOpen ? 'Hide composer' : 'Show composer'}
               </button>
             </div>
             {composerOpen && (
@@ -756,6 +758,11 @@ export function Orchestration() {
                 icon={<Workflow />}
                 title="No orchestration selected"
                 description="Launch a team or pick a previous run. Every strategy reports per-task status, usage and the consolidated result."
+                action={
+                  <button className="btn btn-primary" onClick={() => setComposerOpen(true)}>
+                    <Workflow /> New orchestration
+                  </button>
+                }
               />
             </div>
           )}

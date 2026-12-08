@@ -9,11 +9,11 @@ import {
   Copy,
   MessageSquarePlus,
   MessagesSquare,
+  Pencil,
   Pin,
   RefreshCw,
   Search,
   Send,
-  Settings2,
   Square,
   Trash2,
   TriangleAlert,
@@ -484,7 +484,7 @@ export function MultiChat() {
                 description={showArchived ? 'Archived threads stay available here.' : 'Create a thread and pick a model to begin.'}
                 action={
                   showArchived ? undefined : (
-                    <button className="btn btn-sm btn-primary" onClick={() => setNewOpen(true)}>
+                    <button className="btn btn-sm" onClick={() => setNewOpen(true)}>
                       New conversation
                     </button>
                   )
@@ -557,7 +557,7 @@ export function MultiChat() {
                       setRenameOpen(true);
                     }}
                   >
-                    <Settings2 />
+                    <Pencil />
                   </button>
                   <button
                     className="icon-btn"
@@ -574,13 +574,12 @@ export function MultiChat() {
 
               <div className="chat-scroll" ref={scrollRef}>
                 {detail.messages.length === 0 && !streaming && (
-                  <div className="empty" style={{ flex: 1 }}>
-                    <Bot size={34} />
-                    <h3>Start the conversation</h3>
-                    <p>
-                      This thread is bound to {detail.model?.displayName ?? 'no model yet'}. Ask a question,
-                      paste a document, or give it a task.
-                    </p>
+                  <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    <EmptyState
+                      icon={<Bot size={34} />}
+                      title="Start the conversation"
+                      description={`This thread is bound to ${detail.model?.displayName ?? 'no model yet'}. Ask a question, paste a document, or give it a task.`}
+                    />
                   </div>
                 )}
                 {detail.messages.map((message) => {
@@ -763,7 +762,7 @@ export function MultiChat() {
               title="Select or create a conversation"
               description="Independent threads let you keep separate contexts for different models, projects and tasks."
               action={
-                <button className="btn btn-primary" onClick={() => setNewOpen(true)}>
+                <button className="btn" onClick={() => setNewOpen(true)}>
                   <MessageSquarePlus /> New conversation
                 </button>
               }
@@ -1021,7 +1020,7 @@ export function MultiChat() {
                 setRenameOpen(false);
               }}
             >
-              Save
+              Save title
             </button>
           </>
         }
