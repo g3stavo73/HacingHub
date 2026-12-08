@@ -61,3 +61,18 @@ export function parseJson<T>(value: unknown, fallback: T): T {
     return fallback;
   }
 }
+
+/**
+ * Open a standalone SQLite file and, when a schema is given, apply it
+ * idempotently (the schema should use `CREATE TABLE IF NOT EXISTS`).
+ *
+ * Used for per-conversation context stores: each conversation gets its own
+ * SQLite file(s) under the server data dir, separate from the main app DB.
+ * The file's directory is created on demand; the same pragmas as the main
+ * Database apply.
+ */
+export function openDatabaseFile(filePath: string, schema?: string): Database {
+  const db = new Database(filePath);
+  if (schema) db.exec(schema);
+  return db;
+}

@@ -318,3 +318,19 @@ export interface TerminalCommandRow {
   duration_ms: number;
   created_at: string;
 }
+
+/**
+ * One entry in a per-conversation context store file
+ * (`<dataDir>/conversations/<userId>/<conversationId>/context-NNNN.sqlite`).
+ * `seq` orders entries inside a single segment file; `estimated_tokens` is
+ * the chars/4 estimate for that entry's content (see
+ * services/conversationContext.ts).
+ */
+export interface ConversationContextEntryRow {
+  id: string;
+  seq: number;
+  role: string;
+  content: string;
+  estimated_tokens: number;
+  created_at: string;
+}
