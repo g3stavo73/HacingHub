@@ -1,11 +1,17 @@
 /* pages-infra.css — Infrastructure + Management pages (Providers, AI
- * Integrations, Agent Tools, Agent Terminal, Usage, Settings).
+ * Integrations, Agent Tools, Agent Terminal, Usage, Settings) + Login.
  *
  * Owns only page-specific layout for those pages. Design tokens
  * (--bg, --panel, --line, --text, --muted, --dim, --accent, --radius,
  * --ok, --warn, --danger) come from styles.css / redesign.css.
  * All class names are prefixed `infra-` so they cannot collide with
- * the shared design system or other agents' pages. */
+ * the shared design system or other agents' pages.
+ *
+ * Light-first identity: white panels, soft borders, subtle shadows.
+ * Everything below is written against the CSS variables, never against
+ * hardcoded dark colors, so the token layer can flip themes freely.
+ * The terminal pane itself stays dark on purpose — it is a terminal —
+ * while its surrounding chrome follows the light identity. */
 
 /* Provider marks keep their size inside flex rows. */
 .provider-logo {
@@ -30,6 +36,7 @@
   display: flex;
   flex-direction: column;
   gap: 3px;
+  box-shadow: var(--shadow-sm);
 }
 
 .infra-legend-step {
@@ -91,15 +98,19 @@
   color: inherit;
   width: 100%;
   font: inherit;
+  box-shadow: var(--shadow-sm);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .infra-list-item:hover {
-  border-color: var(--line);
+  border-color: var(--line-strong);
+  box-shadow: var(--shadow);
 }
 
 .infra-list-item.active {
-  border-color: rgba(124, 245, 199, 0.45);
-  background: var(--panel-2);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: var(--shadow-sm);
 }
 
 .infra-filter {
@@ -131,22 +142,19 @@
   font-size: 12px;
   cursor: pointer;
   font-family: inherit;
+  box-shadow: var(--shadow-sm);
 }
 
 .infra-chip:hover {
   color: var(--text);
-  border-color: var(--line);
+  border-color: var(--line-strong);
 }
 
 .infra-chip.active {
   background: var(--accent);
   border-color: var(--accent);
-  color: #06281c;
+  color: var(--accent-ink);
   font-weight: 650;
-}
-
-[data-theme='light'] .infra-chip.active {
-  color: #fff;
 }
 
 .infra-kv-grid {
@@ -183,6 +191,7 @@
   border: 1px solid var(--line-soft);
   border-radius: var(--radius);
   padding: 12px;
+  box-shadow: var(--shadow-sm);
 }
 
 .infra-perm-card h4 {
@@ -218,6 +227,7 @@
   border: 1px solid var(--line-soft);
   border-radius: var(--radius);
   padding: 6px;
+  box-shadow: var(--shadow-sm);
 }
 
 .infra-settings-nav .infra-nav-label {
@@ -251,7 +261,7 @@
 
 .infra-settings-nav button.active {
   color: var(--text);
-  background: var(--panel-3);
+  background: var(--accent-soft);
   font-weight: 600;
 }
 
@@ -382,6 +392,114 @@
   color: var(--muted);
 }
 
+/* ---- Integrations: light chrome on the shared card classes --------- */
+
+.metric-strip {
+  box-shadow: var(--shadow-sm);
+}
+
+.integration-card {
+  box-shadow: var(--shadow-sm);
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.integration-card:hover {
+  border-color: var(--line-strong);
+  box-shadow: var(--shadow);
+}
+
+.integration-icon {
+  background: var(--accent-soft);
+}
+
+/* ---- Tools: light hover (overrides the dark hardcoded border) ------ */
+
+.tool-card {
+  box-shadow: var(--shadow-sm);
+}
+
+.tool-card:hover {
+  border-color: var(--line-strong);
+  box-shadow: var(--shadow);
+}
+
+/* ---- Terminal: light chrome around a deliberately dark pane -------- */
+
+.terminal-main {
+  box-shadow: var(--shadow);
+}
+
+.session-item.active {
+  background: var(--accent-soft);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.terminal-sessions {
+  box-shadow: var(--shadow-sm);
+}
+
+/* ---- Server connect card ------------------------------------------- */
+
+.server-connect-card {
+  box-shadow: var(--shadow-sm);
+}
+
+/* ---- Login: centered hero + login card (light identity) ------------ */
+/* Layout only — every auth flow, field and handler in Login.tsx is
+ * untouched. The art panel stays visible on mobile (compact): the
+ * ≤900px rules below keep the headline and paragraph and only the
+ * features grid / tech footnote stay hidden, as in commit 23e4c7d. */
+
+.login-wrap {
+  grid-template-columns: 1fr;
+  max-width: 880px;
+  margin: 0 auto;
+}
+
+.login-art {
+  border-right: 0;
+  border-bottom: 1px solid var(--line-soft);
+  align-items: center;
+  text-align: center;
+  justify-content: flex-start;
+  gap: 26px;
+  padding: 56px 40px 42px;
+}
+
+.login-art .row {
+  justify-content: center;
+}
+
+.login-art h1 {
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.login-art p {
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.login-features {
+  margin-left: auto;
+  margin-right: auto;
+  text-align: left;
+}
+
+.login-panel {
+  align-items: flex-start;
+  padding: 36px 24px 64px;
+}
+
+.login-card {
+  max-width: 420px;
+}
+
+.social-btn {
+  background: var(--panel);
+  box-shadow: var(--shadow-sm);
+}
+
 @media (max-width: 960px) {
   .infra-split {
     grid-template-columns: 1fr;
@@ -411,8 +529,35 @@
   }
 }
 
+@media (max-width: 900px) {
+  /* Login: the art panel stays on screen, compact — headline and
+   * paragraph visible. Never hide .login-art here. */
+  .login-wrap {
+    grid-template-columns: 1fr;
+  }
+
+  .login-art {
+    align-items: center;
+    text-align: center;
+    padding: 30px 20px 10px;
+    gap: 16px;
+  }
+
+  .login-panel {
+    padding: 22px 16px 44px;
+  }
+}
+
 @media (max-width: 640px) {
   .infra-legend {
     grid-template-columns: 1fr;
+  }
+
+  .infra-kv-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .login-art {
+    padding: 26px 18px 8px;
   }
 }
