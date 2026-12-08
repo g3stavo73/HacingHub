@@ -17,7 +17,7 @@ export interface StoredSettings {
 }
 
 const DEFAULTS: StoredSettings = {
-  theme: 'dark',
+  theme: 'light',
   defaultModelRecordId: null,
   webSearch: { kind: 'none', url: '', apiKeyEncrypted: null },
   disabledTools: [],
