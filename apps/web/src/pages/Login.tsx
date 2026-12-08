@@ -271,7 +271,7 @@ export function Login() {
           const idToken = await result.user.getIdToken();
           const exchanged = await loginWithFirebase(idToken);
           if (!exchanged) {
-            push('info', 'Login social concluído', 'Conecte um servidor HacingHub na tela inicial para liberar a plataforma.');
+            push('info', 'Login social concluído', 'Você já está no HacingHub Cloud — conectar um servidor próprio é opcional, só para quem hospeda o HacingHub.');
           } else {
             push('success', 'Bem-vindo(a) de volta');
           }
@@ -339,7 +339,7 @@ export function Login() {
       const idToken = await credential.user.getIdToken();
       const exchanged = await loginWithFirebase(idToken);
       if (!exchanged) {
-        push('info', 'Login social concluído', 'Conecte um servidor HacingHub na tela inicial para liberar a plataforma.');
+        push('info', 'Login social concluído', 'Você já está no HacingHub Cloud — conectar um servidor próprio é opcional, só para quem hospeda o HacingHub.');
       } else {
         push('success', 'Bem-vindo(a) de volta');
       }
@@ -370,7 +370,7 @@ export function Login() {
     }
     if (!hasServer()) {
       setError(
-        'O login com e-mail e senha precisa de um servidor HacingHub conectado. Conecte um servidor em “Avançado — trocar servidor” abaixo ou entre com Google, Microsoft ou GitHub, que funcionam sem servidor.',
+        'O login com e-mail e senha só existe no servidor desta instalação. Para usar o HacingHub Cloud, entre com Google, Microsoft ou GitHub — sem servidor. Ou conecte seu próprio servidor em “Avançado” abaixo, se você hospeda o HacingHub.',
       );
       return;
     }
@@ -564,7 +564,7 @@ export function Login() {
           <form onSubmit={submit} className="col" style={{ gap: 13 }}>
             {standalone && (
               <details className="login-advanced">
-                <summary>Avançado — trocar servidor</summary>
+                <summary>Avançado — usar meu próprio servidor (opcional)</summary>
                 <div className="field" style={{ marginTop: 10 }}>
                   <label htmlFor="login-server">Servidor HacingHub</label>
                   <Input
@@ -577,10 +577,10 @@ export function Login() {
                     autoComplete="url"
                   />
                   <div className="tiny dim" style={{ marginTop: 6 }}>
-                    A maioria das pessoas não precisa mexer aqui: o login social funciona sem
-                    servidor, e a conta de e-mail e senha só existe no servidor desta instalação.
-                    Esta versão standalone se conecta a uma API HacingHub que você controla; o app
-                    chama /api na origem informada.
+                    Você já está no HacingHub Cloud — a maioria das pessoas não precisa mexer
+                    aqui. Este campo só serve para quem hospeda o próprio servidor HacingHub
+                    (self-hosted): a nuvem não depende dele nem do CLI. A conta de e-mail e senha
+                    só existe no servidor desta instalação; o app chama /api na origem informada.
                   </div>
                 </div>
               </details>

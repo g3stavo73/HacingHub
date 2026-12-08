@@ -21,6 +21,7 @@ import {
   UserRound,
 } from 'lucide-react';
 import type { ApiKeyView, AuthProvidersView, SettingsView } from '@hacinghub/shared';
+import { DEFAULT_TEAM_INSTRUCTIONS } from '@hacinghub/shared';
 import { api, getApiBase } from '../api';
 import { useAuth, usePlatform, useToast } from '../store';
 import { Badge, CopyButton, EmptyState, ErrorBanner, Field, Modal, PageHead, Spinner, UserAvatar } from '../components/ui';
@@ -54,6 +55,9 @@ interface SettingsForm {
   webSearchUrl: string;
   webSearchKey: string;
   retentionDays: string;
+  teamInstructions: string;
+  terminalThinkingEnabled: boolean;
+  terminalThinkingRequireInvestigation: boolean;
 }
 
 const CATEGORIES = [
@@ -61,6 +65,7 @@ const CATEGORIES = [
   { id: 'theme', label: 'Theme', icon: Palette },
   { id: 'language', label: 'Language', icon: Languages },
   { id: 'notifications', label: 'Notifications', icon: Bell },
+  { id: 'agents', label: 'Agent behavior', icon: BrainCircuit },
   { id: 'websearch', label: 'Web search', icon: Globe },
   { id: 'runtime', label: 'Runtime services', icon: Server },
   { id: 'apikeys', label: 'API access', icon: KeyRound },
@@ -221,6 +226,113 @@ function NotificationsCard({
 }
 
 /**
+ * How agents behave as a team and how they use the terminal. These are real
+ * server settings: they are injected into every agent run's system prompt.
+ * The team-instructions editor shows the built-in rules when nothing custom
+ * was saved; saving an empty field restores the built-in rules.
+ */
+function AgentBehaviorCard({
+  teamInstructions,
+  terminalThinkingEnabled,
+  terminalThinkingRequireInvestigation,
+  onTeamInstructions,
+  onTerminalThinkingEnabled,
+  onTerminalThinkingRequireInvestigation,
+}: {
+  teamInstructions: string;
+  terminalThinkingEnabled: boolean;
+  terminalThinkingRequireInvestigation: boolean;
+  onTeamInstructions: (value: string) => void;
+  onTerminalThinkingEnabled: (value: boolean) => void;
+  onTerminalThinkingRequireInvestigation: (value: boolean) => void;
+}) {
+  return (
+    <div className="card" id="settings-agents">
+      <div className="card-head">
+        <h3>
+          <BrainCircuit size={14} style={{ verticalAlign: -2, marginRight: 6 }} /> Agent behavior
+        </h3>
+        <Badge tone={terminalThinkingEnabled ? 'accent' : 'neutral'}>
+          {terminalThinkingEnabled ? 'thinking loop on' : 'thinking loop off'}
+        </Badge>
+      </div>
+      <div className="card-body col" style={{ gap: 13 }}>
+        <Field
+          label="Team instructions"
+          hint="rules for agents working together — role boundaries, turn-taking, no redundant corrections, no silent overwrites"
+        >
+          <textarea
+            className="textarea"
+            rows={9}
+            value={teamInstructions}
+            onChange={(event) => onTeamInstructions(event.target.value)}
+            aria-label="Team instructions"
+          />
+        </Field>
+        <div className="row" style={{ gap: 8 }}>
+          <button
+            className="btn btn-sm"
+            type="button"
+            onClick={() => onTeamInstructions(DEFAULT_TEAM_INSTRUCTIONS)}
+          >
+            Reset to default rules
+          </button>
+          <button
+            className="btn btn-sm btn-ghost"
+            type="button"
+            onClick={() => onTeamInstructions('')}
+            title="Clearing the field restores the built-in rules on the next load"
+          >
+            Clear (use built-in rules)
+          </button>
+        </div>
+        <div className="divider" />
+        <label className="settings-toggle-row">
+          <span className="grow" style={{ minWidth: 0 }}>
+            <span className="small strong" style={{ display: 'block' }}>
+              Terminal thinking loop
+            </span>
+            <span className="tiny dim">
+              When an agent uses the terminal it must think first, run the command, then reflect
+              on the output before the next step — never emit code without thinking.
+            </span>
+          </span>
+          <input
+            type="checkbox"
+            checked={terminalThinkingEnabled}
+            onChange={(event) => onTerminalThinkingEnabled(event.target.checked)}
+            aria-label="Terminal thinking loop"
+          />
+        </label>
+        <label className="settings-toggle-row">
+          <span className="grow" style={{ minWidth: 0 }}>
+            <span className="small strong" style={{ display: 'block' }}>
+              Require investigation before coding
+            </span>
+            <span className="tiny dim">
+              Forbids writing or modifying code until the agent has gathered evidence: read the
+              relevant files, check the current state, run diagnostics first.
+            </span>
+          </span>
+          <input
+            type="checkbox"
+            checked={terminalThinkingRequireInvestigation}
+            disabled={!terminalThinkingEnabled}
+            onChange={(event) => onTerminalThinkingRequireInvestigation(event.target.checked)}
+            aria-label="Require investigation before coding"
+          />
+        </label>
+        <p className="tiny dim">
+          These settings change what agents are told in their system prompt. They steer the model
+          but cannot force it to reason — terminal commands still need your approval when the tool
+          requires it.
+        </p>
+      </div>
+    </div>
+  );
+}
+
+/**
  * Appearance, language and notifications live on this device, so they are
  * editable without a server — unlike the server settings below.
  */
@@ -305,6 +417,9 @@ export function Settings() {
         webSearchUrl: settings.webSearch.url,
         webSearchKey: '',
         retentionDays: String(settings.retentionDays),
+        teamInstructions: settings.teamInstructions || DEFAULT_TEAM_INSTRUCTIONS,
+        terminalThinkingEnabled: settings.terminalThinking.enabled,
+        terminalThinkingRequireInvestigation: settings.terminalThinking.requireInvestigation,
       });
       setKeys(keyList);
       applyThemeChoice(settings.theme, getStoredAccent() ?? 'mint');
@@ -356,6 +471,11 @@ export function Settings() {
         theme: form.theme,
         defaultModelRecordId: form.defaultModelRecordId || null,
         retentionDays: Number(form.retentionDays) || 30,
+        teamInstructions: form.teamInstructions,
+        terminalThinking: {
+          enabled: form.terminalThinkingEnabled,
+          requireInvestigation: form.terminalThinkingRequireInvestigation,
+        },
         webSearch: {
           kind: form.webSearchKind,
           url: form.webSearchUrl || undefined,
@@ -371,6 +491,9 @@ export function Settings() {
               webSearchKey: '',
               webSearchUrl: updated.webSearch.url,
               webSearchKind: updated.webSearch.kind,
+              teamInstructions: updated.teamInstructions || DEFAULT_TEAM_INSTRUCTIONS,
+              terminalThinkingEnabled: updated.terminalThinking.enabled,
+              terminalThinkingRequireInvestigation: updated.terminalThinking.requireInvestigation,
             }
           : current,
       );
@@ -952,6 +1075,19 @@ export function Settings() {
               setForm({ ...form, notifications: next });
               storeNotifications(next);
             }}
+          />
+
+          <AgentBehaviorCard
+            teamInstructions={form.teamInstructions}
+            terminalThinkingEnabled={form.terminalThinkingEnabled}
+            terminalThinkingRequireInvestigation={form.terminalThinkingRequireInvestigation}
+            onTeamInstructions={(value) => setForm({ ...form, teamInstructions: value })}
+            onTerminalThinkingEnabled={(value) =>
+              setForm({ ...form, terminalThinkingEnabled: value })
+            }
+            onTerminalThinkingRequireInvestigation={(value) =>
+              setForm({ ...form, terminalThinkingRequireInvestigation: value })
+            }
           />
 
           <div className="card" id="settings-websearch">

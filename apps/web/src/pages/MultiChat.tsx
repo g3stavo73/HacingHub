@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Archive,
   ArchiveRestore,
   ArrowDown,
   Bot,
-  Columns3,
   Copy,
   MessageSquarePlus,
   MessagesSquare,
@@ -18,7 +17,6 @@ import {
   Trash2,
   TriangleAlert,
   User,
-  Users,
 } from 'lucide-react';
 import type {
   ConversationDetail,
@@ -51,6 +49,7 @@ export function MultiChat() {
   const { models, providers, refreshModels } = usePlatform();
   const { push } = useToast();
   const { user } = useAuth();
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const selectedId = searchParams.get('c');
   const [conversations, setConversations] = useState<ConversationView[]>([]);
@@ -680,16 +679,27 @@ export function MultiChat() {
 
               <div className="chat-composer">
                 <div className="composer-box">
-                  <div className="ws-mode-tabs" role="tablist" aria-label="Workspace mode">
-                    <span className="ws-mode-tab active" role="tab" aria-selected="true">
-                      <MessagesSquare size={13} /> Chat
-                    </span>
-                    <Link className="ws-mode-tab" to="/compare" role="tab" aria-selected="false">
-                      <Columns3 size={13} /> Compare
-                    </Link>
-                    <Link className="ws-mode-tab" to="/orchestrate" role="tab" aria-selected="false">
-                      <Users size={13} /> Collaboration
-                    </Link>
+                  {/* 0.6.0: Compare and Collaborate are modes of this
+                      composer, not top-level tabs — a picker, so the chat
+                      stays the one clear action here. */}
+                  <div className="ws-mode-picker">
+                    <label className="tiny dim" htmlFor="chat-mode">
+                      Mode
+                    </label>
+                    <select
+                      id="chat-mode"
+                      className="select"
+                      value="chat"
+                      onChange={(event) => {
+                        if (event.target.value === 'compare') navigate('/compare');
+                        else if (event.target.value === 'orchestrate') navigate('/orchestrate');
+                      }}
+                      aria-label="Workspace mode"
+                    >
+                      <option value="chat">Chat — one model, one thread</option>
+                      <option value="compare">Compare — one prompt, many models</option>
+                      <option value="orchestrate">Collaborate — a team of agents</option>
+                    </select>
                   </div>
                   <textarea
                     ref={composerRef}

@@ -12,12 +12,18 @@ import {
   Send,
   Sparkles,
   TerminalSquare,
-  Users,
   Workflow,
   Wrench,
 } from 'lucide-react';
 import type { ComparisonView, ConversationView, OrchestrationRunView } from '@hacinghub/shared';
 import { api } from '../api';
+import {
+  appendDemoExchange,
+  clearDemoThread,
+  loadDemoThread,
+  saveDemoThread,
+  type DemoMessage,
+} from '../demo';
 import { useAuth, usePlatform } from '../store';
 import { getStoredLanguage, type LanguageChoice } from '../lib/theme';
 import { Badge, ErrorBanner, Stat, StatusBadge } from '../components/ui';
@@ -64,7 +70,9 @@ const EXPERIENCES = [
 // "Providers & models" section below, so they are not repeated here.
 const CAPABILITIES = [
   {
-    to: '/integrations',
+    // 0.6.0: the standalone Integrations page is gone — integrations live
+    // in Agent Tools now (?section=integrations).
+    to: '/tools?section=integrations',
     icon: Blocks,
     title: 'Integrations',
     description: 'HTTP services, MCP servers, external agents and installed CLI tools.',
@@ -122,6 +130,12 @@ export function Dashboard() {
   const [heroModelId, setHeroModelId] = useState('');
   const [heroBusy, setHeroBusy] = useState(false);
   const [heroError, setHeroError] = useState<unknown>(null);
+  // Demo mode: with no server connected there is no hosted API, so the
+  // hero composer answers with canned demo replies in this browser only
+  // (see ../demo.ts). The thread is per-browser localStorage, never synced
+  // and never sent anywhere. Hidden again the moment a server connects.
+  const demoMode = !serverConnected;
+  const [demoThread, setDemoThread] = useState<DemoMessage[]>(() => loadDemoThread());
   const heroModel = heroModelId || enabledModels[0]?.id || '';
   const heroModelView = enabledModels.find((model) => model.id === heroModel);
   // First run: no providers (or providers but no models) means nothing can
@@ -136,7 +150,17 @@ export function Dashboard() {
     serverConnected && credentialedProviders > 0 && enabledModels.length > 0;
 
   const sendHero = async () => {
-    if (!heroPrompt.trim() || heroBusy || !serverConnected || !heroModel) return;
+    if (!heroPrompt.trim() || heroBusy) return;
+    // Demo mode: no server, no real model — answer with a canned reply in
+    // this browser and keep the thread under the composer.
+    if (demoMode) {
+      const next = appendDemoExchange(demoThread, heroPrompt);
+      setDemoThread(next);
+      saveDemoThread(next);
+      setHeroPrompt('');
+      return;
+    }
+    if (!serverConnected || !heroModel) return;
     setHeroBusy(true);
     setHeroError(null);
     try {
@@ -193,16 +217,26 @@ export function Dashboard() {
           providers and models you connect.
         </p>
         <div className="ws-hero-composer card">
-          <div className="ws-mode-tabs" role="tablist" aria-label="Workspace mode">
-            <span className="ws-mode-tab active" role="tab" aria-selected="true">
-              <MessagesSquare size={13} /> Chat
-            </span>
-            <Link className="ws-mode-tab" to="/compare" role="tab" aria-selected="false">
-              <Columns3 size={13} /> Compare
-            </Link>
-            <Link className="ws-mode-tab" to="/orchestrate" role="tab" aria-selected="false">
-              <Users size={13} /> Collaborate
-            </Link>
+          {/* 0.6.0: Compare and Collaborate are modes of this composer, not
+              top-level tabs — a picker, so the hero stays one clear action. */}
+          <div className="ws-mode-picker">
+            <label className="tiny dim" htmlFor="hero-mode">
+              Mode
+            </label>
+            <select
+              id="hero-mode"
+              className="select"
+              value="chat"
+              onChange={(event) => {
+                if (event.target.value === 'compare') navigate('/compare');
+                else if (event.target.value === 'orchestrate') navigate('/orchestrate');
+              }}
+              aria-label="Workspace mode"
+            >
+              <option value="chat">Chat — one model, one thread</option>
+              <option value="compare">Compare — one prompt, many models</option>
+              <option value="orchestrate">Collaborate — a team of agents</option>
+            </select>
           </div>
           <textarea
             className="ws-hero-input"
@@ -210,49 +244,52 @@ export function Dashboard() {
             onChange={(event) => setHeroPrompt(event.target.value)}
             onKeyDown={onHeroKey}
             placeholder={
-              !serverConnected
-                ? 'Connect a server below to start chatting'
+              demoMode
+                ? 'Try the demo — runs in your browser, no server needed'
                 : enabledModels.length
                   ? `Ask ${heroModelView?.displayName ?? 'a model'} anything — Enter to send, Shift+Enter for a new line`
                   : 'Add a provider and model first'
             }
-            disabled={!serverConnected || !enabledModels.length || heroBusy}
+            disabled={heroBusy || (serverConnected && !enabledModels.length)}
             rows={2}
             aria-label="Ask HacingHub"
           />
           <div className="ws-hero-foot">
-            <span className="ws-model-pill" title={heroModelView ? `${heroModelView.providerName} · ${heroModelView.displayName}` : 'No model available'}>
-              {heroModelView && (
+            <span className="ws-model-pill" title={demoMode ? 'Demo mode — canned replies, no real model' : heroModelView ? `${heroModelView.providerName} · ${heroModelView.displayName}` : 'No model available'}>
+              {demoMode ? (
+                <span className="tiny dim">Demo · canned replies, no real model</span>
+              ) : heroModelView ? (
                 <ProviderLogo
                   kind={heroModelView.providerKind}
                   modelId={heroModelView.modelId}
                   displayName={heroModelView.displayName}
                   size={16}
                 />
-              )}
-              {enabledModels.length ? (
-                <select
-                  className="select"
-                  value={heroModel}
-                  onChange={(event) => setHeroModelId(event.target.value)}
-                  aria-label="Model for the new conversation"
-                  disabled={!serverConnected || heroBusy}
-                >
-                  {enabledModels.map((model) => (
-                    <option key={model.id} value={model.id}>
-                      {model.providerName} / {model.displayName}
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <span className="tiny dim">No models yet</span>
-              )}
+              ) : null}
+              {!demoMode &&
+                (enabledModels.length ? (
+                  <select
+                    className="select"
+                    value={heroModel}
+                    onChange={(event) => setHeroModelId(event.target.value)}
+                    aria-label="Model for the new conversation"
+                    disabled={!serverConnected || heroBusy}
+                  >
+                    {enabledModels.map((model) => (
+                      <option key={model.id} value={model.id}>
+                        {model.providerName} / {model.displayName}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <span className="tiny dim">No models yet</span>
+                ))}
             </span>
             <button
               className="btn btn-primary"
               type="button"
               onClick={() => void sendHero()}
-              disabled={!heroPrompt.trim() || heroBusy || !serverConnected || !heroModel}
+              disabled={!heroPrompt.trim() || heroBusy || (serverConnected && !heroModel)}
             >
               {heroBusy ? <span className="spinner" /> : <Send size={13} />} Ask
             </button>
@@ -263,6 +300,51 @@ export function Dashboard() {
             <ErrorBanner error={heroError} onRetry={() => void sendHero()} />
           </div>
         ) : null}
+        {demoMode && demoThread.length > 0 && (
+          <section className="card card-pad ws-demo-thread" aria-label="Demo thread">
+            <div className="card-head">
+              <h3>
+                <Sparkles size={14} className="accent-text" /> Demo thread
+              </h3>
+              <Badge tone="blue" dot>
+                Demo
+              </Badge>
+            </div>
+            <p className="tiny muted" style={{ marginBottom: 10 }}>
+              This demo runs in your browser with no server needed — replies are canned, not
+              real model output, and this thread stays on this device only. For real models,
+              connect your own server (optional, self-hosted) or HacingHub Cloud once its
+              hosted API is deployed.
+            </p>
+            <div className="card-body col" style={{ gap: 10, padding: 0 }}>
+              {demoThread.map((message, index) => (
+                <div key={`${message.at}-${index}`} className="demo-message">
+                  <span className="tiny dim">
+                    {message.role === 'user' ? 'You' : 'Demo'} · {timeAgo(new Date(message.at).toISOString())}
+                  </span>
+                  <span className="small" style={{ whiteSpace: 'pre-wrap' }}>
+                    {message.content}
+                  </span>
+                </div>
+              ))}
+            </div>
+            <div className="row wrap" style={{ gap: 9, marginTop: 12 }}>
+              <a className="btn btn-sm btn-primary" href="#connect-server">
+                <Plug size={12} /> Connect a server for real models
+              </a>
+              <button
+                className="btn btn-sm"
+                type="button"
+                onClick={() => {
+                  clearDemoThread();
+                  setDemoThread([]);
+                }}
+              >
+                Clear demo thread
+              </button>
+            </div>
+          </section>
+        )}
       </section>
 
       {showOnboarding && (
@@ -285,10 +367,15 @@ export function Dashboard() {
 
       {!serverConnected && (
         <>
-          <ServerConnect />
+          <div id="connect-server">
+            <ServerConnect />
+          </div>
           <p className="tiny muted ws-server-note">
-            Connect a server to unlock chats, comparisons, orchestration, providers and models —
-            this page fills in once a server is connected.
+            You&apos;re on HacingHub Cloud — the demo above runs in your browser with no
+            server needed. Real models need a server connection: connect your own server
+            above (optional, only if you self-host HacingHub) or wait for HacingHub
+            Cloud&apos;s hosted API. Chats, comparisons and orchestration with real models
+            do not run here yet without a server.
           </p>
         </>
       )}
@@ -559,7 +646,7 @@ export function Dashboard() {
                   Providers &amp; models
                 </div>
                 <div className="tiny dim">
-                  What this server can reach — credentials and models live on the Providers page.
+                  What HacingHub Cloud can reach — credentials and models live on the Providers page.
                 </div>
               </div>
               <Link className="btn btn-sm btn-ghost" to="/providers">
