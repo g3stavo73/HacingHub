@@ -681,6 +681,99 @@
   padding: 14px;
 }
 
+.infra-summary-attention {
+  color: var(--warn);
+}
+
+/* One compact summary line: the group headers already carry per-status
+ * counts, so the old three stat cards were redundant. */
+.infra-summary-line {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: baseline;
+  font-size: 12.5px;
+  color: var(--muted);
+  margin-bottom: 12px;
+}
+
+.infra-summary-line strong {
+  color: var(--text);
+  font-weight: 650;
+}
+
+/* The single collapsible "How connections work" explainer. */
+.infra-howto {
+  margin-bottom: 16px;
+}
+
+/* Guided setup wizard: step progress in the add-provider modal. */
+.infra-wizard {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.infra-wizard-step {
+  flex: 1;
+  min-width: 130px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--bg-soft);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm);
+  padding: 7px 10px;
+  font-size: 11.5px;
+  color: var(--dim);
+}
+
+.infra-wizard-step.current {
+  border-color: var(--accent);
+  color: var(--text);
+  font-weight: 650;
+}
+
+.infra-wizard-step.done {
+  color: var(--muted);
+}
+
+.infra-wizard-num {
+  flex: none;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  background: var(--panel-3);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+}
+
+.infra-wizard-step.current .infra-wizard-num {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.infra-wizard-step.done .infra-wizard-num {
+  background: var(--ok);
+  color: var(--panel);
+}
+
+/* List-card test line: short status only, never a URL or raw detail. */
+.infra-test-line {
+  line-height: 1.45;
+}
+
+/* "What to do next" line under a test result, in the detail view and
+ * in step 3 of the add flow. */
+.infra-test-next {
+  color: var(--muted);
+  line-height: 1.5;
+}
+
 @media (max-width: 960px) {
   .infra-split {
     grid-template-columns: 1fr;
