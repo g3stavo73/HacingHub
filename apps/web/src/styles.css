@@ -1978,7 +1978,10 @@ textarea:focus-visible {
   .run-layout { grid-template-columns: 1fr; }
   .run-list { max-height: 240px; }
   .login-wrap { grid-template-columns: 1fr; }
-  .login-art { display: none; }
+  .login-art { padding: 26px 22px 6px; gap: 14px; justify-content: flex-start; border-right: none; }
+  .login-art h1 { font-size: 30px; }
+  .login-art p { font-size: 14px; }
+  .login-art .login-features, .login-art .row.tiny { display: none; }
   .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; }
   .form-grid { grid-template-columns: 1fr; }
 }
