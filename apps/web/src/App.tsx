@@ -3,7 +3,7 @@ import { BrowserRouter, HashRouter, Navigate, Route, Routes, useLocation } from 
 import type { SettingsView } from '@hacinghub/shared';
 import { api } from './api';
 import { AuthProvider, PlatformProvider, ToastProvider, useAuth } from './store';
-import { applyTheme } from './lib/theme';
+import { applyThemeChoice, getStoredAccent, getStoredTheme } from './lib/theme';
 import { Layout } from './components/Layout';
 import { Login } from './pages/Login';
 import { Dashboard } from './pages/Dashboard';
@@ -47,21 +47,53 @@ function Splash() {
 
 function ThemeSync() {
   const { user } = useAuth();
+  // Reconciliation: an explicitly stored choice on this device wins, so a
+  // theme picked on the login page is never wiped by the logged-out
+  // default. When signed in, a stored local choice is pushed to the server
+  // when it differs; only when no local choice exists does the server
+  // theme (then 'light') apply, and it is remembered locally.
   useEffect(() => {
-    if (!user) {
-      applyTheme('light');
-      return;
+    const storedTheme = getStoredTheme();
+    const storedAccent = getStoredAccent() ?? 'mint';
+    if (storedTheme) {
+      applyThemeChoice(storedTheme, storedAccent);
+    } else {
+      applyThemeChoice('light', storedAccent);
     }
+    if (!user) return;
     let cancelled = false;
     void api<SettingsView>('/settings')
       .then((settings) => {
-        if (!cancelled) applyTheme(settings.theme);
+        if (cancelled) return;
+        if (storedTheme) {
+          if (settings.theme !== storedTheme) {
+            void api<SettingsView>('/settings', {
+              method: 'PUT',
+              body: { theme: storedTheme },
+            }).catch(() => undefined);
+          }
+          applyThemeChoice(storedTheme, storedAccent);
+        } else {
+          applyThemeChoice(settings.theme, storedAccent);
+        }
       })
       .catch(() => undefined);
     return () => {
       cancelled = true;
     };
   }, [user]);
+
+  // A 'system' choice follows the OS while the app is open.
+  useEffect(() => {
+    const media = window.matchMedia('(prefers-color-scheme: light)');
+    const handler = () => {
+      if (getStoredTheme() === 'system') {
+        applyThemeChoice('system', getStoredAccent() ?? 'mint');
+      }
+    };
+    media.addEventListener('change', handler);
+    return () => media.removeEventListener('change', handler);
+  }, []);
   return null;
 }
 
