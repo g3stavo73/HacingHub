@@ -8,6 +8,8 @@ import {
   CheckCircle2,
   CloudCog,
   Command,
+  ExternalLink,
+  Github,
   KeyRound,
   Loader2,
   Pencil,
@@ -29,7 +31,7 @@ import type {
   IntegrationRunView,
   IntegrationView,
 } from '@hacinghub/shared';
-import { api } from '../api';
+import { ApiError, api, hasServer } from '../api';
 import { useToast } from '../store';
 import { Badge, EmptyState, ErrorBanner, Field, Modal, PageHead, StatusBadge } from '../components/ui';
 import { formatMs, timeAgo } from '../lib/format';
@@ -74,6 +76,50 @@ const EMPTY_FORM: IntegrationForm = {
 
 type KindFilter = 'all' | IntegrationKind;
 
+/** GET /github/status shape (see apps/api/src/routes/githubApp.ts). */
+interface GitHubInstallationView {
+  id: number;
+  account: string;
+  targetType: string;
+  repositorySelection: string;
+  appSlug: string;
+}
+
+interface GitHubAppStatus {
+  configured: boolean;
+  slug: string;
+  appId: number | null;
+  installUrl: string;
+  writeEnabled: boolean;
+  allowAllUsers: boolean;
+  userGithubLogin: string | null;
+  installations: GitHubInstallationView[];
+  error: string | null;
+}
+
+/** POST /github/test shape; fields beyond `ok` are optional. */
+interface GitHubAppTestResult {
+  ok: boolean;
+  detail?: string;
+  message?: string;
+  latencyMs?: number;
+  installation?: { id: number; account: string };
+  permissions?: Record<string, string>;
+  expiresAt?: string;
+}
+
+/** The platform GitHub App. These are the App's known facts; the live
+ * status endpoint is the source of truth whenever a server answers. */
+const GITHUB_APP_SLUG = 'hacinghub';
+const GITHUB_APP_ID = 6101774;
+const GITHUB_APP_INSTALL_URL = 'https://github.com/apps/hacinghub';
+const GITHUB_APP_PERMISSIONS: Array<{ scope: string; access: string }> = [
+  { scope: 'Contents', access: 'read/write' },
+  { scope: 'Issues', access: 'read/write' },
+  { scope: 'Pull requests', access: 'read/write' },
+  { scope: 'Metadata', access: 'read-only' },
+];
+
 export function Integrations() {
   const { push } = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -96,6 +142,13 @@ export function Integrations() {
   const [executing, setExecuting] = useState(false);
   const [kindFilter, setKindFilter] = useState<KindFilter>('all');
   const [query, setQuery] = useState('');
+  // Platform GitHub App (separate from user-created integrations below).
+  const serverConnected = hasServer();
+  const [githubStatus, setGithubStatus] = useState<GitHubAppStatus | null>(null);
+  const [githubLoading, setGithubLoading] = useState(false);
+  const [githubLoadError, setGithubLoadError] = useState<string | null>(null);
+  const [githubTest, setGithubTest] = useState<{ ok: boolean; detail: string; viaStatusFallback: boolean } | null>(null);
+  const [githubTesting, setGithubTesting] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -119,6 +172,82 @@ export function Integrations() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  const loadGitHubStatus = useCallback(async () => {
+    if (!hasServer()) return;
+    setGithubLoading(true);
+    try {
+      const status = await api<GitHubAppStatus>('/github/status');
+      setGithubStatus(status);
+      setGithubLoadError(null);
+    } catch (caught) {
+      setGithubStatus(null);
+      setGithubLoadError(caught instanceof Error ? caught.message : String(caught));
+    } finally {
+      setGithubLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadGitHubStatus();
+  }, [loadGitHubStatus]);
+
+  const testGitHubApp = async () => {
+    if (!hasServer()) return;
+    setGithubTesting(true);
+    try {
+      const result = await api<GitHubAppTestResult>('/github/test', { method: 'POST' });
+      const extras: string[] = [];
+      if (result.installation) extras.push(`installation ${result.installation.account} (#${result.installation.id})`);
+      if (result.permissions) {
+        extras.push(`permissions: ${Object.entries(result.permissions).map(([scope, access]) => `${scope} ${access}`).join(', ')}`);
+      }
+      if (result.expiresAt) extras.push(`token expires ${result.expiresAt}`);
+      setGithubTest({
+        ok: result.ok,
+        detail:
+          result.detail ??
+          result.message ??
+          (result.ok
+            ? `Connection test passed${extras.length ? ` — ${extras.join(' · ')}.` : '.'}`
+            : 'Connection test failed.'),
+        viaStatusFallback: false,
+      });
+    } catch (caught) {
+      // POST /github/test is being added separately; older servers answer
+      // 404. Fall back to the status endpoint instead of reporting a
+      // failure for an endpoint that does not exist yet.
+      if (caught instanceof ApiError && caught.status === 404) {
+        try {
+          const status = await api<GitHubAppStatus>('/github/status');
+          setGithubStatus(status);
+          setGithubLoadError(null);
+          setGithubTest({
+            ok: status.configured && !status.error,
+            detail: status.error
+              ?? (status.configured
+                ? `App is configured${status.installations.length ? ` with ${status.installations.length} installation(s)` : ' with no installations listed'}.`
+                : 'App is not configured on this server.'),
+            viaStatusFallback: true,
+          });
+        } catch (fallbackCaught) {
+          setGithubTest({
+            ok: false,
+            detail: fallbackCaught instanceof Error ? fallbackCaught.message : String(fallbackCaught),
+            viaStatusFallback: true,
+          });
+        }
+      } else {
+        setGithubTest({
+          ok: false,
+          detail: caught instanceof Error ? caught.message : String(caught),
+          viaStatusFallback: false,
+        });
+      }
+    } finally {
+      setGithubTesting(false);
+    }
+  };
 
   useEffect(() => {
     if (searchParams.get('new') === '1') {
@@ -363,6 +492,122 @@ export function Integrations() {
         registered integration that was never tested, or whose last test failed, is shown as such and
         must not be treated as working. Credentials stay encrypted and are never returned to the browser.
       </div>
+
+      <section className="card" style={{ marginBottom: 16 }} aria-label="GitHub App">
+        <div className="card-head">
+          <h3>
+            <Github size={15} style={{ display: 'inline', verticalAlign: '-2px', marginRight: 6 }} />
+            GitHub App · HacingHub
+          </h3>
+          {!serverConnected ? (
+            <Badge tone="neutral">no server connected</Badge>
+          ) : githubLoading ? (
+            <Badge tone="neutral">checking…</Badge>
+          ) : githubStatus ? (
+            <Badge tone={githubStatus.configured ? 'ok' : 'warn'} dot>
+              {githubStatus.configured ? 'configured' : 'not configured'}
+            </Badge>
+          ) : (
+            <Badge tone="danger">status unavailable</Badge>
+          )}
+        </div>
+        <div className="card-body col" style={{ gap: 12 }}>
+          <div className="tiny muted">
+            The platform-managed GitHub App — separate from the user-created integrations
+            below. Agents reach GitHub repositories through it. Like any integration here,
+            it is only operational after a successful connection test.
+          </div>
+          {!serverConnected && (
+            <div className="tiny muted">
+              No HacingHub server is connected, so the App status cannot be checked from
+              this standalone build. Connect a server to see whether the App is configured
+              and installed — nothing here is operational until then.
+            </div>
+          )}
+          {serverConnected && githubLoadError && (
+            <div className="tiny" style={{ color: 'var(--danger)' }}>
+              Could not load the GitHub App status: {githubLoadError}
+            </div>
+          )}
+          {serverConnected && githubLoading && (
+            <div className="skeleton" style={{ height: 64 }} />
+          )}
+          <div className="chip-list">
+            <Badge tone="blue">slug: {githubStatus?.slug ?? GITHUB_APP_SLUG}</Badge>
+            <Badge tone="blue">App ID: {githubStatus?.appId ?? GITHUB_APP_ID}</Badge>
+            <Badge tone={githubStatus ? (githubStatus.writeEnabled ? 'ok' : 'neutral') : 'neutral'}>
+              writes {githubStatus ? (githubStatus.writeEnabled ? 'enabled' : 'disabled') : 'unknown'}
+            </Badge>
+            {githubStatus?.userGithubLogin && (
+              <Badge tone="neutral">signed in as {githubStatus.userGithubLogin}</Badge>
+            )}
+          </div>
+          {serverConnected && githubStatus && (
+            <div>
+              <div className="small strong" style={{ marginBottom: 6 }}>Installations</div>
+              {githubStatus.error && (
+                <div className="tiny" style={{ color: 'var(--danger)', marginBottom: 6 }}>
+                  {githubStatus.error}
+                </div>
+              )}
+              {githubStatus.installations.length ? (
+                <div className="col" style={{ gap: 6 }}>
+                  {githubStatus.installations.map((installation) => (
+                    <div className="row" key={installation.id} style={{ gap: 8 }}>
+                      <Github size={13} className="dim" style={{ flex: 'none' }} />
+                      <span className="small strong">{installation.account}</span>
+                      <span className="tiny dim">
+                        installation #{installation.id} · {installation.targetType} · {installation.repositorySelection}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <span className="tiny muted">No installations listed for this server.</span>
+              )}
+            </div>
+          )}
+          <div>
+            <div className="small strong" style={{ marginBottom: 6 }}>App&rsquo;s configured permissions</div>
+            <div className="chip-list">
+              {GITHUB_APP_PERMISSIONS.map((permission) => (
+                <Badge key={permission.scope} tone={permission.access === 'read-only' ? 'neutral' : 'blue'}>
+                  {permission.scope} · {permission.access}
+                </Badge>
+              ))}
+            </div>
+          </div>
+          <div className="row-between" style={{ alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+            <a className="btn btn-sm" href={GITHUB_APP_INSTALL_URL} target="_blank" rel="noreferrer">
+              <ExternalLink size={12} /> Install the App
+            </a>
+            <div className="row" style={{ gap: 8, alignItems: 'center' }}>
+              {githubTest ? (
+                <Badge tone={githubTest.ok ? 'ok' : 'danger'} dot>
+                  {githubTest.ok ? 'test passed' : 'test failed'}
+                </Badge>
+              ) : (
+                <Badge tone="warn">never tested</Badge>
+              )}
+              <button
+                className="btn btn-sm"
+                onClick={() => void testGitHubApp()}
+                disabled={!serverConnected || githubTesting}
+                title={serverConnected ? undefined : 'Connect a server first'}
+              >
+                {githubTesting ? <Loader2 size={12} className="spin" /> : <Activity size={12} />} Test connection
+              </button>
+            </div>
+          </div>
+          {githubTest && (
+            <div className="tiny muted">
+              {githubTest.detail}
+              {githubTest.viaStatusFallback &&
+                ' (Derived from /github/status — the dedicated test endpoint is not on this server yet.)'}
+            </div>
+          )}
+        </div>
+      </section>
 
       <div className="integration-layout">
         <section className="col" style={{ gap: 12 }}>
