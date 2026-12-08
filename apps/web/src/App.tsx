@@ -49,7 +49,7 @@ function ThemeSync() {
   const { user } = useAuth();
   useEffect(() => {
     if (!user) {
-      applyTheme('dark');
+      applyTheme('light');
       return;
     }
     let cancelled = false;
