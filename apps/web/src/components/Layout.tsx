@@ -4,75 +4,108 @@ import {
   BarChart3,
   Blocks,
   Boxes,
-  Columns3,
+  Building2,
+  ChevronRight,
   Command,
   HelpCircle,
   LayoutDashboard,
   LogOut,
   Menu,
   MessagesSquare,
+  PanelLeft,
   Plug,
+  Plus,
   Search,
   Settings,
-  Sparkles,
+  Swords,
   TerminalSquare,
-  Wrench,
+  User,
   Workflow,
+  Wrench,
   X,
 } from 'lucide-react';
 import { useAuth, usePlatform, useToast } from '../store';
-import { initials } from '../lib/format';
+import { initials, timeAgo } from '../lib/format';
 import { CommandPalette } from './CommandPalette';
 import { KeyboardShortcuts } from './KeyboardShortcuts';
 import { UserAvatar } from './ui';
 
-const NAV = [
+interface NavItemDef {
+  to: string;
+  hash?: string;
+  label: string;
+  icon: typeof LayoutDashboard;
+}
+
+interface NavGroupDef {
+  label: string;
+  items: NavItemDef[];
+}
+
+/** Spec section 5 navigation: Workspace / Infrastructure / Management. */
+const NAV: NavGroupDef[] = [
   {
     label: 'Workspace',
     items: [
-      { to: '/', label: 'Overview', icon: LayoutDashboard, end: true },
+      { to: '/', label: 'Overview', icon: LayoutDashboard },
       { to: '/chat', label: 'Multi-chat', icon: MessagesSquare },
-      { to: '/compare', label: 'Comparison', icon: Columns3 },
-    ],
-  },
-  {
-    label: 'Compose',
-    items: [
+      { to: '/compare', label: 'Arena', icon: Swords },
       { to: '/orchestrate', label: 'Orchestration', icon: Workflow },
       { to: '/systems', label: 'Customized', icon: Boxes },
-      { to: '/tools', label: 'Agent tools', icon: Wrench },
     ],
   },
   {
-    label: 'Connect',
+    label: 'Infrastructure',
     items: [
       { to: '/providers', label: 'Providers', icon: Plug },
-      { to: '/integrations', label: 'Integrations', icon: Blocks },
-      { to: '/terminal', label: 'Terminal', icon: TerminalSquare },
+      { to: '/integrations', label: 'AI Integrations', icon: Blocks },
+      { to: '/tools', label: 'Agent Tools', icon: Wrench },
+      { to: '/terminal', label: 'Agent Terminal', icon: TerminalSquare },
     ],
   },
   {
-    label: 'Platform',
+    label: 'Management',
     items: [
-      { to: '/usage', label: 'Usage & cost', icon: BarChart3 },
+      { to: '/usage', label: 'Usage and Analytics', icon: BarChart3 },
       { to: '/settings', label: 'Settings', icon: Settings },
+      { to: '/settings', hash: '#account', label: 'Account', icon: User },
+      { to: '/settings', hash: '#workspace', label: 'Workspace Management', icon: Building2 },
     ],
   },
 ];
 
-function sectionFor(pathname: string): string {
-  if (pathname === '/') return 'Overview';
-  if (pathname.startsWith('/chat')) return 'Multi-chat';
-  if (pathname.startsWith('/compare')) return 'Comparison';
-  if (pathname.startsWith('/orchestrate')) return 'Orchestration';
-  if (pathname.startsWith('/systems')) return 'Customized';
-  if (pathname.startsWith('/tools')) return 'Agent tools';
-  if (pathname.startsWith('/providers')) return 'Providers';
-  if (pathname.startsWith('/integrations')) return 'Integrations';
-  if (pathname.startsWith('/terminal')) return 'Terminal';
-  if (pathname.startsWith('/usage')) return 'Usage & cost';
-  if (pathname.startsWith('/settings')) return 'Settings';
-  return 'Workspace';
+const SECTION_LABELS: Array<[RegExp, string, string]> = [
+  [/^\/$/, 'Workspace', 'Overview'],
+  [/^\/chat/, 'Workspace', 'Multi-chat'],
+  [/^\/compare/, 'Workspace', 'Arena'],
+  [/^\/orchestrate/, 'Workspace', 'Orchestration'],
+  [/^\/systems/, 'Workspace', 'Customized'],
+  [/^\/providers/, 'Infrastructure', 'Providers'],
+  [/^\/integrations/, 'Infrastructure', 'AI Integrations'],
+  [/^\/tools/, 'Infrastructure', 'Agent Tools'],
+  [/^\/terminal/, 'Infrastructure', 'Agent Terminal'],
+  [/^\/usage/, 'Management', 'Usage and Analytics'],
+  [/^\/settings/, 'Management', 'Settings'],
+];
+
+function sectionFor(pathname: string, hash: string): { group: string; section: string } {
+  if (pathname.startsWith('/settings')) {
+    if (hash === '#account') return { group: 'Management', section: 'Account' };
+    if (hash === '#workspace') return { group: 'Management', section: 'Workspace Management' };
+  }
+  for (const [pattern, group, section] of SECTION_LABELS) {
+    if (pattern.test(pathname)) return { group, section };
+  }
+  return { group: 'Workspace', section: 'Overview' };
+}
+
+function isNavActive(item: NavItemDef, pathname: string, hash: string): boolean {
+  if (item.hash) return pathname === item.to && hash === item.hash;
+  if (item.to === '/') return pathname === '/';
+  if (item.to === '/settings') {
+    return pathname.startsWith('/settings') && hash !== '#account' && hash !== '#workspace';
+  }
+  return pathname === item.to || pathname.startsWith(`${item.to}/`);
 }
 
 function ServiceCluster() {
@@ -111,18 +144,33 @@ function isEditableTarget(target: EventTarget | null): boolean {
   return target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
 }
 
+const SIDEBAR_COLLAPSED_KEY = 'hh-sidebar-collapsed';
+
 export function Layout() {
   const [open, setOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(
+    () => window.localStorage?.getItem(SIDEBAR_COLLAPSED_KEY) === '1',
+  );
   const { user, socialProfile, logout } = useAuth();
-  const { services } = usePlatform();
+  const { services, stats } = usePlatform();
   const { toasts, dismiss } = useToast();
   const location = useLocation();
   const navigate = useNavigate();
   // Social-only session (no server yet): fall back to the Firebase account.
   const displayName = user?.name ?? socialProfile?.displayName ?? 'Operator';
   const displayEmail = user?.email ?? socialProfile?.email ?? '';
+  const recent = (stats?.recentConversations ?? []).slice(0, 5);
+  const { group: crumbGroup, section: crumbSection } = sectionFor(location.pathname, location.hash);
+
+  const toggleCollapsed = () => {
+    setCollapsed((current) => {
+      const next = !current;
+      window.localStorage?.setItem(SIDEBAR_COLLAPSED_KEY, next ? '1' : '0');
+      return next;
+    });
+  };
 
   useEffect(() => {
     setOpen(false);
@@ -145,9 +193,9 @@ export function Layout() {
   }, []);
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell ${collapsed ? 'collapsed' : ''}`}>
       <div className={`sidebar-scrim ${open ? 'open' : ''}`} onClick={() => setOpen(false)} />
-      <aside className={`sidebar ${open ? 'open' : ''}`}>
+      <aside className={`sidebar ${open ? 'open' : ''}`} aria-label="Primary">
         <div className="brand">
           <div className="brand-mark">HH</div>
           <div className="grow">
@@ -159,7 +207,7 @@ export function Layout() {
           </button>
         </div>
 
-        <button className="workspace-switcher" onClick={() => setPaletteOpen(true)}>
+        <button className="workspace-switcher" onClick={() => setPaletteOpen(true)} title="Switch workspace (⌘K)">
           <span className="workspace-avatar">{initials(user?.name ?? 'HH')}</span>
           <span className="grow" style={{ minWidth: 0 }}>
             <span className="workspace-name">Personal workspace</span>
@@ -168,18 +216,24 @@ export function Layout() {
           <Command size={14} />
         </button>
 
+        <NavLink to="/chat?new=1" className="btn btn-primary new-chat-btn" title="Start a new conversation">
+          <Plus size={15} />
+          <span>New chat</span>
+        </NavLink>
+
         <nav className="side-nav">
           {NAV.map((group) => (
             <div className="nav-group" key={group.label}>
               <div className="nav-label">{group.label}</div>
               {group.items.map((item) => {
                 const Icon = item.icon;
+                const active = isNavActive(item, location.pathname, location.hash);
                 return (
                   <NavLink
-                    key={item.to}
-                    to={item.to}
-                    end={item.end}
-                    className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
+                    key={`${item.to}${item.hash ?? ''}`}
+                    to={item.hash ? { pathname: item.to, hash: item.hash } : item.to}
+                    className={`nav-item ${active ? 'active' : ''}`}
+                    aria-current={active ? 'page' : undefined}
                   >
                     <Icon />
                     <span>{item.label}</span>
@@ -188,6 +242,22 @@ export function Layout() {
               })}
             </div>
           ))}
+          {recent.length > 0 && (
+            <div className="nav-group">
+              <div className="nav-label">Recent</div>
+              {recent.map((conversation) => (
+                <NavLink
+                  key={conversation.id}
+                  to={`/chat?c=${conversation.id}`}
+                  className="nav-item nav-recent-item"
+                  title={`${conversation.title} · ${timeAgo(conversation.updated_at)}`}
+                >
+                  <MessagesSquare />
+                  <span className="truncate">{conversation.title}</span>
+                </NavLink>
+              ))}
+            </div>
+          )}
         </nav>
 
         <div className="sidebar-foot">
@@ -219,15 +289,22 @@ export function Layout() {
             </div>
           </div>
           <div className="divider" style={{ margin: '2px 0' }} />
-          <div className="row" style={{ gap: 9 }}>
-            <UserAvatar name={displayName} photoUrl={socialProfile?.photoUrl} size={28} />
-            <div className="grow" style={{ minWidth: 0 }}>
-              <div className="small truncate strong">{displayName}</div>
-              <div className="tiny dim truncate">{displayEmail}</div>
-            </div>
+          <div className="row sidebar-user" style={{ gap: 9 }}>
+            <NavLink
+              to={{ pathname: '/settings', hash: '#account' }}
+              className="sidebar-user-link"
+              title="Account settings"
+            >
+              <UserAvatar name={displayName} photoUrl={socialProfile?.photoUrl} size={28} />
+              <div className="grow sidebar-user-meta" style={{ minWidth: 0 }}>
+                <div className="small truncate strong">{displayName}</div>
+                <div className="tiny dim truncate">{displayEmail}</div>
+              </div>
+            </NavLink>
             <button
-              className="icon-btn"
+              className="icon-btn sidebar-logout"
               title="Sign out"
+              aria-label="Sign out"
               onClick={() => {
                 logout();
                 navigate('/login');
@@ -245,12 +322,22 @@ export function Layout() {
             <button className="icon-btn mobile-only" onClick={() => setOpen(true)} aria-label="Open navigation">
               <Menu />
             </button>
-            <div className="crumbs">
-              <Sparkles size={13} className="accent-text" />
+            <button
+              className="icon-btn desktop-only"
+              onClick={toggleCollapsed}
+              title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              aria-expanded={!collapsed}
+            >
+              <PanelLeft />
+            </button>
+            <nav className="crumbs" aria-label="Breadcrumb">
               <span>HacingHub</span>
-              <span>/</span>
-              <strong>{sectionFor(location.pathname)}</strong>
-            </div>
+              <ChevronRight size={12} className="crumb-sep" aria-hidden="true" />
+              <span className="crumb-group">{crumbGroup}</span>
+              <ChevronRight size={12} className="crumb-sep" aria-hidden="true" />
+              <strong>{crumbSection}</strong>
+            </nav>
           </div>
           <div className="topbar-actions">
             <button className="command-trigger" onClick={() => setPaletteOpen(true)}>
