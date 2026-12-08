@@ -219,7 +219,7 @@ export function Terminal() {
                 icon={<TerminalSquare />}
                 title="No sessions"
                 description="Create a workspace session to start running commands."
-                action={<button className="btn btn-sm btn-primary" onClick={() => setCreateOpen(true)}>Create session</button>}
+                action={<button className="btn btn-sm" onClick={() => setCreateOpen(true)}>Create session</button>}
               />
             )}
           </div>
@@ -406,7 +406,7 @@ export function Terminal() {
           <>
             <button className="btn" onClick={() => setCreateOpen(false)}>Cancel</button>
             <button className="btn btn-primary" onClick={() => void createSession()} disabled={!sessionName.trim() || creating}>
-              {creating ? <span className="spinner" /> : <Plus size={13} />} Create
+              {creating ? <span className="spinner" /> : <Plus size={13} />} Create session
             </button>
           </>
         }

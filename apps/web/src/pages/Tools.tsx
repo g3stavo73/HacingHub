@@ -416,7 +416,7 @@ export function Tools() {
                           </div>
                         </td>
                         <td>
-                          <span className="tiny dim">view</span>
+                          <span className="tiny dim">Details</span>
                         </td>
                       </tr>
                     );

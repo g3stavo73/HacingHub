@@ -481,7 +481,7 @@ export function Login() {
             <Sparkles size={12} style={{ display: 'inline', marginRight: 4 }} />
             {mode === 'login' ? 'Entrar' : 'Criar conta'}
           </div>
-          <h2>{mode === 'login' ? 'Entre na sala de controle' : 'Crie sua conta no HacingHub'}</h2>
+          <h2>{mode === 'login' ? 'Acesse sua conta' : 'Crie sua conta no HacingHub'}</h2>
           <p className="sub">
             {mode === 'login'
               ? `Continue com ${hfEnabled ? 'Google, Microsoft, GitHub ou Hugging Face' : 'Google, Microsoft ou GitHub'} — o login social não precisa de servidor — ou use a conta de e-mail e senha desta instalação.`

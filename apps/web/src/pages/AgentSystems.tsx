@@ -108,7 +108,7 @@ export function AgentSystems() {
         actions={
           <>
             <button className="btn" onClick={() => setImportOpen(true)}>
-              <FileUp /> Import
+              <FileUp /> Import system
             </button>
             <button className="btn btn-primary" onClick={() => navigate('/systems/new')}>
               <Plus /> New agent system
@@ -207,7 +207,7 @@ export function AgentSystems() {
                     </span>
                   </div>
                   <button
-                    className="btn btn-primary"
+                    className="btn"
                     onClick={() => navigate(`/systems/${system.id}`)}
                     style={{ width: '100%' }}
                   >

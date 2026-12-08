@@ -747,7 +747,7 @@ export function Integrations() {
                 }
                 action={
                   integrations.length ? undefined : (
-                    <button className="btn btn-primary btn-sm" onClick={openCreate}>
+                    <button className="btn btn-sm" onClick={openCreate}>
                       <Plus size={12} /> Add integration
                     </button>
                   )
@@ -786,7 +786,11 @@ export function Integrations() {
                   </tbody>
                 </table>
               ) : (
-                <div className="empty-compact">No integration executions recorded yet.</div>
+                <EmptyState
+                  icon={<Activity />}
+                  title="No integration executions yet"
+                  description="Run an integration operation to see executions here."
+                />
               )}
             </div>
           </div>
@@ -821,9 +825,9 @@ export function Integrations() {
             </div>
             <div className="card-body col" style={{ gap: 10 }}>
               <div className="tiny muted">
-                Providers answer model requests. Integrations cover everything else: MCP tools, agent
-                platforms, model gateways, local services and CLIs. Agents invoke only configured
-                operations, and every run is recorded.
+                Every operation an agent can call is listed on its integration card, and every
+                run is recorded under Recent runs. Integrations never grant themselves new
+                permissions — agents only reach the operations you configured.
               </div>
               <div className="divider" />
               <div className="row" style={{ gap: 8 }}>

@@ -129,7 +129,7 @@ export function Usage() {
               <RefreshCw size={13} /> Refresh
             </button>
             <button className="btn" onClick={exportCsv} disabled={records.length === 0}>
-              <Download size={13} /> CSV
+              <Download size={13} /> Export CSV
             </button>
           </>
         }
@@ -150,7 +150,7 @@ export function Usage() {
           <span className="infra-legend-dot estimated" /> Estimated — derived from configured model pricing when the provider reports no usage
         </span>
         <span>
-          <span className="infra-legend-dot unavailable" /> — unavailable — the provider reported no value; never treated as zero
+          <span className="infra-legend-dot unavailable" /> unavailable — the provider reported no value; never treated as zero
         </span>
       </div>
 
@@ -259,7 +259,7 @@ export function Usage() {
                     </div>
                   ))
                 ) : (
-                  <span className="muted small">No source activity.</span>
+                  <EmptyState icon={<BarChart3 />} title="No source activity" description="The source breakdown appears after requests are recorded." />
                 )}
               </div>
             </div>
@@ -297,7 +297,7 @@ export function Usage() {
                     </div>
                   ))
                 ) : (
-                  <span className="muted small">No provider usage in this range.</span>
+                  <EmptyState icon={<BarChart3 />} title="No provider usage" description="Provider totals appear after requests are recorded." />
                 )}
               </div>
             </div>

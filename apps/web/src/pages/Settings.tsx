@@ -101,7 +101,7 @@ function AppearanceCard({
                 className={theme === option ? 'active' : ''}
                 onClick={() => onTheme(option)}
               >
-                {option}
+                {option === 'dark' ? 'Dark' : option === 'light' ? 'Light' : 'System'}
               </button>
             ))}
           </div>
@@ -581,14 +581,18 @@ export function Settings() {
     </div>
   );
 
+  // Derived from the live service list: the badge used to say "live"
+  // unconditionally, even with a service down.
+  const runtimeAllOk = services ? Object.values(services.services).every((status) => status.ok) : null;
+
   const runtimeCard = (
     <div className="card" id="settings-runtime">
       <div className="card-head">
         <h3>
           <Server size={14} style={{ verticalAlign: -2, marginRight: 6 }} /> Runtime services
         </h3>
-        <Badge tone="ok" dot>
-          live
+        <Badge tone={runtimeAllOk === null ? 'neutral' : runtimeAllOk ? 'ok' : 'warn'} dot>
+          {runtimeAllOk === null ? 'unknown' : runtimeAllOk ? 'live' : 'degraded'}
         </Badge>
       </div>
       <div className="card-body col" style={{ gap: 9 }}>
