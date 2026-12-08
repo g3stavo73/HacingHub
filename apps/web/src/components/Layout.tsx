@@ -12,12 +12,14 @@ import {
   LogOut,
   Menu,
   MessagesSquare,
+  Moon,
   PanelLeft,
   Plug,
   Plus,
   Search,
   Settings,
   Sparkles,
+  Sun,
   Swords,
   TerminalSquare,
   User,
@@ -26,6 +28,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth, usePlatform, useToast } from '../store';
+import { applyThemeChoice, getStoredAccent, getStoredTheme, resolveTheme } from '../lib/theme';
 import { initials, timeAgo } from '../lib/format';
 import { CommandPalette } from './CommandPalette';
 import { KeyboardShortcuts } from './KeyboardShortcuts';
@@ -160,6 +163,33 @@ export function Layout() {
   const [promoHidden, setPromoHidden] = useState(
     () => window.localStorage?.getItem(PROMO_HIDDEN_KEY) === '1',
   );
+  // Resolved theme shown by the sidebar toggle. It tracks the applied
+  // theme (not just this component's clicks): a MutationObserver picks up
+  // changes made from Settings or the login page.
+  const [resolvedTheme, setResolvedTheme] = useState<'dark' | 'light'>(() =>
+    resolveTheme(getStoredTheme() ?? 'light'),
+  );
+
+  useEffect(() => {
+    const sync = () => {
+      setResolvedTheme(
+        document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light',
+      );
+    };
+    sync();
+    const observer = new MutationObserver(sync);
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-theme'],
+    });
+    return () => observer.disconnect();
+  }, []);
+
+  const toggleTheme = () => {
+    const next = resolvedTheme === 'dark' ? 'light' : 'dark';
+    applyThemeChoice(next, getStoredAccent() ?? 'mint');
+    setResolvedTheme(next);
+  };
   const { user, socialProfile, logout } = useAuth();
   const { services, stats } = usePlatform();
   const { toasts, dismiss } = useToast();
@@ -232,7 +262,11 @@ export function Layout() {
       <div className={`sidebar-scrim ${open ? 'open' : ''}`} onClick={() => setOpen(false)} />
       <aside className={`sidebar ${open ? 'open' : ''}`} aria-label="Primary">
         <div className="brand">
-          <div className="brand-mark">HH</div>
+          <img
+            className="brand-mark brand-logo"
+            src={`${import.meta.env.BASE_URL}hacinghub-logo.webp`}
+            alt="HacingHub"
+          />
           <div className="grow">
             <div className="brand-name">HacingHub</div>
           </div>
@@ -307,6 +341,16 @@ export function Layout() {
         )}
 
         <div className="sidebar-foot">
+          <button
+            type="button"
+            className="theme-toggle"
+            onClick={toggleTheme}
+            title="Alternar entre tema claro e escuro"
+            aria-label={`Tema atual: ${resolvedTheme === 'dark' ? 'escuro' : 'claro'}. Ativar tema ${resolvedTheme === 'dark' ? 'claro' : 'escuro'}.`}
+          >
+            {resolvedTheme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
+            <span>Tema: {resolvedTheme === 'dark' ? 'Escuro' : 'Claro'}</span>
+          </button>
           <div className="runtime-card">
             <div className="row-between">
               <span className="runtime-title">Runtime</span>
