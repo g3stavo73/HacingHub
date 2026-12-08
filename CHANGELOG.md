@@ -4,6 +4,43 @@ All notable changes to HacingHub are recorded here. The format follows [Keep a C
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-07
+
+The control-room release: the GitHub App is wired into the workspace, every account starts with models that need no API key, agents can use the terminal, and the interface goes light-first with real settings.
+
+### Added
+
+- Platform GitHub App integration in the workspace: the AI Integrations page shows the App card with installation status, permissions and install link, plus a Test connection action backed by `POST /api/github/test`. The API accepts the `GITHUB_APP_*` environment aliases alongside `HACINGHUB_GITHUB_APP_*` and defaults to the hacinghub App (ID 6101774) when no ID is configured.
+- Default models with no API key and no auth: every account now starts with a "HacingHub Demo" provider (mock kind; `demo-general` and `demo-coder`, deterministic canned responses clearly labeled as demo, never presented as real model output) and a "Local Ollama" provider (`llama3.2:3b` for general chat and `qwen2.5-coder:1.5b` for coding, suggested models that work when Ollama runs on the same computer as the API server). `demo-general` is the default model until the user picks another. Mock model discovery now returns the demo catalog instead of an empty list.
+- Terminal as an agent tool: agents in orchestration and custom agent systems can now use `terminal_exec` — it is in the default tool allowlist (still high sensitivity and approval-gated, never pre-approved) and the agent system prompt now lists the agent's allowed tools with their descriptions and arguments, so models know the terminal exists. The standalone Terminal page stays as the user's manual console.
+- Settings page with Theme (Light / Dark / System plus mint, blue, violet and amber accent presets), Language (English / Portuguese, translating the onboarding banner) and Notifications preferences; accent, language and notification choices persist in localStorage.
+- Providers page grouped by connection status with one clear setup action and plain-language setup hints per provider, plus a guided 3-step setup flow (pick provider → credential → register, test and done) and a Usage section per provider.
+- HacingHub logo (connected-nodes HH monogram) wired as app favicon, sidebar mark, login brand, landing header/favicon and README/docs asset.
+- First-run onboarding banner on the home screen that walks through connecting a provider and enabling a model, with plain-language labels throughout.
+- Narrow-screen service status: a compact status badge in the topbar (worst of API/DB/Worker/Policy) replaces the hidden cluster below 1040px and links to Settings → Runtime services.
+- Release workflow gate: the release workflow now runs `./scripts/verify.sh` in a `verify` job (same suites as CI) before packaging desktop, Android or Pages artifacts, so a broken tagged commit cannot publish.
+
+### Changed
+
+- Light-first default theme across the app and landing page; the dark theme is complete in the app and landing with a labeled "Tema: Claro/Escuro" toggle.
+- Home screen reorganized around the setup state: the dashboard centers on getting a provider and model ready instead of assuming a configured server.
+- Breadcrumbs truncate with ellipsis on narrow screens and the middle segments hide below 620px; the sidebar drawer has a single canonical definition (previously two competing ones left navigation unreachable at 861–900px).
+- Desktop layout uses more of the width above 1600px (content up to 1680px, hero composer up to 880px); terminal bottom cards go 2-column between 901–1180px.
+- Version bumped to 0.5.0 across the API, CLI, web, shared, desktop, Python worker, PHP gateway, .NET policy engine and documentation. `/healthz` and the MCP `clientInfo` version now derive from the single `VERSION` exported by the API platform routes instead of separate literals. The ASP.NET web host reports only the .NET runtime version and has no application version to bump.
+- New `apps/api/test/version.test.ts` asserts every version source agrees, so a future bump cannot drift silently.
+
+### Fixed
+
+- Agents' tool budget no longer consumes two calls for the first tool invocation.
+- `terminal_exec` with a timeout above 20s is no longer killed by the tool wrapper; tools can declare their own handler timeout (terminal declares 120s).
+- Terminal sessions can no longer be created while terminal execution is disabled.
+- Terminal output caps are now enforced exactly per stream instead of overshooting by a whole chunk.
+- Terminal session listing no longer issues extra queries per session.
+- `PATCH /providers/:id` now enforces the same base-URL requirement as `POST` for `external`/`compatible` providers.
+- A stored provider credential that can no longer be decrypted now fails with a clear "stored credential unreadable" error instead of sending an unauthenticated request that surfaced as a provider 401.
+- Approving an already-decided approval now reports `alreadyDecided` instead of silently pretending success.
+- The `rm -rf /` denylist now also blocks `/*`, `/tmp/../` and other trivially equivalent root-delete spellings.
+
 ## [0.4.0] - 2026-12-07
 
 AI account sign-in: HacingHub can now authenticate a user by logging in to an AI provider account and, in the same flow, connect that account as a usable provider.

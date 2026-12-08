@@ -143,8 +143,8 @@ The [latest release](https://github.com/g3stavo73/HacingHub/releases/latest) pub
 | Linux x64 | `HacingHub-linux-x64.zip` | Portable; bundles the API and web client |
 | macOS Apple silicon | `HacingHub-darwin-arm64.zip` | Unsigned |
 | macOS Intel | `HacingHub-darwin-x64.zip` | Unsigned |
-| Android | `HacingHub-android-0.4.0-debug.apk` | Debug-signed; sideload only |
-| Web / Pages | `hacinghub-pages-0.4.0.zip` | Static client; connect to a HacingHub server |
+| Android | `HacingHub-android-0.5.0-debug.apk` | Debug-signed; sideload only |
+| Web / Pages | `hacinghub-pages-0.5.0.zip` | Static client; connect to a HacingHub server |
 
 The [GitHub Pages site](https://g3stavo73.github.io/HacingHub/) hosts the project overview and the same static client under `/app/`. The desktop packages start their own local server and work without external infrastructure. The Android and static web builds ask for a HacingHub server origin at sign-in; start one locally or deploy the API, then allow the client origins through `HACINGHUB_CORS_ORIGINS`.
 
