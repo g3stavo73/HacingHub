@@ -321,6 +321,15 @@ export function Settings() {
     void load();
   }, [load, serverConnected]);
 
+  // Deep links (e.g. the narrow-screen service-status badge → /settings#runtime)
+  // land on the Runtime services card once it exists.
+  useEffect(() => {
+    if (loading || !form) return;
+    if (location.hash !== '#runtime') return;
+    setActiveCategory('runtime');
+    document.getElementById('settings-runtime')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [loading, form, location.hash]);
+
   useEffect(() => {
     if (!form || form.theme !== 'system') return;
     const media = window.matchMedia('(prefers-color-scheme: light)');

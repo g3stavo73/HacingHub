@@ -365,7 +365,7 @@ export function Terminal() {
         </section>
       </div>
 
-      <div className="grid grid-3 mt-16">
+      <div className="grid grid-3 terminal-foot-cards mt-16">
         <div className="card card-pad">
           <div className="row" style={{ gap: 8 }}>
             <Clock3 size={15} className="accent-text" />
