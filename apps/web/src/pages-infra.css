@@ -500,6 +500,187 @@
   box-shadow: var(--shadow-sm);
 }
 
+/* ---- Providers: status groups, clearer cards, expandable sections --- */
+/* All colors come from the token layer, so these work in both themes. */
+
+.infra-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.infra-group + .infra-group {
+  margin-top: 12px;
+}
+
+.infra-group-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--dim);
+  padding: 2px 2px 0;
+}
+
+.infra-group-count {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--panel-3);
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 700;
+  display: inline-grid;
+  place-items: center;
+  letter-spacing: 0;
+}
+
+.infra-needs-line {
+  margin-top: 8px;
+  color: var(--muted);
+}
+
+.infra-needs-label {
+  font-weight: 650;
+  color: var(--text);
+}
+
+.infra-status-reason {
+  margin-top: 3px;
+  line-height: 1.45;
+}
+
+.infra-card-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.infra-card-cta {
+  width: 100%;
+  justify-content: center;
+}
+
+.infra-status-strip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  background: var(--bg-soft);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius);
+  padding: 10px 12px;
+}
+
+.infra-status-strip .small {
+  flex: 1;
+  min-width: 140px;
+  line-height: 1.45;
+}
+
+.infra-status-action {
+  margin-left: auto;
+  display: flex;
+}
+
+.infra-status-action .infra-card-cta {
+  width: auto;
+}
+
+.infra-setup-hint {
+  margin-top: 10px;
+}
+
+.infra-server-banner {
+  border-style: solid;
+  border-color: var(--warn);
+  background: var(--bg-soft);
+}
+
+.infra-server-banner strong {
+  color: var(--warn);
+}
+
+/* Expandable sections: model lists, connection details, advanced fields. */
+.infra-details {
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+
+.infra-details.card {
+  /* The Models section is a card whose head is the <summary>. */
+  padding: 0;
+  overflow: hidden;
+}
+
+.infra-details-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  list-style: none;
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--text);
+  padding: 10px 12px;
+  background: var(--bg-soft);
+  border-radius: var(--radius);
+  user-select: none;
+}
+
+.infra-details-summary::-webkit-details-marker {
+  display: none;
+}
+
+.infra-details-summary::marker {
+  content: '';
+}
+
+.infra-details.card > .infra-details-summary {
+  background: transparent;
+  border-radius: 0;
+  padding: 12px 14px;
+}
+
+.infra-details[open] > .infra-details-summary {
+  border-bottom: 1px solid var(--line-soft);
+  border-radius: var(--radius) var(--radius) 0 0;
+}
+
+.infra-details.card[open] > .infra-details-summary {
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.infra-details-summary:hover {
+  color: var(--accent);
+}
+
+.infra-details-chevron {
+  flex: none;
+  color: var(--dim);
+  font-size: 11px;
+  transition: transform 0.15s ease;
+}
+
+.infra-details[open] .infra-details-chevron {
+  transform: rotate(90deg);
+}
+
+.infra-details > .infra-details-summary + div,
+.infra-details > .infra-details-summary + .card-body {
+  padding: 12px;
+}
+
+.infra-details.card > .card-body {
+  padding: 14px;
+}
+
 @media (max-width: 960px) {
   .infra-split {
     grid-template-columns: 1fr;
