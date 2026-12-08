@@ -4,6 +4,14 @@ Providers answer model requests. Integrations connect everything else: HTTP APIs
 
 An integration is owned by one user. Credentials are encrypted with the instance key and never returned by the API. Agents can only call an integration operation that the user has configured, and `integration_call` is a high-sensitivity tool that requires approval by default.
 
+## The platform GitHub App card
+
+The **AI Integrations** page also carries a platform-managed **GitHub App** card at the top, separate from the user-created integrations below it. It is not a user integration: it authenticates the platform itself to GitHub repositories where the App is installed, so agents can read repositories, issues and pull requests (and, when writes are enabled, create issues and comments) through it.
+
+The card shows the App status (`configured` / `not configured`), slug and App ID (`6101774`), whether writes are enabled, the installations the server can see, the App's permissions (Contents, Issues and Pull requests read/write; Metadata read-only), an **Install the App** link (<https://github.com/apps/hacinghub>), and a **Test connection** button with a `test passed` / `test failed` / `never tested` badge. Like any integration here, the App is only operational after a successful connection test.
+
+The App reports "not configured" until a private key is set on the server — no private key exists yet — and the card shows `no server connected` on the static Pages site, where the status cannot be checked and the test cannot run. See [github-app.md](github-app.md) for installation, the private key, the `POST /github/test` route and the agent tools.
+
 ## Kinds
 
 | Kind | Transport | Typical use |

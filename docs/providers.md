@@ -27,6 +27,16 @@
 
 Register a provider in **Providers**, add models with their context window, output limit, prices and capabilities, then enable it. Models are the unit selected by chat, comparison and agents.
 
+## The Providers page
+
+The **Providers** page groups providers by status so the next step is always obvious:
+
+- **Filter by status** — All, Enabled, Disabled, or No credential — to see exactly which providers are ready and which still need work.
+- **One clear setup action per provider** — adding a provider walks through its kind, base URL and credential in a single form, with plain-language guidance about what each field is for and what the provider needs (for example, that hosted providers need an API key, while local Ollama needs none).
+- **Plain-language status** — each provider shows whether it is enabled, whether it has a credential, and what is missing, instead of raw API states.
+
+Provider health checks and connection tests are real requests to the configured endpoint and need a connected HacingHub server: the static Pages site alone cannot test a provider, and a provider that was never tested is shown as such and must not be treated as working. A health check reports latency and a normalized detail; it does not spend tokens.
+
 ## Connection methods
 
 `authMethod` is stored per provider:
