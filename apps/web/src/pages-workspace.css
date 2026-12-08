@@ -79,44 +79,96 @@
   text-align: left;
 }
 
-.ws-hero-chips {
+/* --- Dashboard overview: one rhythm, no duplicated status ------------- */
+/* The Overview is a single flex column with one 22px gap between blocks.
+   Inner margins the base sheet puts on .onboarding-card, .metric-strip
+   and .section-head are reset here so they cannot double the rhythm.
+   .ws-block groups a heading with its cards at a tighter 14px gap. */
+
+.ws-overview {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px;
-  margin: 18px auto 0;
-  max-width: 760px;
+  flex-direction: column;
+  gap: 22px;
 }
 
-.ws-hero-chip {
-  display: inline-flex;
+.ws-overview .ws-hero {
+  align-self: center;
+  width: 100%;
+}
+
+.ws-overview .onboarding-card,
+.ws-overview .metric-strip,
+.ws-overview .section-head {
+  margin-bottom: 0;
+}
+
+.ws-overview .section-head {
+  margin-top: 0;
+}
+
+.ws-block {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* Metric strip: 3 stats on the Overview (Integrations lives only in the
+   Setup checklist now). Scoped so the 4-stat strip on Integrations keeps
+   its own grid. */
+.ws-overview .metric-strip {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+/* Setup complete: a single line, no numbers — counts live only in the
+   Providers & models section. */
+.ws-setup-done {
+  display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 7px 13px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--panel);
-  color: var(--muted);
+  gap: 8px;
+  padding: 11px 14px;
   font-size: 12.5px;
-  font-weight: 600;
-  text-decoration: none;
-  white-space: nowrap;
+  color: var(--muted);
 }
 
-.ws-hero-chip:hover {
-  color: var(--text);
-  border-color: var(--accent);
+.ws-server-note {
+  text-align: center;
+  align-self: center;
+  max-width: 620px;
 }
 
-.ws-hero-chip svg {
-  color: var(--accent);
+.ws-checklist-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 11px 32px;
+}
+
+.ws-checklist-note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line-soft);
+}
+
+/* Merged Providers & models: two sub-columns inside one card. */
+.ws-pm-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 28px;
+}
+
+.ws-pm-sub {
+  margin: 0 0 6px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--dim);
 }
 
 /* --- Shared workspace helpers ------------------------------------- */
-
-.ws-section {
-  margin-top: 22px;
-}
 
 .ws-grid-2 {
   display: grid;
@@ -164,48 +216,7 @@
   color: var(--accent);
 }
 
-/* --- Dashboard: status band, providers, models --------------------- */
-
-.ws-status {
-  display: grid;
-  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
-  gap: 14px;
-  align-items: stretch;
-}
-
-.ws-service-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 10px;
-}
-
-.ws-service-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 9px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--bg-soft);
-  font-size: 12px;
-}
-
-.ws-service-chip .dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--ok);
-  flex: none;
-}
-
-.ws-service-chip.down .dot {
-  background: var(--danger);
-}
-
-.ws-service-chip.down {
-  color: var(--muted);
-}
+/* --- Dashboard: providers & models (merged section) ------------------ */
 
 .ws-provider-row {
   display: flex;
@@ -472,7 +483,7 @@
 
 .ws-flow-step.is-running .dot {
   background: var(--accent);
-  box-shadow: 0 0 0 3px rgba(124, 245, 199, 0.18);
+  box-shadow: var(--focus-ring);
 }
 
 .ws-flow-step.is-done .dot {
@@ -733,7 +744,7 @@
     min-height: 560px;
   }
 
-  .ws-status {
+  .ws-pm-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -820,13 +831,21 @@
     font-size: 26px;
   }
 
-  .ws-hero-chips {
-    justify-content: flex-start;
-  }
-
   .ws-mode-tabs {
     max-width: 100%;
     overflow-x: auto;
+  }
+}
+
+@media (max-width: 860px) {
+  /* Overview strip is 3-wide: 2 columns here, and the lone third item
+     must not keep the base sheet's right divider. */
+  .ws-overview .metric-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ws-overview .metric-strip-item:nth-child(3) {
+    border-right: 0;
   }
 }
 
@@ -849,5 +868,20 @@
 
   .ws-mode-tab {
     padding: 6px 9px;
+  }
+
+  .ws-checklist-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ws-checklist-note {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+@media (max-width: 620px) {
+  .ws-overview .metric-strip {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
