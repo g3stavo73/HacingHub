@@ -26,7 +26,7 @@ import { registerAgentSystemRoutes } from './routes/agentSystems.js';
 import { registerToolRoutes } from './routes/tools.js';
 import { registerUsageRoutes } from './routes/usage.js';
 import { registerSettingsRoutes } from './routes/settings.js';
-import { registerPlatformRoutes } from './routes/platform.js';
+import { registerPlatformRoutes, VERSION } from './routes/platform.js';
 
 export interface BuiltApp {
   app: FastifyInstance;
@@ -161,7 +161,7 @@ export async function buildApp(config: AppConfig, db: Database): Promise<BuiltAp
     });
   });
 
-  app.get('/healthz', async () => ({ ok: true, version: '0.4.0' }));
+  app.get('/healthz', async () => ({ ok: true, version: VERSION }));
   app.get('/readyz', async (_request, reply) => {
     try {
       db.get('SELECT 1 AS ok');
