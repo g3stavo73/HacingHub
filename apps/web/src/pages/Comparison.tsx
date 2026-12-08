@@ -201,9 +201,9 @@ export function Comparison() {
   return (
     <>
       <PageHead
-        eyebrow="2.2 · Comparison"
-        title="Evaluate models side by side"
-        description="Send one request to several models at once. Every latency, token count and cost figure below is recorded from the actual provider call — nothing is estimated unless marked."
+        eyebrow="Arena · Model comparison"
+        title="Arena"
+        description="Send one prompt to several models at once and compare their answers side by side. Latency, token counts and cost below are recorded from the actual provider call — nothing is estimated unless marked."
         actions={
           <>
             <Link className="btn" to="/providers">
@@ -426,15 +426,24 @@ export function Comparison() {
                     <div>
                       <div className="stat-label">Total tokens</div>
                       <div className="mono small">
-                        {formatNumber(
-                          active.responses.reduce((sum, response) => sum + (response.usage?.totalTokens ?? 0), 0),
-                        )}
+                        {active.responses.some((response) => response.usage)
+                          ? formatNumber(
+                              active.responses.reduce(
+                                (sum, response) => sum + (response.usage?.totalTokens ?? 0),
+                                0,
+                              ),
+                            )
+                          : '—'}
                       </div>
                     </div>
                     <div>
                       <div className="stat-label">Total cost</div>
                       <div className="mono small">
-                        {formatCost(active.responses.reduce((sum, response) => sum + (response.costUsd ?? 0), 0))}
+                        {active.responses.some((response) => response.costUsd !== null)
+                          ? formatCost(
+                              active.responses.reduce((sum, response) => sum + (response.costUsd ?? 0), 0),
+                            )
+                          : '—'}
                       </div>
                     </div>
                     <div>
@@ -452,7 +461,7 @@ export function Comparison() {
                 </div>
               </div>
 
-              <div className="compare-grid">
+              <div className="compare-grid" data-cols={Math.min(active.responses.length, 4)}>
                 {active.responses.map((response) => (
                   <div className="compare-card reveal" key={response.id}>
                     <div className="compare-head">
@@ -511,17 +520,26 @@ export function Comparison() {
                     </div>
                     <div className="compare-foot">
                       <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-                        <span className="tiny dim">
-                          <Gauge size={11} style={{ verticalAlign: -1 }} /> {formatMs(response.latencyMs)}
-                        </span>
+                        {response.latencyMs !== null && (
+                          <span className="tiny dim">
+                            <Gauge size={11} style={{ verticalAlign: -1 }} /> {formatMs(response.latencyMs)}
+                          </span>
+                        )}
                         {response.ttftMs !== null && (
                           <span className="tiny dim">TTFT {formatMs(response.ttftMs)}</span>
                         )}
-                        <span className="tiny dim">
-                          {formatNumber(response.usage?.totalTokens)} tok
-                          {response.usageEstimated ? ' est.' : ''}
-                        </span>
-                        <span className="tiny dim">{formatCost(response.costUsd)}</span>
+                        {response.usage && (
+                          <span className="tiny dim">
+                            {formatNumber(response.usage.totalTokens)} tok
+                            {response.usageEstimated ? ' est.' : ''}
+                          </span>
+                        )}
+                        {response.costUsd !== null && (
+                          <span className="tiny dim">{formatCost(response.costUsd)}</span>
+                        )}
+                        {response.latencyMs === null && !response.usage && response.costUsd === null && (
+                          <span className="tiny dim">No metrics reported</span>
+                        )}
                       </div>
                       <div className="row" style={{ gap: 1 }}>
                         {[1, 2, 3, 4, 5].map((value) => (
