@@ -82,7 +82,7 @@ Statuses are `ok`, `failed`, `timeout` and `denied`.
 
 ## Tool integration
 
-Agents use `terminal_exec`:
+Agents in orchestration and custom agent systems use `terminal_exec`:
 
 ```json
 {
@@ -92,7 +92,14 @@ Agents use `terminal_exec`:
 }
 ```
 
-The tool is high sensitivity and requires approval by default. An agent cannot grant itself the tool, widen its allowlist, or bypass approval. CLI integrations use a session named `integration-<integrationId>` so their command history is separate.
+The tool is in the default agent allowlist, high sensitivity, and requires approval by default — never pre-approved. The agent system prompt lists the agent's allowed tools with their descriptions and arguments, so a model knows the terminal exists and how to call it. An agent cannot grant itself the tool, widen its allowlist, or bypass approval. The tool declares its own handler timeout (120s), so `timeoutMs` up to the server cap is honored instead of being cut off by the generic tool timeout.
+
+Two separate doors, never to be confused:
+
+- The **Terminal page** HTTP routes run commands typed by the signed-in user themselves, in their own per-user workspace, and are intentionally ungated beyond authentication, rate limiting, and the denylist.
+- **Agents have no path to those routes.** The only way an agent runs a shell command is the `terminal_exec` tool, which always goes through `executeTool` — allowlist, disabled-tools, and budget checks, the TypeScript baseline plus the .NET policy engine when it is up, and mandatory user approval.
+
+The denylist is a tripwire against accidents, not a sandbox boundary: a determined command can still damage the workspace, so approval and the per-user workspace remain the real controls. CLI integrations use a session named `integration-<integrationId>` so their command history is separate.
 
 ## Configuration
 

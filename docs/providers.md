@@ -27,13 +27,24 @@
 
 Register a provider in **Providers**, add models with their context window, output limit, prices and capabilities, then enable it. Models are the unit selected by chat, comparison and agents.
 
+## Default models (no key needed)
+
+Every account starts with two providers and four models, no API key or sign-in required:
+
+| Provider | Models | How it works |
+| --- | --- | --- |
+| **HacingHub Demo** (`mock`) | `demo-general` (general), `demo-coder` (coding) | Deterministic canned responses, never touches the network. Answers state they are not real model output and token counts are estimates (`usageEstimated: true`). `demo-general` is the default model until you pick another. |
+| **Local Ollama** (`ollama`) | `llama3.2:3b` (general), `qwen2.5-coder:1.5b` (coding) | Suggested models only. They work when Ollama runs on the same computer as the HacingHub API server (`http://127.0.0.1:11434/v1` is the server's loopback) with those models pulled (`ollama pull llama3.2:3b`, `ollama pull qwen2.5-coder:1.5b`). No model weights are bundled. On the hosted Pages site the API server is not your computer, so a local Ollama is unreachable there — run HacingHub locally or use the desktop build to reach your own Ollama. |
+
+Deleting a seeded provider does not resurrect it. Mock model discovery returns the demo catalog, so "Discover models" works for the demo provider.
+
 ## The Providers page
 
 The **Providers** page groups providers by status so the next step is always obvious:
 
-- **Filter by status** — All, Enabled, Disabled, or No credential — to see exactly which providers are ready and which still need work.
-- **One clear setup action per provider** — adding a provider walks through its kind, base URL and credential in a single form, with plain-language guidance about what each field is for and what the provider needs (for example, that hosted providers need an API key, while local Ollama needs none).
-- **Plain-language status** — each provider shows whether it is enabled, whether it has a credential, and what is missing, instead of raw API states.
+- **Grouped by status** — Connected, Needs setup, Not tested yet, Unavailable — with counts, so ready providers and ones needing attention are never mixed.
+- **One clear setup action per provider** — adding a provider is a guided 3-step flow (pick provider → credential → register, test and done), with plain-language guidance about what each field is for and what the provider needs (for example, that hosted providers need an API key, while local Ollama needs none).
+- **Plain-language status** — each provider shows whether it is enabled, whether it has a credential, and what is missing, instead of raw API states. A provider detail view shows Connection, Models, Usage (real usage from the last 30 days when the server has it) and Advanced sections.
 
 Provider health checks and connection tests are real requests to the configured endpoint and need a connected HacingHub server: the static Pages site alone cannot test a provider, and a provider that was never tested is shown as such and must not be treated as working. A health check reports latency and a normalized detail; it does not spend tokens.
 
