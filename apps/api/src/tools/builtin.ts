@@ -22,6 +22,14 @@ export interface ToolDefinition {
   sensitivity: ToolSensitivity;
   requiresApproval: boolean;
   execution: 'in_process' | 'python_worker' | 'network';
+  /**
+   * Maximum wall-clock time the tool runtime allows a single handler call.
+   * Defaults to 20s for high-sensitivity tools and 15s otherwise. Tools whose
+   * legitimate work can run longer (e.g. terminal_exec, whose server cap is
+   * 120s) must declare a longer budget here, otherwise the wrapper kills
+   * them before their own timeout applies.
+   */
+  handlerTimeoutMs?: number;
   inputSchema: Record<string, unknown>;
   handler: (input: ToolHandlerContext) => Promise<string>;
 }
@@ -418,6 +426,9 @@ export const BUILTIN_TOOLS: ToolDefinition[] = [
     sensitivity: 'high',
     requiresApproval: true,
     execution: 'in_process',
+    // The terminal itself accepts up to the 120s server cap; the tool wrapper
+    // must not kill it sooner.
+    handlerTimeoutMs: 120_000,
     inputSchema: {
       type: 'object',
       properties: {

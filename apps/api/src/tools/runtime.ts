@@ -292,7 +292,7 @@ export async function executeTool(request: ToolExecutionRequest): Promise<ToolEx
   }
 
   try {
-    const timeoutMs = tool.sensitivity === 'high' ? 20_000 : 15_000;
+    const timeoutMs = tool.handlerTimeoutMs ?? (tool.sensitivity === 'high' ? 20_000 : 15_000);
     let timer: NodeJS.Timeout | undefined;
     const timeout = new Promise<never>((_, reject) => {
       timer = setTimeout(() => reject(new Error(`Tool ${tool.slug} timed out after ${timeoutMs}ms`)), timeoutMs);
@@ -385,6 +385,8 @@ export function toApprovalView(row: ApprovalRow): ApprovalView {
 
 export interface ApprovalDecisionResult {
   approval: ApprovalView;
+  /** True when the approval was already decided before this call; nothing was re-decided or re-executed. */
+  alreadyDecided?: boolean;
   execution?: ToolExecutionResult;
 }
 
@@ -401,7 +403,7 @@ export async function decideApproval(
     userId,
   );
   if (!row) throw new Error('Approval not found');
-  if (row.status !== 'pending') return { approval: toApprovalView(row) };
+  if (row.status !== 'pending') return { approval: toApprovalView(row), alreadyDecided: true };
   const decidedAt = now();
   ctx.db.run(
     'UPDATE approvals SET status = ?, reason = ?, decided_at = ? WHERE id = ?',
