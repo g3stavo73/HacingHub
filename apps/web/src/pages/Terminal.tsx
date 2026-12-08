@@ -18,7 +18,7 @@ import type { TerminalCommandView, TerminalSessionView } from '@hacinghub/shared
 import { api } from '../api';
 import { useToast } from '../store';
 import { Badge, EmptyState, ErrorBanner, Field, Modal, PageHead } from '../components/ui';
-import { formatMs } from '../lib/format';
+import { formatMs, timeAgo } from '../lib/format';
 
 const QUICK_COMMANDS = [
   { label: 'pwd', command: 'pwd' },
@@ -42,11 +42,20 @@ export function Terminal() {
   const [sessionName, setSessionName] = useState('');
   const [sessionCwd, setSessionCwd] = useState('');
   const [creating, setCreating] = useState(false);
+  const [errorsOnly, setErrorsOnly] = useState(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const outputRef = useRef<HTMLDivElement | null>(null);
 
   const selected = sessions.find((session) => session.id === selectedId) ?? sessions[0] ?? null;
   const history = useMemo(() => [...commands].reverse(), [commands]);
+  const visibleHistory = useMemo(
+    () => (errorsOnly ? history.filter((entry) => entry.status !== 'ok' || entry.stderr) : history),
+    [history, errorsOnly],
+  );
+  const failedCount = useMemo(
+    () => history.filter((entry) => entry.status !== 'ok').length,
+    [history],
+  );
 
   const loadSessions = useCallback(async () => {
     setLoading(true);
@@ -149,9 +158,9 @@ export function Terminal() {
   return (
     <>
       <PageHead
-        eyebrow="Execute · Agent terminal"
+        eyebrow="Infrastructure · Agent terminal"
         title="A real command environment"
-        description="Run commands in a private per-user workspace with output capture, timeouts and resource limits. The same execution surface is available to agents as the terminal_exec tool."
+        description="Run commands in a private per-user workspace with output capture, timeouts and resource limits. The same execution surface is available to agents as the terminal_exec tool — under the same approval and isolation rules."
         actions={
           <>
             <button className="btn" onClick={() => void loadSessions()}>
@@ -196,6 +205,11 @@ export function Terminal() {
                     <div className="tiny dim truncate">
                       <FolderOpen size={10} /> {session.cwd || '/'} · {session.commandCount} commands
                     </div>
+                    <div className="tiny dim truncate">
+                      {session.status}
+                      {session.lastExitCode !== null && ` · last exit ${session.lastExitCode}`}
+                      {` · ${timeAgo(session.updatedAt)}`}
+                    </div>
                   </div>
                   <ChevronRight size={13} className="dim" />
                 </button>
@@ -227,9 +241,19 @@ export function Terminal() {
             </div>
             <div className="row" style={{ gap: 6 }}>
               {selected && (
-                <button className="icon-btn" title="Delete session" onClick={() => void removeSession(selected)}>
-                  <Trash2 />
-                </button>
+                <>
+                  <Badge tone={selected.status === 'active' ? 'ok' : 'neutral'} dot>
+                    {selected.status}
+                  </Badge>
+                  {selected.lastExitCode !== null && (
+                    <Badge tone={selected.lastExitCode === 0 ? 'ok' : 'danger'}>
+                      exit {selected.lastExitCode}
+                    </Badge>
+                  )}
+                  <button className="icon-btn" title="Delete session" onClick={() => void removeSession(selected)}>
+                    <Trash2 />
+                  </button>
+                </>
               )}
             </div>
           </div>
@@ -247,23 +271,48 @@ export function Terminal() {
                     <Code2 size={13} />
                     <span>HacingHub agent terminal · {selected.name}</span>
                   </div>
-                  <span className="tiny dim">{selected.status} · {selected.commandCount} commands</span>
+                  <span className="tiny dim">{selected.status} · {selected.commandCount} commands · created {timeAgo(selected.createdAt)}</span>
                 </div>
-                {history.map((entry) => (
-                  <div className="terminal-block" key={entry.id}>
-                    <div className="terminal-prompt">
-                      <span className="prompt-sign">❯</span>
-                      <span className="mono">{entry.command}</span>
-                      <span className="grow" />
-                      <span className={`terminal-exit ${entry.status === 'ok' ? 'ok' : 'bad'}`}>
-                        {entry.status === 'ok' ? '0' : entry.exitCode ?? entry.status}
-                      </span>
-                      <span className="tiny dim">{formatMs(entry.durationMs)}</span>
+                <div className="row-between" style={{ padding: '6px 2px 2px' }}>
+                  <span className="tiny dim">
+                    {history.length} command{history.length === 1 ? '' : 's'}
+                    {failedCount > 0 && ` · ${failedCount} failed`}
+                  </span>
+                  <label className="row tiny muted" style={{ gap: 6, cursor: 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={errorsOnly}
+                      onChange={(event) => setErrorsOnly(event.target.checked)}
+                    />
+                    Errors only
+                  </label>
+                </div>
+                {visibleHistory.length ? (
+                  visibleHistory.map((entry) => (
+                    <div className="terminal-block" key={entry.id}>
+                      <div className="terminal-prompt">
+                        <span className="prompt-sign">❯</span>
+                        <span className="mono">{entry.command}</span>
+                        <span className="grow" />
+                        <span className={`terminal-exit ${entry.status === 'ok' ? 'ok' : 'bad'}`}>
+                          {entry.status === 'ok' ? '0' : entry.exitCode ?? entry.status}
+                        </span>
+                        <span className="tiny dim">{formatMs(entry.durationMs)}</span>
+                      </div>
+                      {entry.stdout && <pre className="terminal-stdout">{entry.stdout}</pre>}
+                      {entry.stderr && <pre className="terminal-stderr">{entry.stderr}</pre>}
                     </div>
-                    {entry.stdout && <pre className="terminal-stdout">{entry.stdout}</pre>}
-                    {entry.stderr && <pre className="terminal-stderr">{entry.stderr}</pre>}
+                  ))
+                ) : (
+                  <div className="terminal-placeholder">
+                    <TerminalSquare size={24} />
+                    <p>
+                      {history.length
+                        ? 'No failed commands in this session.'
+                        : 'No commands yet — run one below or pick a quick command.'}
+                    </p>
                   </div>
-                ))}
+                )}
                 {running && (
                   <div className="terminal-running">
                     <Loader2 size={13} className="spin" />
@@ -309,6 +358,7 @@ export function Terminal() {
                 Commands run as a restricted subprocess inside the workspace under the API process
                 user. This is not a virtual machine or a hardened container; privileged operations and
                 common host secret paths are blocked. Use a container or dedicated host for untrusted users.
+                Stored credentials are never printed into terminal output.
               </span>
             </div>
           </div>
