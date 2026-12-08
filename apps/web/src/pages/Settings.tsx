@@ -2,11 +2,13 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
+  Bell,
   BrainCircuit,
   Cpu,
   Github,
   Globe,
   KeyRound,
+  Languages,
   Link2Off,
   Lock,
   LogOut,
@@ -23,12 +25,30 @@ import { api, getApiBase } from '../api';
 import { useAuth, usePlatform, useToast } from '../store';
 import { Badge, CopyButton, EmptyState, ErrorBanner, Field, Modal, PageHead, Spinner, UserAvatar } from '../components/ui';
 import { ServerConnect } from '../components/ServerConnect';
-import { applyTheme, type ThemeChoice } from '../lib/theme';
+import {
+  applyThemeChoice,
+  getStoredAccent,
+  getStoredLanguage,
+  getStoredNotifications,
+  getStoredTheme,
+  shouldNotify,
+  storeAccent,
+  storeLanguage,
+  storeNotifications,
+  type AccentChoice,
+  type LanguageChoice,
+  type NotificationKind,
+  type NotificationPrefs,
+  type ThemeChoice,
+} from '../lib/theme';
 import { timeAgo } from '../lib/format';
 import { getGithubBinding } from '../lib/github';
 
 interface SettingsForm {
   theme: ThemeChoice;
+  accent: AccentChoice;
+  language: LanguageChoice;
+  notifications: NotificationPrefs;
   defaultModelRecordId: string;
   webSearchKind: 'none' | 'tavily' | 'searxng';
   webSearchUrl: string;
@@ -38,11 +58,208 @@ interface SettingsForm {
 
 const CATEGORIES = [
   { id: 'general', label: 'General', icon: SlidersHorizontal },
+  { id: 'theme', label: 'Theme', icon: Palette },
+  { id: 'language', label: 'Language', icon: Languages },
+  { id: 'notifications', label: 'Notifications', icon: Bell },
   { id: 'websearch', label: 'Web search', icon: Globe },
   { id: 'runtime', label: 'Runtime services', icon: Server },
   { id: 'apikeys', label: 'API access', icon: KeyRound },
   { id: 'security', label: 'Security & architecture', icon: ShieldCheck },
 ] as const;
+
+const ACCENT_OPTIONS: Array<{ id: AccentChoice; label: string; swatch: string }> = [
+  { id: 'mint', label: 'Mint (default)', swatch: '#34e0a8' },
+  { id: 'blue', label: 'Blue', swatch: '#5ea9f2' },
+  { id: 'violet', label: 'Violet', swatch: '#a586f5' },
+  { id: 'amber', label: 'Amber', swatch: '#e8b34c' },
+];
+
+function AppearanceCard({
+  theme,
+  accent,
+  onTheme,
+  onAccent,
+}: {
+  theme: ThemeChoice;
+  accent: AccentChoice;
+  onTheme: (theme: ThemeChoice) => void;
+  onAccent: (accent: AccentChoice) => void;
+}) {
+  return (
+    <div className="card" id="settings-theme">
+      <div className="card-head">
+        <h3>
+          <Palette size={14} style={{ verticalAlign: -2, marginRight: 6 }} /> Appearance
+        </h3>
+      </div>
+      <div className="card-body col" style={{ gap: 13 }}>
+        <Field label="Theme">
+          <div className="segmented">
+            {(['dark', 'light', 'system'] as ThemeChoice[]).map((option) => (
+              <button
+                key={option}
+                className={theme === option ? 'active' : ''}
+                onClick={() => onTheme(option)}
+              >
+                {option}
+              </button>
+            ))}
+          </div>
+        </Field>
+        <Field label="Accent color" hint="applies to buttons, highlights and links, in light and dark">
+          <div className="accent-swatches">
+            {ACCENT_OPTIONS.map((option) => (
+              <button
+                key={option.id}
+                type="button"
+                className={`accent-swatch ${accent === option.id ? 'active' : ''}`}
+                style={{ background: option.swatch }}
+                onClick={() => onAccent(option.id)}
+                title={option.label}
+                aria-label={`Accent color: ${option.label}`}
+                aria-pressed={accent === option.id}
+              />
+            ))}
+          </div>
+        </Field>
+        <p className="tiny dim">
+          Theme and accent apply immediately and are saved on this device. The light/dark choice is
+          also sent to the server when you save settings.
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function LanguageCard({
+  language,
+  onLanguage,
+}: {
+  language: LanguageChoice;
+  onLanguage: (language: LanguageChoice) => void;
+}) {
+  return (
+    <div className="card" id="settings-language">
+      <div className="card-head">
+        <h3>
+          <Languages size={14} style={{ verticalAlign: -2, marginRight: 6 }} /> Language
+        </h3>
+      </div>
+      <div className="card-body col" style={{ gap: 13 }}>
+        <Field label="Language">
+          <select
+            className="select"
+            value={language}
+            onChange={(event) => onLanguage(event.target.value as LanguageChoice)}
+          >
+            <option value="en">English</option>
+            <option value="pt">Português</option>
+          </select>
+        </Field>
+        <p className="tiny dim">
+          Changes the guidance text on the Overview page. Most of the interface is in English today
+          — a full translation is not available yet.
+        </p>
+      </div>
+    </div>
+  );
+}
+
+const NOTIFICATION_ROWS: Array<{ kind: NotificationKind; title: string; description: string }> = [
+  {
+    kind: 'runCompletion',
+    title: 'Run completion',
+    description: 'Comparisons, orchestrations and agent runs that finish.',
+  },
+  { kind: 'errors', title: 'Errors', description: 'Failed generations, commands and other errors.' },
+  { kind: 'approvals', title: 'Approvals', description: 'Tool runs waiting for your approval.' },
+  {
+    kind: 'activity',
+    title: 'Activity',
+    description: 'Confirmations such as saved settings and created items.',
+  },
+];
+
+function NotificationsCard({
+  prefs,
+  onChange,
+}: {
+  prefs: NotificationPrefs;
+  onChange: (prefs: NotificationPrefs) => void;
+}) {
+  return (
+    <div className="card" id="settings-notifications">
+      <div className="card-head">
+        <h3>
+          <Bell size={14} style={{ verticalAlign: -2, marginRight: 6 }} /> Notifications
+        </h3>
+      </div>
+      <div className="card-body col" style={{ gap: 4 }}>
+        {NOTIFICATION_ROWS.map((row) => (
+          <label key={row.kind} className="settings-toggle-row">
+            <span className="grow" style={{ minWidth: 0 }}>
+              <span className="small strong" style={{ display: 'block' }}>
+                {row.title}
+              </span>
+              <span className="tiny dim">{row.description}</span>
+            </span>
+            <input
+              type="checkbox"
+              checked={prefs[row.kind]}
+              onChange={(event) => onChange({ ...prefs, [row.kind]: event.target.checked })}
+              aria-label={row.title}
+            />
+          </label>
+        ))}
+        <p className="tiny dim" style={{ marginTop: 8 }}>
+          Notifications appear as pop-up toasts while you work. Turn a type off to hide those
+          pop-ups; errors and approval notices still appear inline on the page where they happened.
+        </p>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Appearance, language and notifications live on this device, so they are
+ * editable without a server — unlike the server settings below.
+ */
+function LocalPreferences() {
+  const [theme, setTheme] = useState<ThemeChoice>(() => getStoredTheme() ?? 'light');
+  const [accent, setAccent] = useState<AccentChoice>(() => getStoredAccent() ?? 'mint');
+  const [language, setLanguage] = useState<LanguageChoice>(() => getStoredLanguage() ?? 'en');
+  const [notifications, setNotifications] = useState<NotificationPrefs>(() => getStoredNotifications());
+  return (
+    <div className="col" style={{ gap: 16 }}>
+      <AppearanceCard
+        theme={theme}
+        accent={accent}
+        onTheme={(next) => {
+          setTheme(next);
+          applyThemeChoice(next, accent);
+        }}
+        onAccent={(next) => {
+          setAccent(next);
+          storeAccent(next);
+        }}
+      />
+      <LanguageCard
+        language={language}
+        onLanguage={(next) => {
+          setLanguage(next);
+          storeLanguage(next);
+        }}
+      />
+      <NotificationsCard
+        prefs={notifications}
+        onChange={(next) => {
+          setNotifications(next);
+          storeNotifications(next);
+        }}
+      />
+    </div>
+  );
+}
 
 export function Settings() {
   const { user, refresh, serverConnected, socialProfile, logout } = useAuth();
@@ -80,6 +297,9 @@ export function Settings() {
         .catch(() => setGithubEnabled(false));
       setForm({
         theme: settings.theme,
+        accent: getStoredAccent() ?? 'mint',
+        language: getStoredLanguage() ?? 'en',
+        notifications: getStoredNotifications(),
         defaultModelRecordId: settings.defaultModelRecordId ?? '',
         webSearchKind: settings.webSearch.kind,
         webSearchUrl: settings.webSearch.url,
@@ -87,7 +307,7 @@ export function Settings() {
         retentionDays: String(settings.retentionDays),
       });
       setKeys(keyList);
-      applyTheme(settings.theme);
+      applyThemeChoice(settings.theme, getStoredAccent() ?? 'mint');
       setError(null);
     } catch (caught) {
       setError(caught);
@@ -104,10 +324,20 @@ export function Settings() {
   useEffect(() => {
     if (!form || form.theme !== 'system') return;
     const media = window.matchMedia('(prefers-color-scheme: light)');
-    const handler = () => applyTheme('system');
+    const handler = () => applyThemeChoice('system', form.accent);
     media.addEventListener('change', handler);
     return () => media.removeEventListener('change', handler);
-  }, [form?.theme]);
+  }, [form?.theme, form?.accent]);
+
+  // Toasts this page emits, gated by the notification preferences.
+  const notify = (
+    kind: NotificationKind,
+    toastKind: 'success' | 'info' | 'error',
+    title: string,
+    message?: string,
+  ) => {
+    if (shouldNotify(kind)) push(toastKind, title, message);
+  };
 
   const save = async () => {
     if (!form) return;
@@ -124,7 +354,7 @@ export function Settings() {
         },
       };
       const updated = await api<SettingsView>('/settings', { method: 'PUT', body });
-      applyTheme(updated.theme);
+      applyThemeChoice(updated.theme, form.accent);
       setForm((current) =>
         current
           ? {
@@ -135,7 +365,7 @@ export function Settings() {
             }
           : current,
       );
-      push('success', 'Settings saved');
+      notify('activity', 'success', 'Settings saved');
     } catch (caught) {
       setError(caught);
     } finally {
@@ -153,7 +383,7 @@ export function Settings() {
       setCreatedKey(created.key);
       setKeyModal(false);
       await load();
-      push('success', 'API key created', 'Copy it now — it is shown once');
+      notify('activity', 'success', 'API key created', 'Copy it now — it is shown once');
     } catch (caught) {
       setError(caught);
     } finally {
@@ -166,7 +396,7 @@ export function Settings() {
     try {
       await api(`/keys/${key.id}`, { method: 'DELETE' });
       await load();
-      push('success', 'API key revoked');
+      notify('activity', 'success', 'API key revoked');
     } catch (caught) {
       setError(caught);
     }
@@ -192,7 +422,7 @@ export function Settings() {
     try {
       await api('/auth/github/link', { method: 'DELETE' });
       await refresh();
-      push('success', 'GitHub disconnected');
+      notify('activity', 'success', 'GitHub disconnected');
     } catch (caught) {
       setError(caught);
     } finally {
@@ -205,17 +435,20 @@ export function Settings() {
     document.getElementById(`settings-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
-  // Without a server there is no settings API to load; offer the connect
-  // step here too instead of spinning forever on a form that cannot load.
+  // Without a server there is no settings API to load, but appearance,
+  // language and notifications live on this device and stay editable.
   if (!serverConnected) {
     return (
       <>
         <PageHead
           eyebrow="Management · Settings"
           title="Workspace settings"
-          description="Conecte um servidor HacingHub para ver e alterar as configurações desta instalação."
+          description="Appearance, language and notifications are saved on this device. Connect a server below to change the server settings."
         />
-        <ServerConnect />
+        <LocalPreferences />
+        <div style={{ marginTop: 16 }}>
+          <ServerConnect />
+        </div>
       </>
     );
   }
@@ -386,38 +619,42 @@ export function Settings() {
         </h3>
         <Badge tone="accent">polyglot</Badge>
       </div>
-      <div className="card-body col" style={{ gap: 9 }}>
-        {[
-          ['React 19.3.1', 'JavaScript web client for all five product experiences'],
-          ['TypeScript', 'Fastify API, provider adapters and orchestration engine'],
-          ['Python', 'Evaluation, tokenization, analytics and sandboxed execution worker'],
-          ['PHP', 'Provider gateway for Ollama and OpenAI-compatible adapters'],
-          ['.NET 8 / ASP.NET Core', 'Web host, static delivery, API proxy, tool policy and graph validation'],
-        ].map(([language, role]) => (
-          <div key={language} className="row-between">
-            <span className="small" style={{ fontWeight: 600 }}>
-              {language}
-            </span>
-            <span className="tiny dim" style={{ textAlign: 'right', maxWidth: 280 }}>
-              {role}
+      {/* Advanced detail, collapsed by default: most people never need it. */}
+      <details className="settings-details">
+        <summary>What runs where — and how secrets are handled</summary>
+        <div className="card-body col" style={{ gap: 9 }}>
+          {[
+            ['React 19.3.1', 'JavaScript web client for all five product experiences'],
+            ['TypeScript', 'Fastify API, provider adapters and orchestration engine'],
+            ['Python', 'Evaluation, tokenization, analytics and sandboxed execution worker'],
+            ['PHP', 'Provider gateway for Ollama and OpenAI-compatible adapters'],
+            ['.NET 8 / ASP.NET Core', 'Web host, static delivery, API proxy, tool policy and graph validation'],
+          ].map(([language, role]) => (
+            <div key={language} className="row-between">
+              <span className="small" style={{ fontWeight: 600 }}>
+                {language}
+              </span>
+              <span className="tiny dim" style={{ textAlign: 'right', maxWidth: 280 }}>
+                {role}
+              </span>
+            </div>
+          ))}
+          <div className="divider" />
+          <div className="row" style={{ gap: 6 }}>
+            <Lock size={12} style={{ color: 'var(--muted)' }} />
+            <span className="tiny dim">
+              API keys are hashed. Provider credentials are AES-256-GCM encrypted.
             </span>
           </div>
-        ))}
-        <div className="divider" />
-        <div className="row" style={{ gap: 6 }}>
-          <Lock size={12} style={{ color: 'var(--muted)' }} />
-          <span className="tiny dim">
-            API keys are hashed. Provider credentials are AES-256-GCM encrypted.
-          </span>
+          <div className="row" style={{ gap: 6 }}>
+            <ShieldCheck size={12} style={{ color: 'var(--ok)' }} />
+            <span className="tiny muted">
+              Sessions use signed bearer tokens. Provider keys are encrypted at rest and only decrypted
+              inside the API process when a request is made.
+            </span>
+          </div>
         </div>
-        <div className="row" style={{ gap: 6 }}>
-          <ShieldCheck size={12} style={{ color: 'var(--ok)' }} />
-          <span className="tiny muted">
-            Sessions use signed bearer tokens. Provider keys are encrypted at rest and only decrypted
-            inside the API process when a request is made.
-          </span>
-        </div>
-      </div>
+      </details>
     </div>
   );
 
@@ -608,7 +845,7 @@ export function Settings() {
       <PageHead
         eyebrow="Management · Settings"
         title="Workspace settings"
-        description="Appearance, default model, web search integration, retention and API access. Provider credentials are encrypted with the instance key and never returned to the browser."
+        description="Appearance, language, notifications, default model, web search integration, retention and API access. Provider credentials are encrypted with the instance key and never returned to the browser."
         actions={saveButton}
       />
 
@@ -644,26 +881,10 @@ export function Settings() {
           <div className="card" id="settings-general">
             <div className="card-head">
               <h3>
-                <Palette size={14} style={{ verticalAlign: -2, marginRight: 6 }} /> Appearance
+                <SlidersHorizontal size={14} style={{ verticalAlign: -2, marginRight: 6 }} /> General
               </h3>
             </div>
             <div className="card-body col" style={{ gap: 13 }}>
-              <Field label="Theme">
-                <div className="segmented">
-                  {(['dark', 'light', 'system'] as ThemeChoice[]).map((theme) => (
-                    <button
-                      key={theme}
-                      className={form.theme === theme ? 'active' : ''}
-                      onClick={() => {
-                        setForm({ ...form, theme });
-                        applyTheme(theme);
-                      }}
-                    >
-                      {theme}
-                    </button>
-                  ))}
-                </div>
-              </Field>
               <Field label="Default model" hint="used for new conversations without an explicit model">
                 <select
                   className="select"
@@ -690,6 +911,35 @@ export function Settings() {
               </Field>
             </div>
           </div>
+
+          <AppearanceCard
+            theme={form.theme}
+            accent={form.accent}
+            onTheme={(next) => {
+              setForm({ ...form, theme: next });
+              applyThemeChoice(next, form.accent);
+            }}
+            onAccent={(next) => {
+              setForm({ ...form, accent: next });
+              storeAccent(next);
+            }}
+          />
+
+          <LanguageCard
+            language={form.language}
+            onLanguage={(next) => {
+              setForm({ ...form, language: next });
+              storeLanguage(next);
+            }}
+          />
+
+          <NotificationsCard
+            prefs={form.notifications}
+            onChange={(next) => {
+              setForm({ ...form, notifications: next });
+              storeNotifications(next);
+            }}
+          />
 
           <div className="card" id="settings-websearch">
             <div className="card-head">

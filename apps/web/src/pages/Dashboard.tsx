@@ -23,6 +23,7 @@ import {
 import type { ComparisonView, ConversationView, OrchestrationRunView } from '@hacinghub/shared';
 import { api } from '../api';
 import { useAuth, usePlatform } from '../store';
+import { getStoredLanguage, type LanguageChoice } from '../lib/theme';
 import { Badge, ErrorBanner, Stat, StatusBadge, UserAvatar } from '../components/ui';
 import { ProviderLogo } from '../components/ProviderLogo';
 import { ServerConnect } from '../components/ServerConnect';
@@ -93,6 +94,31 @@ const CONNECTIONS = [
   },
 ];
 
+/**
+ * First-run guidance, in the language the user picked in Settings
+ * (Settings → Language). Only this banner is translated: the rest of the
+ * interface is in English today, and the setting says so honestly.
+ */
+const ONBOARDING_COPY: Record<
+  LanguageChoice,
+  { title: string; noProvider: string; noModel: string; ctaProvider: string; ctaModel: string }
+> = {
+  en: {
+    title: 'Welcome to HacingHub',
+    noProvider: 'Connect a provider to start chatting — it takes about a minute.',
+    noModel: 'Your provider is connected. Add a model to start chatting.',
+    ctaProvider: 'Connect a provider',
+    ctaModel: 'Add a model',
+  },
+  pt: {
+    title: 'Bem-vindo(a) ao HacingHub',
+    noProvider: 'Conecte um provedor para começar a conversar — leva cerca de um minuto.',
+    noModel: 'Seu provedor está conectado. Adicione um modelo para começar a conversar.',
+    ctaProvider: 'Conectar um provedor',
+    ctaModel: 'Adicionar um modelo',
+  },
+};
+
 export function Dashboard() {
   const { stats, services, models, providers } = usePlatform();
   const { user, socialProfile, serverConnected, logout } = useAuth();
@@ -123,6 +149,11 @@ export function Dashboard() {
   const [heroError, setHeroError] = useState<unknown>(null);
   const heroModel = heroModelId || enabledModels[0]?.id || '';
   const heroModelView = enabledModels.find((model) => model.id === heroModel);
+  // First run: no providers (or providers but no models) means nothing can
+  // run yet — say so in one sentence and point at the single next step.
+  const onboarding = ONBOARDING_COPY[getStoredLanguage() ?? 'en'];
+  const showOnboarding =
+    serverConnected && (providers.length === 0 || enabledModels.length === 0);
 
   const sendHero = async () => {
     if (!heroPrompt.trim() || heroBusy || !serverConnected || !heroModel) return;
@@ -264,6 +295,24 @@ export function Dashboard() {
         </div>
       </section>
 
+      {showOnboarding && (
+        <section className="card card-pad onboarding-card" aria-label="Get started">
+          <span className="onboarding-icon" aria-hidden="true">
+            <Sparkles size={16} />
+          </span>
+          <div className="grow" style={{ minWidth: 0 }}>
+            <h2>{onboarding.title}</h2>
+            <p className="small muted">
+              {providers.length === 0 ? onboarding.noProvider : onboarding.noModel}
+            </p>
+          </div>
+          <Link className="btn btn-primary" to="/providers">
+            <Plug size={13} />
+            {providers.length === 0 ? onboarding.ctaProvider : onboarding.ctaModel}
+          </Link>
+        </section>
+      )}
+
       {showAccount && (
         <section className="card card-pad account-card" aria-label="Your account">
           <UserAvatar name={accountName} photoUrl={socialProfile?.photoUrl} size={52} />
@@ -366,7 +415,7 @@ export function Dashboard() {
 
             <section className="card">
               <div className="card-head">
-                <h3><Gauge size={14} className="accent-text" /> Workspace readiness</h3>
+                <h3><Gauge size={14} className="accent-text" /> Setup checklist</h3>
                 <Badge tone={enabledModels.length ? 'ok' : 'warn'} dot>
                   {enabledModels.length ? 'ready' : 'setup'}
                 </Badge>
@@ -391,7 +440,7 @@ export function Dashboard() {
                   <span className="mono">{counts?.integrations ?? 0}</span>
                 </div>
                 <div className="readiness-row">
-                  <span>Tool approvals</span>
+                  <span>Approvals waiting</span>
                   <span className="mono">{counts?.pending_approvals ?? 0}</span>
                 </div>
                 <div className="divider" />
