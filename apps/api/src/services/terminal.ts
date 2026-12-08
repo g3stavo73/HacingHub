@@ -19,11 +19,47 @@ const DENIED_PATTERNS: Array<[RegExp, string]> = [
   [/\/root(\/|\s|$)/, 'the root home directory is blocked'],
   [/\/proc\/1(\/|\s|$)/, 'host process internals are blocked'],
   [/\/home\/[^/\s]+\/\.ssh/, 'host SSH material is blocked'],
-  [/(^|\s)rm\s+-rf\s+\/(\s|$)/, 'recursive deletion of the filesystem is blocked'],
 ];
 
 export function terminalWorkspace(ctx: AppContext, userId: string): string {
   return path.resolve(ctx.config.dataDir, 'workspace', userId);
+}
+
+/**
+ * Cheap guard against trivially bypassable `rm -rf /` variants (`rm -rf /*`,
+ * `rm -rf /tmp/../`, `rm -rf //`, `rm -f -r /`, …). This is NOT a sandbox:
+ * the denylist is documented as not-a-boundary and a determined command can
+ * still do damage; it only stops the one-liner accidents.
+ */
+function isDestructiveRm(command: string): boolean {
+  for (const match of command.matchAll(/(?:^|[;&|]\s*)rm\b([^\n;&|]*)/g)) {
+    const tokens = (match[1] ?? '').trim().split(/\s+/).filter(Boolean);
+    let recursive = false;
+    let force = false;
+    let endOfFlags = false;
+    for (const token of tokens) {
+      if (!endOfFlags && token === '--') {
+        endOfFlags = true;
+        continue;
+      }
+      if (!endOfFlags && token.startsWith('-') && token !== '-') {
+        if (token.startsWith('--')) {
+          if (token === '--recursive') recursive = true;
+          if (token === '--force') force = true;
+        } else {
+          if (token.includes('r') || token.includes('R')) recursive = true;
+          if (token.includes('f')) force = true;
+        }
+        continue;
+      }
+      if (recursive && force) {
+        const target = token.replace(/^['"]|['"]$/g, '');
+        if (target.startsWith('/*')) return true;
+        if (target.startsWith('/') && path.posix.normalize(target) === '/') return true;
+      }
+    }
+  }
+  return false;
 }
 
 function safeJoin(root: string, relative: string): string {
@@ -71,21 +107,21 @@ export function toCommandView(row: TerminalCommandRow): TerminalCommandView {
 }
 
 export async function listSessions(ctx: AppContext, userId: string): Promise<TerminalSessionView[]> {
-  const rows = ctx.db.all<TerminalSessionRow>(
-    'SELECT * FROM terminal_sessions WHERE user_id = ? ORDER BY updated_at DESC',
+  const rows = ctx.db.all<
+    TerminalSessionRow & { command_count: number; last_exit_code: number | null }
+  >(
+    `SELECT s.*,
+       COUNT(c.id) AS command_count,
+       (SELECT c2.exit_code FROM terminal_commands c2
+         WHERE c2.session_id = s.id ORDER BY c2.created_at DESC LIMIT 1) AS last_exit_code
+     FROM terminal_sessions s
+     LEFT JOIN terminal_commands c ON c.session_id = s.id
+     WHERE s.user_id = ?
+     GROUP BY s.id
+     ORDER BY s.updated_at DESC`,
     userId,
   );
-  return rows.map((row) => {
-    const count = ctx.db.get<{ count: number }>(
-      'SELECT COUNT(*) AS count FROM terminal_commands WHERE session_id = ?',
-      row.id,
-    );
-    const last = ctx.db.get<{ exit_code: number | null }>(
-      'SELECT exit_code FROM terminal_commands WHERE session_id = ? ORDER BY created_at DESC LIMIT 1',
-      row.id,
-    );
-    return toSessionView(row, count?.count ?? 0, last?.exit_code ?? null);
-  });
+  return rows.map((row) => toSessionView(row, row.command_count, row.last_exit_code));
 }
 
 export async function createSession(
@@ -93,6 +129,7 @@ export async function createSession(
   userId: string,
   input: { name: string; cwd?: string },
 ): Promise<TerminalSessionView> {
+  if (!ctx.config.terminal.enabled) throw new Error('Agent terminal is disabled on this server');
   const root = await ensureRoot(ctx, userId);
   const cwd = (input.cwd ?? '').replace(/^\/+/, '').replace(/\/+$/, '');
   const target = safeJoin(root, cwd);
@@ -154,6 +191,7 @@ export async function listCommands(
 
 function denied(command: string): string | null {
   if (command.includes('\0')) return 'NUL bytes are not allowed';
+  if (isDestructiveRm(command)) return 'recursive deletion of the filesystem root is blocked';
   for (const [pattern, reason] of DENIED_PATTERNS) {
     if (pattern.test(command)) return reason;
   }
@@ -168,7 +206,8 @@ interface SpawnResult {
   durationMs: number;
 }
 
-function runCommand(
+/** Exported for tests: the raw spawn result before the command row is stored. */
+export function runCommand(
   ctx: AppContext,
   command: string,
   cwd: string,
@@ -213,8 +252,33 @@ function runCommand(
     });
     let stdout = '';
     let stderr = '';
-    let truncated = false;
+    let truncatedStdout = false;
+    let truncatedStderr = false;
     let timedOut = false;
+    // Append only up to the remaining cap so a single large chunk cannot
+    // overshoot the limit before the truncated flag is set. stdout and stderr
+    // keep separate caps (and separate truncation markers).
+    const appendCapped = (text: string, stream: 'stdout' | 'stderr'): void => {
+      const current = stream === 'stdout' ? stdout : stderr;
+      const remaining = limit - current.length;
+      if (remaining <= 0) {
+        if (stream === 'stdout') truncatedStdout = true;
+        else truncatedStderr = true;
+        return;
+      }
+      if (text.length <= remaining) {
+        if (stream === 'stdout') stdout += text;
+        else stderr += text;
+      } else {
+        if (stream === 'stdout') {
+          stdout += text.slice(0, remaining);
+          truncatedStdout = true;
+        } else {
+          stderr += text.slice(0, remaining);
+          truncatedStderr = true;
+        }
+      }
+    };
     const timer = setTimeout(() => {
       timedOut = true;
       try {
@@ -225,12 +289,10 @@ function runCommand(
       }
     }, timeoutMs);
     child.stdout?.on('data', (chunk: Buffer) => {
-      if (stdout.length < limit) stdout += chunk.toString('utf8');
-      else truncated = true;
+      appendCapped(chunk.toString('utf8'), 'stdout');
     });
     child.stderr?.on('data', (chunk: Buffer) => {
-      if (stderr.length < limit) stderr += chunk.toString('utf8');
-      else truncated = true;
+      appendCapped(chunk.toString('utf8'), 'stderr');
     });
     child.on('error', (error) => {
       clearTimeout(timer);
@@ -245,12 +307,13 @@ function runCommand(
     child.on('close', (code) => {
       clearTimeout(timer);
       const status = timedOut ? 'timeout' : code === 0 ? 'ok' : 'failed';
-      const suffix = truncated ? `\n…[output truncated at ${limit} bytes]` : '';
+      const stdoutSuffix = truncatedStdout ? `\n…[output truncated at ${limit} bytes]` : '';
+      const stderrSuffix = truncatedStderr ? `\n…[output truncated at ${limit} bytes]` : '';
       resolve({
         status,
         exitCode: timedOut ? null : code,
-        stdout: stdout + suffix,
-        stderr: stderr + (timedOut ? `\nCommand timed out after ${timeoutMs}ms` : ''),
+        stdout: stdout + stdoutSuffix,
+        stderr: stderr + stderrSuffix + (timedOut ? `\nCommand timed out after ${timeoutMs}ms` : ''),
         durationMs: Date.now() - started,
       });
     });
