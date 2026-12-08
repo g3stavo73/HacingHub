@@ -116,22 +116,34 @@ function loadGithubConfig(port: number): GitHubOAuthConfig | null {
   };
 }
 
+/** First set (non-empty after trim) env var among the given names, in order. */
+function pickEnv(...names: string[]): { name: string; value: string } | null {
+  for (const name of names) {
+    const value = process.env[name]?.trim();
+    if (value) return { name, value };
+  }
+  return null;
+}
+
 function readGitHubAppPrivateKey(): string | null {
-  const keyPath = process.env.HACINGHUB_GITHUB_APP_PRIVATE_KEY_PATH?.trim();
+  const keyPath = pickEnv(
+    'HACINGHUB_GITHUB_APP_PRIVATE_KEY_PATH',
+    'GITHUB_APP_PRIVATE_KEY_PATH',
+  );
   if (keyPath) {
     try {
-      return fs.readFileSync(path.resolve(keyPath), 'utf8').trim();
+      return fs.readFileSync(path.resolve(keyPath.value), 'utf8').trim();
     } catch (error) {
       throw new Error(
-        `Unable to read HACINGHUB_GITHUB_APP_PRIVATE_KEY_PATH at ${path.resolve(keyPath)}: ${
+        `Unable to read ${keyPath.name} at ${path.resolve(keyPath.value)}: ${
           error instanceof Error ? error.message : String(error)
         }`,
       );
     }
   }
-  const raw = process.env.HACINGHUB_GITHUB_APP_PRIVATE_KEY?.trim();
+  const raw = pickEnv('HACINGHUB_GITHUB_APP_PRIVATE_KEY', 'GITHUB_APP_PRIVATE_KEY');
   if (!raw) return null;
-  const unescaped = raw.includes('\\n') ? raw.replace(/\\n/g, '\n') : raw;
+  const unescaped = raw.value.includes('\\n') ? raw.value.replace(/\\n/g, '\n') : raw.value;
   if (unescaped.includes('BEGIN')) return unescaped.trim();
   try {
     const decoded = Buffer.from(unescaped, 'base64').toString('utf8');
@@ -140,32 +152,36 @@ function readGitHubAppPrivateKey(): string | null {
     // Fall through to the explicit error below.
   }
   throw new Error(
-    'HACINGHUB_GITHUB_APP_PRIVATE_KEY must be a PEM key, a base64-encoded PEM key, or use HACINGHUB_GITHUB_APP_PRIVATE_KEY_PATH',
+    'GitHub App private key must be a PEM key, a base64-encoded PEM key, or use HACINGHUB_GITHUB_APP_PRIVATE_KEY_PATH (or GITHUB_APP_PRIVATE_KEY_PATH)',
   );
 }
 
+/** Defaults for this App (hacinghub): used when neither env form sets a value. */
+const GITHUB_APP_DEFAULTS = { appId: '6101774', installationId: 190117065, slug: 'hacinghub' };
+
 function loadGitHubAppConfig(): GitHubAppConfig | null {
-  const appId = process.env.HACINGHUB_GITHUB_APP_ID?.trim();
   const privateKey = readGitHubAppPrivateKey();
-  if (!appId && !privateKey) return null;
-  if (!appId || !privateKey) {
-    throw new Error(
-      'GitHub App integration requires both HACINGHUB_GITHUB_APP_ID and HACINGHUB_GITHUB_APP_PRIVATE_KEY (or HACINGHUB_GITHUB_APP_PRIVATE_KEY_PATH)',
-    );
-  }
+  // No private key means the App is not configured; the client stays null.
+  if (!privateKey) return null;
+  const appId =
+    pickEnv('HACINGHUB_GITHUB_APP_ID', 'GITHUB_APP_ID')?.value ?? GITHUB_APP_DEFAULTS.appId;
   if (!/^[0-9]+$/.test(appId)) {
-    throw new Error('HACINGHUB_GITHUB_APP_ID must be the numeric GitHub App id');
+    throw new Error('HACINGHUB_GITHUB_APP_ID (or GITHUB_APP_ID) must be the numeric GitHub App id');
   }
-  const installationId = process.env.HACINGHUB_GITHUB_APP_INSTALLATION_ID?.trim();
-  if (installationId && (!/^[0-9]+$/.test(installationId) || Number(installationId) <= 0)) {
-    throw new Error('HACINGHUB_GITHUB_APP_INSTALLATION_ID must be a positive integer');
+  const installationId =
+    pickEnv('HACINGHUB_GITHUB_APP_INSTALLATION_ID', 'GITHUB_APP_INSTALLATION_ID')?.value ??
+    String(GITHUB_APP_DEFAULTS.installationId);
+  if (!/^[0-9]+$/.test(installationId) || Number(installationId) <= 0) {
+    throw new Error(
+      'HACINGHUB_GITHUB_APP_INSTALLATION_ID (or GITHUB_APP_INSTALLATION_ID) must be a positive integer',
+    );
   }
   return {
     appId,
     privateKey,
-    slug: process.env.HACINGHUB_GITHUB_APP_SLUG?.trim() || 'hacinghub',
+    slug: process.env.HACINGHUB_GITHUB_APP_SLUG?.trim() || GITHUB_APP_DEFAULTS.slug,
     apiUrl: (process.env.HACINGHUB_GITHUB_API_URL?.trim() || 'https://api.github.com').replace(/\/$/, ''),
-    installationId: installationId ? Number(installationId) : null,
+    installationId: Number(installationId),
     writeEnabled: ['1', 'true', 'yes'].includes(
       (process.env.HACINGHUB_GITHUB_APP_WRITE_ENABLED ?? '').toLowerCase(),
     ),
