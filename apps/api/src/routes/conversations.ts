@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
 import {
   conversationInputSchema,
   conversationPatchSchema,
@@ -22,7 +23,27 @@ import {
   conversationAggregate,
   toConversationView,
 } from '../services/conversations.js';
+import {
+  CONTEXT_ROLES,
+  ConversationContextStore,
+} from '../services/conversationContext.js';
 import { listModelsForUser } from '../services/models.js';
+
+const contextAppendSchema = z.object({
+  role: z.enum(CONTEXT_ROLES),
+  content: z.string().max(1_000_000),
+});
+
+/**
+ * Per-conversation context stores live under `<dataDir>/conversations/`
+ * and are opened ONLY by the explicit context endpoints below. The list
+ * and detail endpoints in this file never touch context files (lazy load:
+ * the Conversas tab loads them on demand). See
+ * docs/conversation-storage.md.
+ */
+function contextStore(ctx: AppContext): ConversationContextStore {
+  return new ConversationContextStore(ctx.db, { dataDir: ctx.config.dataDir });
+}
 
 function conversationOrThrow(ctx: AppContext, userId: string, id: string): ConversationRow {
   const row = ctx.db.get<ConversationRow>(
@@ -133,8 +154,38 @@ export function registerConversationRoutes(app: FastifyInstance, ctx: AppContext
     const { id } = request.params as { id: string };
     conversationOrThrow(ctx, request.user!.id, id);
     ctx.db.run('DELETE FROM conversations WHERE id = ? AND user_id = ?', id, request.user!.id);
+    // Best-effort cleanup of the conversation's private context store files.
+    contextStore(ctx).deleteStore(request.user!.id, id);
     audit(ctx.db, request.user!.id, 'conversation.delete', 'conversation', id, null, request.ip);
     return reply.code(204).send();
+  });
+
+  // --- Per-conversation context stores (lazy: only these endpoints open them) ---
+
+  app.get('/conversations/:id/context', async (request) => {
+    const { id } = request.params as { id: string };
+    conversationOrThrow(ctx, request.user!.id, id);
+    const query = request.query as { limit?: string; offset?: string; segment?: string };
+    const segment = query.segment === undefined ? undefined : Number(query.segment);
+    return contextStore(ctx).read(request.user!.id, id, {
+      limit: query.limit === undefined ? undefined : Number(query.limit),
+      offset: query.offset === undefined ? undefined : Number(query.offset),
+      segment: Number.isFinite(segment) ? segment : undefined,
+    });
+  });
+
+  app.get('/conversations/:id/context/stats', async (request) => {
+    const { id } = request.params as { id: string };
+    conversationOrThrow(ctx, request.user!.id, id);
+    return contextStore(ctx).stats(request.user!.id, id);
+  });
+
+  app.post('/conversations/:id/context', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    conversationOrThrow(ctx, request.user!.id, id);
+    const input = parseBody(contextAppendSchema, request.body);
+    const result = contextStore(ctx).append(request.user!.id, id, input.role, input.content);
+    return reply.code(201).send(result);
   });
 
   app.post('/conversations/:id/messages', async (request) => {
