@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   getRedirectResult,
   signInWithPopup,
@@ -182,7 +182,13 @@ const FEATURES = [
 
 export function Login() {
   const standalone = __HACINGHUB_STANDALONE__;
-  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const location = useLocation();
+  // The landing page links Sign up to ./app/#/login?mode=register (HashRouter),
+  // so the initial tab follows the hash query. Tab clicks still switch
+  // locally; only a navigation that changes the query re-syncs the tab.
+  const [mode, setMode] = useState<'login' | 'register'>(() =>
+    new URLSearchParams(location.search).get('mode') === 'register' ? 'register' : 'login',
+  );
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -195,6 +201,11 @@ export function Login() {
   const { login, register, loginWithFirebase } = useAuth();
   const { push } = useToast();
   const navigate = useNavigate();
+
+  useEffect(() => {
+    const next = new URLSearchParams(location.search).get('mode');
+    if (next === 'register' || next === 'login') setMode(next);
+  }, [location.search]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -430,12 +441,12 @@ export function Login() {
                 {socialBusy === id ? (
                   <>
                     <span className="spinner" aria-hidden="true" />
-                    {busyLabel}
+                    <span className="social-btn-label">{busyLabel}</span>
                   </>
                 ) : (
                   <>
                     {icon}
-                    {label}
+                    <span className="social-btn-label">{label}</span>
                   </>
                 )}
               </button>
@@ -451,12 +462,12 @@ export function Login() {
                 {socialBusy === 'huggingface' ? (
                   <>
                     <span className="spinner" aria-hidden="true" />
-                    Entrando com Hugging Face…
+                    <span className="social-btn-label">Entrando com Hugging Face…</span>
                   </>
                 ) : (
                   <>
                     <BrainCircuit className="brand-icon" aria-hidden="true" />
-                    Continuar com Hugging Face
+                    <span className="social-btn-label">Continuar com Hugging Face</span>
                   </>
                 )}
               </button>
