@@ -7,15 +7,60 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing tag to publish (for example v0.4.0)
+        description: Existing tag to publish (for example v0.5.0)
         required: true
 
 permissions:
   contents: write
 
 jobs:
+  verify:
+    name: Verify tagged commit
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: |
+            services/ai-worker/requirements.txt
+            services/ai-worker/requirements-dev.txt
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.2"
+          extensions: curl, json
+          coverage: none
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "8.0.x"
+      - name: Install Node dependencies
+        run: npm ci
+      - name: Install Python dependencies
+        run: |
+          python3 -m venv services/ai-worker/.venv
+          services/ai-worker/.venv/bin/pip install --upgrade pip
+          services/ai-worker/.venv/bin/pip install \
+            -r services/ai-worker/requirements.txt \
+            -r services/ai-worker/requirements-dev.txt
+      - name: Verify platform
+        run: ./scripts/verify.sh
+
   desktop:
     name: Package desktop applications
+    needs: verify
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -48,6 +93,7 @@ jobs:
 
   android:
     name: Build Android application
+    needs: verify
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -94,6 +140,7 @@ jobs:
 
   pages:
     name: Package Pages site
+    needs: verify
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
