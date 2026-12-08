@@ -251,7 +251,7 @@ export function Usage() {
                           style={{
                             height: '100%',
                             width: `${(source.tokens / maxSourceTokens) * 100}%`,
-                            background: 'linear-gradient(90deg, var(--accent), #38bdf8)',
+                            background: 'linear-gradient(90deg, var(--accent), var(--blue))',
                             borderRadius: 6,
                           }}
                         />
