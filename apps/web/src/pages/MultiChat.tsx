@@ -5,6 +5,7 @@ import {
   ArchiveRestore,
   ArrowDown,
   Bot,
+  Columns3,
   Copy,
   MessageSquarePlus,
   MessagesSquare,
@@ -15,7 +16,9 @@ import {
   Settings2,
   Square,
   Trash2,
+  TriangleAlert,
   User,
+  Users,
 } from 'lucide-react';
 import type {
   ConversationDetail,
@@ -516,19 +519,29 @@ export function MultiChat() {
                   </div>
                 </div>
                 <div className="row" style={{ gap: 3 }}>
-                  <select
-                    className="select"
-                    style={{ height: 30, width: 190, fontSize: 11.5, padding: '0 26px 0 9px' }}
-                    value={detail.modelRecordId ?? ''}
-                    onChange={(event) => void patchConversation({ modelRecordId: event.target.value })}
-                  >
-                    {!detail.modelRecordId && <option value="">Select model</option>}
-                    {enabledModels.map((model) => (
-                      <option key={model.id} value={model.id}>
-                        {model.providerName} / {model.displayName}
-                      </option>
-                    ))}
-                  </select>
+                  <span className="ws-model-pill" title={detail.model ? `${detail.model.providerName} · ${detail.model.displayName}` : 'No model selected'}>
+                    {detail.model && (
+                      <ProviderLogo
+                        kind={detail.model.providerKind}
+                        modelId={detail.model.modelId}
+                        displayName={detail.model.displayName}
+                        size={16}
+                      />
+                    )}
+                    <select
+                      className="select"
+                      value={detail.modelRecordId ?? ''}
+                      onChange={(event) => void patchConversation({ modelRecordId: event.target.value })}
+                      aria-label="Conversation model"
+                    >
+                      {!detail.modelRecordId && <option value="">Select model</option>}
+                      {enabledModels.map((model) => (
+                        <option key={model.id} value={model.id}>
+                          {model.providerName} / {model.displayName}
+                        </option>
+                      ))}
+                    </select>
+                  </span>
                   <button
                     className="icon-btn"
                     title={detail.pinned ? 'Unpin' : 'Pin'}
@@ -621,9 +634,25 @@ export function MultiChat() {
                             <span style={{ whiteSpace: 'pre-wrap' }}>{content}</span>
                           )}
                         </div>
+                        {message.error && (
+                          <div className="ws-msg-error">
+                            <TriangleAlert size={14} style={{ flex: 'none', marginTop: 1 }} />
+                            <span className="grow">{message.error}</span>
+                            {message.role === 'assistant' && !streaming && (
+                              <button className="btn btn-sm" onClick={regenerate}>
+                                <RefreshCw size={12} /> Retry
+                              </button>
+                            )}
+                          </div>
+                        )}
                         {content && !isPlaceholder && (
                           <div className="msg-actions">
                             <CopyButton text={content} label="Copy" />
+                            {message.role === 'assistant' && !streaming && (
+                              <button className="icon-btn" title="Regenerate response" onClick={regenerate}>
+                                <RefreshCw />
+                              </button>
+                            )}
                           </div>
                         )}
                       </div>
@@ -652,6 +681,17 @@ export function MultiChat() {
 
               <div className="chat-composer">
                 <div className="composer-box">
+                  <div className="ws-mode-tabs" role="tablist" aria-label="Workspace mode">
+                    <span className="ws-mode-tab active" role="tab" aria-selected="true">
+                      <MessagesSquare size={13} /> Chat
+                    </span>
+                    <Link className="ws-mode-tab" to="/compare" role="tab" aria-selected="false">
+                      <Columns3 size={13} /> Compare
+                    </Link>
+                    <Link className="ws-mode-tab" to="/orchestrate" role="tab" aria-selected="false">
+                      <Users size={13} /> Collaboration
+                    </Link>
+                  </div>
                   <textarea
                     ref={composerRef}
                     value={composer}
@@ -695,6 +735,21 @@ export function MultiChat() {
                       )}
                     </div>
                   </div>
+                  {detail.model && (
+                    <div className="ws-cap-chips" aria-label="Model capabilities">
+                      {detail.model.capabilities.map((capability) => (
+                        <Badge key={capability} tone="blue">
+                          {capability}
+                        </Badge>
+                      ))}
+                      {detail.model.contextWindow > 0 && (
+                        <Badge tone="neutral">{formatNumber(detail.model.contextWindow)} context</Badge>
+                      )}
+                      {detail.model.maxOutputTokens > 0 && (
+                        <Badge tone="neutral">{formatNumber(detail.model.maxOutputTokens)} max out</Badge>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
             </>
