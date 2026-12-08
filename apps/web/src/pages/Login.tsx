@@ -27,6 +27,7 @@ import { useAuth, useToast } from '../store';
 import { Input, Tabs } from '../components/ui';
 import { ApiError, api, getApiBase, hasServer, setApiBase } from '../api';
 import { getGithubBinding } from '../lib/github';
+import { applyTheme, resolveTheme, type ThemeChoice } from '../lib/theme';
 import {
   firebaseAuth,
   githubProvider,
@@ -202,6 +203,35 @@ export function Login() {
   const { push } = useToast();
   const navigate = useNavigate();
 
+  // Login-page theme toggle. The stored choice lives in localStorage under
+  // 'hacinghub.theme' (a ThemeChoice); a missing or invalid value means
+  // 'light' here. ThemeSync in App.tsx forces light for signed-out users,
+  // but it runs before this effect, so the stored choice wins on this page.
+  const [loginTheme, setLoginTheme] = useState<'light' | 'dark'>('light');
+  useEffect(() => {
+    let stored: ThemeChoice = 'light';
+    try {
+      const raw = localStorage.getItem('hacinghub.theme');
+      if (raw === 'dark' || raw === 'light' || raw === 'system') stored = raw;
+    } catch {
+      stored = 'light';
+    }
+    const resolved = resolveTheme(stored);
+    setLoginTheme(resolved);
+    applyTheme(stored);
+  }, []);
+
+  const toggleLoginTheme = () => {
+    const next: 'light' | 'dark' = loginTheme === 'dark' ? 'light' : 'dark';
+    try {
+      localStorage.setItem('hacinghub.theme', next);
+    } catch {
+      /* Storage unavailable: the theme still switches for this visit. */
+    }
+    setLoginTheme(next);
+    applyTheme(next);
+  };
+
   useEffect(() => {
     const next = new URLSearchParams(location.search).get('mode');
     if (next === 'register' || next === 'login') setMode(next);
@@ -365,9 +395,53 @@ export function Login() {
 
   return (
     <div className="login-wrap">
+      {/* Theme toggle: top-right corner of the login layout, visible without
+          scrolling on desktop and mobile. The label always states the
+          current theme in words ("Tema: Claro" / "Tema: Escuro") — never an
+          icon alone. Colors come from the theme variables, so it reads in
+          both light and dark. */}
+      <button
+        type="button"
+        className="login-theme-toggle"
+        onClick={toggleLoginTheme}
+        aria-pressed={loginTheme === 'dark'}
+        aria-label={
+          loginTheme === 'dark'
+            ? 'Tema: Escuro — trocar para o tema claro'
+            : 'Tema: Claro — trocar para o tema escuro'
+        }
+        title={loginTheme === 'dark' ? 'Trocar para o tema claro' : 'Trocar para o tema escuro'}
+        style={{
+          position: 'absolute',
+          top: 14,
+          right: 14,
+          zIndex: 10,
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: 7,
+          minHeight: 34,
+          padding: '0 12px',
+          borderRadius: 999,
+          border: '1px solid var(--line-strong)',
+          background: 'var(--panel)',
+          color: 'var(--text)',
+          fontSize: 12.5,
+          fontWeight: 600,
+          cursor: 'pointer',
+          boxShadow: 'var(--shadow-sm)',
+        }}
+      >
+        <span aria-hidden="true">{loginTheme === 'dark' ? '☀' : '☾'}</span>
+        {loginTheme === 'dark' ? 'Tema: Escuro' : 'Tema: Claro'}
+      </button>
       <div className="login-art">
         <div className="row" style={{ gap: 11 }}>
-          <div className="brand-mark">HH</div>
+          {/* Square logo tile (apps/web/public/hacinghub-logo.webp, copied
+              to the dist root). Relative src so it resolves under the Vite
+              base, whether / or /HacingHub/app/ on GitHub Pages. The
+              .brand-mark class sizes it square; the image is never
+              stretched or recolored. */}
+          <img className="brand-mark" src="hacinghub-logo.webp" alt="HacingHub logo" width={38} height={38} />
           <div>
             <div className="brand-name">HacingHub</div>
             <div className="brand-sub">Sala de controle de IA multi-modelo</div>
