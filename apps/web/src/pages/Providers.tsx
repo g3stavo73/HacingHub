@@ -10,6 +10,7 @@ import {
   Lock,
   Plus,
   RefreshCw,
+  Search,
   Server,
   ShieldCheck,
   Trash2,
@@ -211,6 +212,8 @@ const EMPTY_MODEL: ModelForm = {
   capabilities: ['streaming'],
 };
 
+type StatusFilter = 'all' | 'enabled' | 'disabled' | 'no-credential';
+
 export function Providers() {
   const { providers, models, refreshModels, refreshStats } = usePlatform();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -239,12 +242,41 @@ export function Providers() {
   const [addingModel, setAddingModel] = useState(false);
   const [capabilities, setCapabilities] = useState<ProviderCapabilitiesView | null>(null);
   const [connecting, setConnecting] = useState(false);
+  const [query, setQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
 
   const selected = providers.find((provider) => provider.id === selectedId) ?? providers[0] ?? null;
   const selectedModels = useMemo(
     () => models.filter((model) => model.providerId === selected?.id),
     [models, selected?.id],
   );
+
+  const summary = useMemo(
+    () => ({
+      total: providers.length,
+      enabled: providers.filter((provider) => provider.enabled).length,
+      withCredential: providers.filter((provider) => provider.hasCredential || provider.authMethod === 'oauth').length,
+      withoutCredential: providers.filter(
+        (provider) => !provider.hasCredential && provider.authMethod !== 'oauth',
+      ).length,
+      models: providers.reduce((total, provider) => total + provider.modelCount, 0),
+    }),
+    [providers],
+  );
+
+  const filteredProviders = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    return providers.filter((provider) => {
+      if (statusFilter === 'enabled' && !provider.enabled) return false;
+      if (statusFilter === 'disabled' && provider.enabled) return false;
+      if (statusFilter === 'no-credential' && (provider.hasCredential || provider.authMethod === 'oauth')) return false;
+      if (!needle) return true;
+      const label = KINDS.find((kind) => kind.kind === provider.kind)?.label ?? provider.kind;
+      return `${provider.name} ${label} ${provider.kind}`.toLowerCase().includes(needle);
+    });
+  }, [providers, query, statusFilter]);
+
+  const selectedTest = selected ? testResults[selected.id] : undefined;
 
   useEffect(() => {
     if (!selectedId && providers[0]) setSelectedId(providers[0].id);
@@ -468,9 +500,9 @@ export function Providers() {
   return (
     <>
       <PageHead
-        eyebrow="2.4 · Providers"
+        eyebrow="Infrastructure · Providers"
         title="Provider and model registry"
-        description="HacingHub normalizes different wire formats behind a common adapter contract. Register a provider, verify connectivity, discover models and control exactly which models are available."
+        description="Providers supply models and inference. Register a provider, verify connectivity, discover models and control exactly which models are available to chats, comparisons and agents."
         actions={
           <>
             {capabilities?.huggingfaceOAuth.enabled && (
@@ -485,32 +517,33 @@ export function Providers() {
         }
       />
 
-      <div className="connection-methods">
-        <div className="connection-method">
-          <span className="method-icon"><KeyRound size={15} /></span>
-          <div>
-            <div className="small strong">API key</div>
-            <div className="tiny dim">OpenAI, Anthropic, Gemini, xAI, Mistral, DeepSeek, Groq, Qwen and gateway tokens</div>
-          </div>
+      {/* How a connection is put together: provider, account, credential, model. */}
+      <div className="infra-legend" aria-label="How provider connections work">
+        <div className="infra-legend-item">
+          <span className="infra-legend-step">1 · Provider</span>
+          <span className="infra-legend-title">The service</span>
+          <span className="infra-legend-text">OpenAI, Anthropic, Ollama… — the API HacingHub talks to.</span>
         </div>
-        <div className="connection-method">
-          <span className="method-icon"><UserRound size={15} /></span>
-          <div>
-            <div className="small strong">AI account login</div>
-            <div className="tiny dim">
-              {capabilities?.huggingfaceOAuth.enabled
-                ? 'Log in to Hugging Face once; the encrypted token connects the provider and can also create the HacingHub session'
-                : 'Set HACINGHUB_HF_CLIENT_ID to enable Hugging Face account login'}
-            </div>
-          </div>
+        <div className="infra-legend-item">
+          <span className="infra-legend-step">2 · Account connection</span>
+          <span className="infra-legend-title">OAuth login</span>
+          <span className="infra-legend-text">A linked account (e.g. Hugging Face) that authorizes access.</span>
         </div>
-        <div className="connection-method">
-          <span className="method-icon"><Cpu size={15} /></span>
-          <div>
-            <div className="small strong">Local & self-hosted</div>
-            <div className="tiny dim">Ollama, vLLM, LM Studio, LiteLLM and OpenAI-compatible servers</div>
-          </div>
+        <div className="infra-legend-item">
+          <span className="infra-legend-step">3 · Credential</span>
+          <span className="infra-legend-title">API key or token</span>
+          <span className="infra-legend-text">Encrypted at rest, never shown again. Inference needs one.</span>
         </div>
+        <div className="infra-legend-item">
+          <span className="infra-legend-step">4 · Model</span>
+          <span className="infra-legend-title">What you actually use</span>
+          <span className="infra-legend-text">Individual models, each enabled or disabled for the workspace.</span>
+        </div>
+      </div>
+      <div className="infra-note" style={{ marginBottom: 16 }}>
+        Signing in to a provider&apos;s website does <strong>not</strong> authorize inference here. A model
+        only becomes usable when its provider has a credential or a linked account connection registered
+        above — and the model itself is enabled.
       </div>
 
       {error && (
@@ -519,91 +552,142 @@ export function Providers() {
         </div>
       )}
 
-      <div className="run-layout" style={{ gridTemplateColumns: '360px minmax(0, 1fr)' }}>
-        <aside className="col" style={{ gap: 9 }}>
-          <div className="row-between">
-            <div className="section-title" style={{ margin: 0 }}>
-              Connected providers
+      <div className="infra-split">
+        <aside className="col" style={{ gap: 10 }}>
+          <div className="grid grid-3" style={{ gap: 8 }}>
+            <div className="stat">
+              <span className="stat-label">Providers</span>
+              <span className="stat-value" style={{ fontSize: 20 }}>{summary.total}</span>
+              <span className="stat-sub">{summary.enabled} enabled</span>
             </div>
-            <Badge>{providers.length}</Badge>
+            <div className="stat">
+              <span className="stat-label">Models</span>
+              <span className="stat-value" style={{ fontSize: 20 }}>{summary.models}</span>
+              <span className="stat-sub">registered</span>
+            </div>
+            <div className="stat">
+              <span className="stat-label">No credential</span>
+              <span className="stat-value" style={{ fontSize: 20 }}>{summary.withoutCredential}</span>
+              <span className="stat-sub">need a key or login</span>
+            </div>
           </div>
-          {providers.length ? (
-            providers.map((provider) => {
-              const test = testResults[provider.id];
-              return (
-                <div
-                  key={provider.id}
-                  className={`card card-pad clickable ${selected?.id === provider.id ? 'reveal' : ''}`}
-                  onClick={() => setSelectedId(provider.id)}
-                  style={{
-                    borderColor: selected?.id === provider.id ? 'rgba(94,234,212,0.45)' : undefined,
-                    background:
-                      selected?.id === provider.id
-                        ? 'linear-gradient(120deg, rgba(94,234,212,0.07), var(--panel))'
-                        : undefined,
-                  }}
-                >
-                  <div className="row-between" style={{ alignItems: 'flex-start' }}>
-                    <div className="row" style={{ gap: 9 }}>
-                      <ProviderLogo kind={provider.kind} size={32} />
-                      <div>
-                        <div className="small" style={{ fontWeight: 650 }}>
-                          {provider.name}
-                        </div>
-                        <div className="tiny dim">{KINDS.find((kind) => kind.kind === provider.kind)?.label ?? provider.kind}</div>
-                      </div>
-                    </div>
-                    <Badge tone={provider.enabled ? 'ok' : 'neutral'} dot>
-                      {provider.enabled ? 'enabled' : 'disabled'}
-                    </Badge>
-                  </div>
-                  <div className="row mt-8" style={{ gap: 5, flexWrap: 'wrap' }}>
-                    <Badge tone="blue">{provider.modelCount} models</Badge>
-                    <Badge tone={provider.hasCredential ? 'ok' : 'warn'}>
-                      {provider.authMethod === 'oauth' ? <UserRound size={10} /> : <KeyRound size={10} />}
-                      {provider.authMethod === 'oauth'
-                        ? `@${provider.accountLabel ?? 'account'}`
-                        : provider.hasCredential
-                          ? provider.credentialHint ?? 'credential set'
-                          : 'no key'}
-                    </Badge>
-                  </div>
-                  {(test || provider.baseUrl) && (
-                    <div className="tiny dim mt-8 truncate">
-                      {test ? `${test.ok ? '✓' : '✕'} ${test.detail}` : provider.baseUrl}
-                    </div>
-                  )}
-                  <div className="row" style={{ gap: 4, marginTop: 9 }} onClick={(event) => event.stopPropagation()}>
-                    <button className="btn btn-sm" onClick={() => void testProvider(provider)} disabled={testing === provider.id}>
-                      {testing === provider.id ? <span className="spinner" /> : <Activity size={12} />} Test
-                    </button>
-                    <button className="btn btn-sm" onClick={() => void openDiscover(provider)}>
-                      <DownloadCloud size={12} /> Discover
-                    </button>
-                    <button className="icon-btn" title="Enable/disable" onClick={() => void toggleProvider(provider)}>
-                      <ShieldCheck />
-                    </button>
-                    <button className="icon-btn" title="Delete" onClick={() => void removeProvider(provider)}>
-                      <Trash2 />
-                    </button>
-                  </div>
-                </div>
-              );
-            })
-          ) : (
-            <div className="card">
-              <EmptyState
-                icon={<Cloud />}
-                title="No providers"
-                description="Start with the mock provider to explore the platform, or connect a real API."
-                action={
-                  <button className="btn btn-primary btn-sm" onClick={() => setAddOpen(true)}>
-                    Add provider
-                  </button>
-                }
+
+          <div className="infra-filter">
+            <div className="row grow" style={{ gap: 6, minWidth: 0, flex: 1 }}>
+              <Search size={14} className="dim" style={{ flex: 'none' }} />
+              <input
+                className="input"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Filter providers…"
+                aria-label="Filter providers"
               />
             </div>
-          )}
+          </div>
+          <div className="infra-chips" role="group" aria-label="Filter by status">
+            {(
+              [
+                ['all', 'All'],
+                ['enabled', 'Enabled'],
+                ['disabled', 'Disabled'],
+                ['no-credential', 'No credential'],
+              ] as Array<[StatusFilter, string]>
+            ).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                className={`infra-chip ${statusFilter === value ? 'active' : ''}`}
+                onClick={() => setStatusFilter(value)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <div className="infra-list">
+            {filteredProviders.length ? (
+              filteredProviders.map((provider) => {
+                const test = testResults[provider.id];
+                return (
+                  <div
+                    key={provider.id}
+                    className={`infra-list-item ${selected?.id === provider.id ? 'active' : ''}`}
+                    onClick={() => setSelectedId(provider.id)}
+                  >
+                    <div className="row-between" style={{ alignItems: 'flex-start' }}>
+                      <div className="row" style={{ gap: 9 }}>
+                        <ProviderLogo kind={provider.kind} size={32} />
+                        <div>
+                          <div className="small" style={{ fontWeight: 650 }}>
+                            {provider.name}
+                          </div>
+                          <div className="tiny dim">{KINDS.find((kind) => kind.kind === provider.kind)?.label ?? provider.kind}</div>
+                        </div>
+                      </div>
+                      <Badge tone={provider.enabled ? 'ok' : 'neutral'} dot>
+                        {provider.enabled ? 'enabled' : 'disabled'}
+                      </Badge>
+                    </div>
+                    <div className="row mt-8" style={{ gap: 5, flexWrap: 'wrap' }}>
+                      <Badge tone="blue">{provider.modelCount} models</Badge>
+                      <Badge tone={provider.hasCredential || provider.authMethod === 'oauth' ? 'ok' : 'warn'}>
+                        {provider.authMethod === 'oauth' ? <UserRound size={10} /> : <KeyRound size={10} />}
+                        {provider.authMethod === 'oauth'
+                          ? `@${provider.accountLabel ?? 'account'}`
+                          : provider.hasCredential
+                            ? provider.credentialHint ?? 'credential set'
+                            : 'no credential'}
+                      </Badge>
+                    </div>
+                    {(test || provider.baseUrl) && (
+                      <div className="tiny dim mt-8 truncate">
+                        {test ? `${test.ok ? '✓' : '✕'} ${test.detail}` : provider.baseUrl}
+                      </div>
+                    )}
+                    <div className="row" style={{ gap: 4, marginTop: 9 }} onClick={(event) => event.stopPropagation()}>
+                      <button className="btn btn-sm" onClick={() => void testProvider(provider)} disabled={testing === provider.id}>
+                        {testing === provider.id ? <span className="spinner" /> : <Activity size={12} />} Test
+                      </button>
+                      <button className="btn btn-sm" onClick={() => void openDiscover(provider)}>
+                        <DownloadCloud size={12} /> Discover
+                      </button>
+                      <button className="icon-btn" title="Enable/disable" onClick={() => void toggleProvider(provider)}>
+                        <ShieldCheck />
+                      </button>
+                      <button className="icon-btn" title="Delete" onClick={() => void removeProvider(provider)}>
+                        <Trash2 />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })
+            ) : (
+              <div className="card">
+                <EmptyState
+                  icon={<Cloud />}
+                  title={providers.length ? 'No providers match' : 'No providers'}
+                  description={
+                    providers.length
+                      ? 'Adjust the search or status filter.'
+                      : 'Start with the mock provider to explore the platform, or connect a real API.'
+                  }
+                  action={
+                    providers.length ? undefined : (
+                      <button className="btn btn-primary btn-sm" onClick={() => setAddOpen(true)}>
+                        Add provider
+                      </button>
+                    )
+                  }
+                />
+              </div>
+            )}
+          </div>
+
+          <div className="infra-note">
+            <strong>Connection methods.</strong> API key for most hosted providers; account login where
+            OAuth is supported (Hugging Face); no credential for local runtimes such as Ollama or the mock
+            provider.
+          </div>
         </aside>
 
         <section className="col" style={{ gap: 16 }}>
@@ -628,32 +712,68 @@ export function Providers() {
                   </div>
                 </div>
                 <div className="card-body">
-                  <div className="grid grid-3">
+                  <div className="infra-section-title">Connection</div>
+                  <div className="infra-kv-grid">
                     <div>
                       <div className="stat-label">Endpoint</div>
                       <div className="small mono truncate">{selected.baseUrl ?? 'adapter default'}</div>
                     </div>
                     <div>
-                      <div className="stat-label">Connection</div>
+                      <div className="stat-label">Auth method</div>
                       <div className="small">
                         {selected.authMethod === 'oauth' ? (
                           <span className="row" style={{ gap: 5 }}>
-                            <UserRound size={12} style={{ color: 'var(--ok)' }} /> @{selected.accountLabel ?? 'account'}
+                            <UserRound size={12} style={{ color: 'var(--ok)' }} /> account login · @{selected.accountLabel ?? 'account'}
                           </span>
-                        ) : selected.hasCredential ? (
+                        ) : selected.authMethod === 'api_key' ? (
                           <span className="row" style={{ gap: 5 }}>
-                            <Lock size={12} style={{ color: 'var(--ok)' }} /> encrypted API key
+                            <KeyRound size={12} style={{ color: 'var(--ok)' }} /> API key
                           </span>
                         ) : (
-                          'no credential'
+                          'none'
                         )}
                       </div>
                     </div>
                     <div>
-                      <div className="stat-label">Models</div>
-                      <div className="small">{selected.modelCount}</div>
+                      <div className="stat-label">Credential</div>
+                      <div className="small">
+                        {selected.hasCredential ? (
+                          <span className="row" style={{ gap: 5 }}>
+                            <Lock size={12} style={{ color: 'var(--ok)' }} /> {selected.credentialHint ?? 'encrypted, stored'}
+                          </span>
+                        ) : selected.authMethod === 'oauth' ? (
+                          'via linked account'
+                        ) : (
+                          <span style={{ color: 'var(--warn)' }}>not set — inference will fail</span>
+                        )}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="stat-label">Credential expires</div>
+                      <div className="small">{selected.credentialExpiresAt ? timeAgo(selected.credentialExpiresAt) : '—'}</div>
                     </div>
                   </div>
+
+                  {selectedTest && (
+                    <div
+                      className="card card-pad mt-12"
+                      style={{
+                        background: 'var(--bg-soft)',
+                        borderColor: selectedTest.ok ? 'rgba(74,222,128,0.35)' : 'rgba(255,125,143,0.35)',
+                      }}
+                    >
+                      <div className="row-between">
+                        <span className="small" style={{ fontWeight: 650 }}>
+                          {selectedTest.ok ? '✓ Connection test passed' : '✕ Connection test failed'}
+                        </span>
+                        {selectedTest.latencyMs !== undefined && (
+                          <span className="tiny dim mono">{selectedTest.latencyMs} ms</span>
+                        )}
+                      </div>
+                      <div className="tiny muted mt-8">{selectedTest.detail}</div>
+                    </div>
+                  )}
+
                   {selected.kind === 'external' && (
                     <div className="card card-pad mt-12" style={{ background: 'var(--bg-soft)' }}>
                       <div className="tiny dim">
