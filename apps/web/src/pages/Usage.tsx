@@ -64,6 +64,22 @@ export function Usage() {
     [summary],
   );
 
+  /** Provider totals aggregated from the real per-model summary — no new data invented. */
+  const byProvider = useMemo(() => {
+    const map = new Map<string, { provider: string; requests: number; tokens: number; costUsd: number; models: number }>();
+    for (const model of summary?.byModel ?? []) {
+      const entry = map.get(model.provider) ?? { provider: model.provider, requests: 0, tokens: 0, costUsd: 0, models: 0 };
+      entry.requests += model.requests;
+      entry.tokens += model.tokens;
+      entry.costUsd += model.costUsd;
+      entry.models += 1;
+      map.set(model.provider, entry);
+    }
+    return Array.from(map.values()).sort((a, b) => b.tokens - a.tokens);
+  }, [summary]);
+
+  const maxProviderTokens = useMemo(() => Math.max(1, ...byProvider.map((entry) => entry.tokens)), [byProvider]);
+
   const exportCsv = () => {
     const header = 'created_at,source,provider,model,input_tokens,output_tokens,total_tokens,cost_usd,latency_ms\n';
     const rows = records
@@ -76,7 +92,8 @@ export function Usage() {
           record.input_tokens,
           record.output_tokens,
           record.total_tokens,
-          record.cost_usd ?? 0,
+          // A null cost means "not reported" — export it blank, never as $0.
+          record.cost_usd === null ? '' : record.cost_usd,
           record.latency_ms ?? '',
         ]
           .map((value) => `"${String(value).replace(/"/g, '""')}"`)
@@ -96,7 +113,7 @@ export function Usage() {
   return (
     <>
       <PageHead
-        eyebrow="Platform · Usage"
+        eyebrow="Management · Usage"
         title="Usage and cost"
         description="Token counts and cost come from provider usage when available and are marked estimated when the provider does not report them. Execution records are linked to their source: chat, comparison, orchestration, custom run or tool."
         actions={
@@ -123,6 +140,19 @@ export function Usage() {
           <ErrorBanner error={error} onRetry={() => void load()} />
         </div>
       )}
+
+      {/* Data-quality legend: measured vs estimated vs unavailable. */}
+      <div className="infra-usage-legend" aria-label="How to read these numbers">
+        <span>
+          <span className="infra-legend-dot measured" /> Measured — reported by the provider
+        </span>
+        <span>
+          <span className="infra-legend-dot estimated" /> Estimated — derived from configured model pricing when the provider reports no usage
+        </span>
+        <span>
+          <span className="infra-legend-dot unavailable" /> — unavailable — the provider reported no value; never treated as zero
+        </span>
+      </div>
 
       {loading && !summary ? (
         <div className="card card-pad">
@@ -235,40 +265,78 @@ export function Usage() {
             </div>
           </div>
 
-          <div className="card mt-16">
-            <div className="card-head">
-              <h3>By model</h3>
-              <Badge>{summary?.byModel.length ?? 0}</Badge>
+          <div className="grid grid-2 mt-16">
+            <div className="card">
+              <div className="card-head">
+                <h3>By provider</h3>
+                <Badge>{byProvider.length} providers</Badge>
+              </div>
+              <div className="card-body col" style={{ gap: 12 }}>
+                {byProvider.length ? (
+                  byProvider.map((entry) => (
+                    <div key={entry.provider}>
+                      <div className="row-between" style={{ marginBottom: 4 }}>
+                        <span className="small" style={{ fontWeight: 600 }}>
+                          {entry.provider}
+                          <span className="dim"> · {entry.models} model{entry.models === 1 ? '' : 's'}</span>
+                        </span>
+                        <span className="tiny dim">
+                          {formatNumber(entry.tokens)} tok · {formatCost(entry.costUsd)} · {entry.requests} req
+                        </span>
+                      </div>
+                      <div style={{ height: 7, borderRadius: 6, background: 'var(--line-soft)', overflow: 'hidden' }}>
+                        <div
+                          style={{
+                            height: '100%',
+                            width: `${(entry.tokens / maxProviderTokens) * 100}%`,
+                            background: 'var(--accent)',
+                            borderRadius: 6,
+                          }}
+                        />
+                      </div>
+                    </div>
+                  ))
+                ) : (
+                  <span className="muted small">No provider usage in this range.</span>
+                )}
+              </div>
             </div>
-            <div className="table-wrap">
-              {summary?.byModel.length ? (
-                <table className="table">
-                  <thead>
-                    <tr>
-                      <th>Model</th>
-                      <th>Provider</th>
-                      <th>Requests</th>
-                      <th>Tokens</th>
-                      <th>Cost</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {summary.byModel.map((model) => (
-                      <tr key={`${model.provider}-${model.model}`}>
-                        <td className="small" style={{ fontWeight: 600 }}>
-                          {model.model}
-                        </td>
-                        <td className="small muted">{model.provider}</td>
-                        <td className="num">{formatNumber(model.requests)}</td>
-                        <td className="num">{formatNumber(model.tokens)}</td>
-                        <td className="num">{formatCost(model.costUsd)}</td>
+
+            <div className="card">
+              <div className="card-head">
+                <h3>By model</h3>
+                <Badge>{summary?.byModel.length ?? 0}</Badge>
+              </div>
+              <div className="table-wrap">
+                {summary?.byModel.length ? (
+                  <table className="table">
+                    <thead>
+                      <tr>
+                        <th>Model</th>
+                        <th>Provider</th>
+                        <th>Requests</th>
+                        <th>Tokens</th>
+                        <th>Cost</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              ) : (
-                <EmptyState icon={<BarChart3 />} title="No model usage" description="Model-level usage appears after requests are recorded." />
-              )}
+                    </thead>
+                    <tbody>
+                      {summary.byModel.map((model) => (
+                        <tr key={`${model.provider}-${model.model}`}>
+                          <td className="small" style={{ fontWeight: 600 }}>
+                            {model.model}
+                          </td>
+                          <td className="small muted">{model.provider}</td>
+                          <td className="num">{formatNumber(model.requests)}</td>
+                          <td className="num">{formatNumber(model.tokens)}</td>
+                          <td className="num">{formatCost(model.costUsd)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                ) : (
+                  <EmptyState icon={<BarChart3 />} title="No model usage" description="Model-level usage appears after requests are recorded." />
+                )}
+              </div>
             </div>
           </div>
 
