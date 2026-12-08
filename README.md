@@ -1,5 +1,7 @@
 # HacingHub
 
+<img src="docs/assets/hacinghub-logo.webp" alt="HacingHub logo" width="96" height="96" />
+
 **Connect providers. Compare models. Coordinate agents. Compose your own AI systems.**
 
 HacingHub is a multi-model AI control room: a runnable, polyglot platform for independent conversations, side-by-side model evaluation, multi-agent orchestration, provider integration and custom agent architectures.
@@ -28,7 +30,7 @@ Most AI products stop at a chat box. HacingHub treats models, providers, tools a
 | **Providers** | Connect independent AI providers | OpenAI, Anthropic, Gemini, xAI, Mistral, DeepSeek, Groq, Qwen, Moonshot, Cohere, Perplexity, Together, Fireworks, Cerebras, OpenRouter, Hugging Face, local Ollama and OpenAI-compatible routers; API-key or account OAuth; model discovery, encrypted credentials, normalized errors |
 | **Customized** | Design your own agent systems | Arbitrary agent graphs, roles, edges, delegation, tools, permissions, review loops and completion conditions |
 
-Around those experiences: an extensible tool catalog, approval queue, audit log, usage reporting, service health, API keys, password accounts, optional GitHub sign-in and workspace settings. **Integrations** add HTTP services, MCP servers, external agents and installed CLIs. The **agent terminal** provides real command execution in a private workspace.
+Around those experiences: an extensible tool catalog, approval queue, audit log, usage reporting, service health, API keys, password accounts, optional GitHub sign-in and workspace settings — including appearance (light/dark theme with custom accent colors, language and notifications). **Integrations** add HTTP services, MCP servers, external agents and installed CLIs, and the platform-managed **GitHub App** (see [docs/github-app.md](docs/github-app.md)) lets agents work with repositories, issues and pull requests. The **agent terminal** provides real command execution in a private workspace.
 
 ## Screenshots
 
@@ -236,7 +238,7 @@ Read [docs/authentication.md](docs/authentication.md) for password, API-key and 
 - `python_exec` and `terminal_exec` are best-effort local subprocess sandboxes with resource and output limits. They are not a container or VM boundary. The terminal is a denylist and workspace boundary, not a hardened multi-tenant sandbox.
 - Storage is single-node SQLite. Long-running orchestration and agent runs execute inside the API process; there is no external job queue yet.
 - The ASP.NET Core host is the web tier and reverse proxy. Fastify remains the domain API.
-- The HacingHub GitHub App exists at https://github.com/apps/hacinghub and its public page reports app id `1401488693436528`. Installation-token calls still require the private key and an installation, which must be copied from the app settings while signed in to GitHub. The API reports `configured: false` until then; no live GitHub App call is claimed.
+- The HacingHub GitHub App exists at https://github.com/apps/hacinghub (App ID `6101774`, slug `hacinghub`) and is installed on `@g3stavo73` (installation `190117065`, all repositories) with Contents, Issues and Pull requests read/write and Metadata read-only. **No private key exists yet**, so the API reports the App as "not configured" until a key is generated in the App settings and set on the server (`HACINGHUB_GITHUB_APP_PRIVATE_KEY_PATH`); the AI Integrations page shows the App card with a **Test connection** button (`POST /api/github/test`), which cannot run without a connected server. No live GitHub App call is claimed until then.
 - The stack is verified on Linux. macOS and Windows are not verified.
 
 ## Documentation
