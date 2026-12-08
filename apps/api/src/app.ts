@@ -18,6 +18,7 @@ import { registerGitHubAppRoutes } from './routes/githubApp.js';
 import { registerProviderRoutes } from './routes/providers.js';
 import { registerProviderOAuthRoutes } from './routes/providerOAuth.js';
 import { registerIntegrationRoutes } from './routes/integrations.js';
+import { registerIdeRoutes } from './routes/ide.js';
 import { registerTerminalRoutes } from './routes/terminal.js';
 import { registerConversationRoutes } from './routes/conversations.js';
 import { registerComparisonRoutes } from './routes/comparisons.js';
@@ -187,6 +188,7 @@ export async function buildApp(config: AppConfig, db: Database): Promise<BuiltAp
       registerProviderRoutes(api, ctx);
       registerProviderOAuthRoutes(api, ctx);
       registerIntegrationRoutes(api, ctx);
+      registerIdeRoutes(api, ctx);
       registerTerminalRoutes(api, ctx);
       registerConversationRoutes(api, ctx);
       registerComparisonRoutes(api, ctx);
