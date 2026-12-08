@@ -311,6 +311,33 @@ describe('terminal sessions', () => {
     expect(found?.commandCount).toBe(2);
     expect(found?.lastExitCode).toBe(3);
   });
+
+  it('gives each agent its own terminal session during a run', async () => {
+    const base = makeAgent(['terminal_exec']);
+    for (const agentKey of ['alpha', 'beta']) {
+      const outcome = await executeTool({
+        ctx,
+        userId: USER_ID,
+        runId: 'orc_session_isolation',
+        source: 'orchestration',
+        agentKey,
+        agent: { ...base, key: agentKey, preApprovedTools: ['terminal_exec'] },
+        tool: 'terminal_exec',
+        args: { command: 'echo isolated' },
+        toolCallsUsed: 0,
+        maxToolCalls: 10,
+      });
+      expect(outcome.status).toBe('ok');
+    }
+    const sessions = await listSessions(ctx, USER_ID);
+    const alpha = sessions.find((entry) => entry.name === 'agent-alpha');
+    const beta = sessions.find((entry) => entry.name === 'agent-beta');
+    expect(alpha).toBeTruthy();
+    expect(beta).toBeTruthy();
+    expect(alpha?.id).not.toBe(beta?.id);
+    expect(alpha?.commandCount).toBe(1);
+    expect(beta?.commandCount).toBe(1);
+  });
 });
 
 describe('terminal output cap', () => {

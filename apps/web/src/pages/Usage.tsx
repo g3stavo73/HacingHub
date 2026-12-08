@@ -2,8 +2,9 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { BarChart3, Coins, Download, Gauge, RefreshCw, Sigma } from 'lucide-react';
 import type { UsagePoint, UsageSummary } from '@hacinghub/shared';
 import { api } from '../api';
-import { useToast } from '../store';
+import { useAuth, useToast } from '../store';
 import { Badge, EmptyState, ErrorBanner, PageHead, Spinner } from '../components/ui';
+import { ServerRequired } from '../components/ServerRequired';
 import { clockTime, formatCost, formatNumber, sentenceCase } from '../lib/format';
 
 interface UsageRecord {
@@ -24,6 +25,7 @@ const RANGES = [7, 30, 90];
 
 export function Usage() {
   const { push } = useToast();
+  const { serverConnected } = useAuth();
   const [days, setDays] = useState(30);
   const [summary, setSummary] = useState<UsageSummary | null>(null);
   const [series, setSeries] = useState<UsagePoint[]>([]);
@@ -32,6 +34,10 @@ export function Usage() {
   const [error, setError] = useState<unknown>(null);
 
   const load = useCallback(async () => {
+    if (!serverConnected) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
       const to = new Date().toISOString();
@@ -51,7 +57,7 @@ export function Usage() {
     } finally {
       setLoading(false);
     }
-  }, [days]);
+  }, [days, serverConnected]);
 
   useEffect(() => {
     void load();
@@ -109,6 +115,22 @@ export function Usage() {
     URL.revokeObjectURL(url);
     push('success', 'Usage CSV exported');
   };
+
+  if (!serverConnected) {
+    return (
+      <>
+        <PageHead
+          eyebrow="Observability · Usage"
+          title="Usage and cost"
+          description="Token and cost accounting is recorded by a HacingHub server."
+        />
+        <ServerRequired
+          page="Usage"
+          description="Usage and cost are recorded from real provider calls on a HacingHub server. The dashboard demo still works in your browser."
+        />
+      </>
+    );
+  }
 
   return (
     <>

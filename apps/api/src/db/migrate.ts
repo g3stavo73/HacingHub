@@ -471,6 +471,25 @@ const MIGRATIONS: string[] = [
   `
   ALTER TABLE users ADD COLUMN huggingface_login TEXT;
   `,
+  `
+  ALTER TABLE messages ADD COLUMN reasoning TEXT;
+  ALTER TABLE conversations ADD COLUMN project_slug TEXT;
+  `,
+  `
+  CREATE TABLE team_board_entries (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    source TEXT NOT NULL,
+    run_id TEXT NOT NULL,
+    agent_key TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    subject TEXT NOT NULL DEFAULT '',
+    content TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  );
+  CREATE INDEX idx_team_board_run ON team_board_entries(source, run_id, created_at);
+  CREATE INDEX idx_team_board_user ON team_board_entries(user_id, created_at);
+  `,
 ];
 
 export function migrate(db: Database): void {

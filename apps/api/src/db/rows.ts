@@ -67,6 +67,7 @@ export interface ConversationRow {
   params: string;
   pinned: number;
   archived: number;
+  project_slug: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -76,6 +77,7 @@ export interface MessageRow {
   conversation_id: string;
   role: string;
   content: string;
+  reasoning: string | null;
   model: string | null;
   model_name: string | null;
   provider: string | null;
@@ -155,6 +157,18 @@ export interface OrchestrationTaskRow {
   position: number;
   started_at: string | null;
   finished_at: string | null;
+}
+
+export interface TeamBoardEntryRow {
+  id: string;
+  user_id: string;
+  source: string;
+  run_id: string;
+  agent_key: string;
+  kind: string;
+  subject: string;
+  content: string;
+  created_at: string;
 }
 
 export interface AgentSystemRow {

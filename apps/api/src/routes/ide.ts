@@ -5,6 +5,11 @@ import type { AppContext } from '../context.js';
 import { badRequest, notFound } from '../http/errors.js';
 import { assertWorkspacePath } from '../tools/builtin.js';
 import { audit } from '../auth.js';
+import {
+  safeWorkspacePath,
+  userWorkspaceRoot as workspaceRoot,
+  workspaceInfo,
+} from '../lib/workspace.js';
 
 /**
  * IDE routes — the in-app code editor for the agent workspace.
@@ -32,21 +37,17 @@ const TEXT_EXTENSIONS = new Set([
   '.js', '.ts', '.tsx', '.jsx', '.py', '.php', '.cs', '.html', '.css', '.sql', '.xml',
 ]);
 
-function workspaceRoot(ctx: AppContext, userId: string): string {
-  return path.resolve(ctx.config.dataDir, 'workspace', userId);
-}
-
-function safeWorkspacePath(root: string, relative: string): string {
-  const resolved = path.resolve(root, relative);
-  if (resolved !== root && !resolved.startsWith(root + path.sep)) {
-    throw badRequest('Path escapes the workspace');
-  }
-  return resolved;
-}
-
 function requireRelativePath(value: unknown, field = 'path'): string {
   if (typeof value !== 'string' || !value.trim()) throw badRequest(`${field} is required`);
   if (path.isAbsolute(value)) throw badRequest('Path must be relative to the workspace');
+  return value;
+}
+
+/** Optional `root` scope (a conversation project folder) inside the user's workspace. */
+function requireScope(value: unknown): string {
+  if (value === undefined || value === null || value === '') return '';
+  if (typeof value !== 'string') throw badRequest('root must be a relative path');
+  if (path.isAbsolute(value)) throw badRequest('root must be relative to the workspace');
   return value;
 }
 
@@ -94,19 +95,31 @@ async function readTree(dir: string, root: string, depth = 0, budget: { left: nu
 }
 
 export function registerIdeRoutes(app: FastifyInstance, ctx: AppContext): void {
+  app.get('/ide/info', async (request) => {
+    const query = request.query as { root?: unknown };
+    return workspaceInfo(ctx, request.user!.id, requireScope(query.root));
+  });
+
   app.get('/ide/tree', async (request) => {
-    const root = workspaceRoot(ctx, request.user!.id);
+    const query = request.query as { root?: unknown };
+    const workspace = workspaceRoot(ctx, request.user!.id);
+    await fs.mkdir(workspace, { recursive: true });
+    const root = safeWorkspacePath(workspace, requireScope(query.root));
     await fs.mkdir(root, { recursive: true });
+    await assertWorkspacePath(workspace, root).catch((error: Error) => {
+      throw badRequest(error.message);
+    });
     return readTree(root, root, 0, { left: MAX_TREE_FILES });
   });
 
   app.get('/ide/file', async (request) => {
-    const query = request.query as { path?: unknown };
+    const query = request.query as { path?: unknown; root?: unknown };
     const relative = requireRelativePath(query.path);
-    const root = workspaceRoot(ctx, request.user!.id);
-    await fs.mkdir(root, { recursive: true });
+    const workspace = workspaceRoot(ctx, request.user!.id);
+    await fs.mkdir(workspace, { recursive: true });
+    const root = safeWorkspacePath(workspace, requireScope(query.root));
     const target = safeWorkspacePath(root, relative);
-    await assertWorkspacePath(root, target).catch((error: Error) => {
+    await assertWorkspacePath(workspace, target).catch((error: Error) => {
       throw badRequest(error.message);
     });
     const stat = await fs.stat(target).catch(() => null);
@@ -119,21 +132,22 @@ export function registerIdeRoutes(app: FastifyInstance, ctx: AppContext): void {
   });
 
   app.put('/ide/file', async (request, reply) => {
-    const body = request.body as { path?: unknown; content?: unknown };
+    const body = request.body as { path?: unknown; content?: unknown; root?: unknown };
     const relative = requireRelativePath(body.path);
     if (typeof body.content !== 'string') throw badRequest('content is required');
     if (body.content.length > MAX_FILE_BYTES) throw badRequest('Content is larger than 1MB');
     if (!TEXT_EXTENSIONS.has(path.extname(relative).toLowerCase())) {
       throw badRequest('Only text files can be saved from the IDE');
     }
-    const root = workspaceRoot(ctx, request.user!.id);
-    await fs.mkdir(root, { recursive: true });
+    const workspace = workspaceRoot(ctx, request.user!.id);
+    await fs.mkdir(workspace, { recursive: true });
+    const root = safeWorkspacePath(workspace, requireScope(body.root));
     const target = safeWorkspacePath(root, relative);
-    await assertWorkspacePath(root, target).catch((error: Error) => {
+    await assertWorkspacePath(workspace, target).catch((error: Error) => {
       throw badRequest(error.message);
     });
     await fs.mkdir(path.dirname(target), { recursive: true });
-    await assertWorkspacePath(root, target).catch((error: Error) => {
+    await assertWorkspacePath(workspace, target).catch((error: Error) => {
       throw badRequest(error.message);
     });
     await fs.writeFile(target, body.content, 'utf8');

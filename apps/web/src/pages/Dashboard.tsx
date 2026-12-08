@@ -313,8 +313,8 @@ export function Dashboard() {
             <p className="tiny muted" style={{ marginBottom: 10 }}>
               This demo runs in your browser with no server needed — replies are canned, not
               real model output, and this thread stays on this device only. For real models,
-              connect your own server (optional, self-hosted) or HacingHub Cloud once its
-              hosted API is deployed.
+              connect your own HacingHub server (optional, self-hosted). There is no public
+              hosted API yet.
             </p>
             <div className="card-body col" style={{ gap: 10, padding: 0 }}>
               {demoThread.map((message, index) => (
@@ -371,11 +371,11 @@ export function Dashboard() {
             <ServerConnect />
           </div>
           <p className="tiny muted ws-server-note">
-            You&apos;re on HacingHub Cloud — the demo above runs in your browser with no
-            server needed. Real models need a server connection: connect your own server
-            above (optional, only if you self-host HacingHub) or wait for HacingHub
-            Cloud&apos;s hosted API. Chats, comparisons and orchestration with real models
-            do not run here yet without a server.
+            You&apos;re in the browser demo — the demo above runs with no server needed. Real
+            models need a server connection: connect your own HacingHub server above
+            (optional, only if you self-host HacingHub). There is no public hosted API, so
+            chats, comparisons and orchestration with real models do not run here until you
+            connect a server.
           </p>
         </>
       )}
@@ -646,7 +646,7 @@ export function Dashboard() {
                   Providers &amp; models
                 </div>
                 <div className="tiny dim">
-                  What HacingHub Cloud can reach — credentials and models live on the Providers page.
+                  What a connected server can reach — credentials and models live on the Providers page.
                 </div>
               </div>
               <Link className="btn btn-sm btn-ghost" to="/providers">

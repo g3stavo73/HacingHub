@@ -121,6 +121,59 @@ describe('IDE routes', () => {
     ]);
   });
 
+  it('scopes tree and files to a conversation project folder', async () => {
+    const created = await request(
+      'POST',
+      '/api/conversations',
+      { title: 'Project demo', project: 'demo-app' },
+      ownerToken,
+    );
+    expect(created.statusCode).toBe(201);
+    expect(created.json()).toMatchObject({ project: 'demo-app' });
+
+    const write = await request(
+      'PUT',
+      '/api/ide/file',
+      { path: 'main.py', content: 'print("hi")\n', root: 'projects/demo-app' },
+      ownerToken,
+    );
+    expect(write.statusCode).toBe(200);
+
+    const tree = await request(
+      'GET',
+      `/api/ide/tree?root=${encodeURIComponent('projects/demo-app')}`,
+      undefined,
+      ownerToken,
+    );
+    expect(tree.statusCode).toBe(200);
+    expect(tree.json()).toEqual([
+      {
+        name: 'main.py',
+        path: 'main.py',
+        type: 'file',
+        size: 12,
+        editable: true,
+      },
+    ]);
+
+    const read = await request(
+      'GET',
+      `/api/ide/file?root=${encodeURIComponent('projects/demo-app')}&path=main.py`,
+      undefined,
+      ownerToken,
+    );
+    expect(read.statusCode).toBe(200);
+    expect(read.json()).toMatchObject({ path: 'main.py', content: 'print("hi")\n' });
+
+    const escaped = await request(
+      'GET',
+      `/api/ide/tree?root=${encodeURIComponent('../outside')}`,
+      undefined,
+      ownerToken,
+    );
+    expect(escaped.statusCode).toBe(400);
+  });
+
   it('blocks path traversal and absolute paths', async () => {
     for (const bad of ['../escape.txt', 'notes/../../escape.txt', '/etc/passwd']) {
       const write = await request('PUT', '/api/ide/file', { path: bad, content: 'x' }, ownerToken);
@@ -143,6 +196,16 @@ describe('IDE routes', () => {
       const write = await request('PUT', '/api/ide/file', { path: 'escape/new.txt', content: 'x' }, ownerToken);
       expect(write.statusCode).toBe(400);
       expect(fs.existsSync(path.join(outside, 'new.txt'))).toBe(false);
+
+      fs.mkdirSync(path.join(ownerWorkspace, ownerId, 'projects'), { recursive: true });
+      fs.symlinkSync(outside, path.join(ownerWorkspace, ownerId, 'projects', 'linked'));
+      for (const url of [
+        `/api/ide/info?root=${encodeURIComponent('projects/linked')}`,
+        `/api/ide/tree?root=${encodeURIComponent('projects/linked')}`,
+      ]) {
+        const scoped = await request('GET', url, undefined, ownerToken);
+        expect(scoped.statusCode).toBe(400);
+      }
     } finally {
       fs.rmSync(outside, { recursive: true, force: true });
     }

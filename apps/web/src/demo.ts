@@ -1,5 +1,5 @@
 /**
- * Client-side Demo mode for the no-server Cloud.
+ * Client-side Demo mode for the no-server build.
  *
  * When no server is connected there is no public hosted HacingHub API yet,
  * so no real model can run. The Dashboard hero composer still works in that
@@ -74,7 +74,7 @@ export function demoReply(prompt: string): string {
       '',
       'A real model would read your code, explain the problem and suggest a fix you can test. This demo cannot do any of that: it only echoes your prompt back with this fixed text.',
       '',
-      'For real answers, connect your own HacingHub server (self-hosted) or use HacingHub Cloud once its hosted API is deployed.',
+      'For real answers, connect your own HacingHub server (self-hosted). There is no public hosted API yet.',
     ].join('\n');
   }
   return [
@@ -84,7 +84,7 @@ export function demoReply(prompt: string): string {
     '',
     'A real model would answer from its training and the providers you connect. This demo only echoes your prompt back with this fixed text, so you can try the composer with no server.',
     '',
-    'For real answers, connect your own HacingHub server (self-hosted) or use HacingHub Cloud once its hosted API is deployed.',
+    'For real answers, connect your own HacingHub server (self-hosted). There is no public hosted API yet.',
   ].join('\n');
 }
 

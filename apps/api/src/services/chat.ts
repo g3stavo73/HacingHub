@@ -24,6 +24,7 @@ export function toMessageView(row: MessageRow): MessageView {
     conversationId: row.conversation_id,
     role: row.role as MessageView['role'],
     content: row.content,
+    reasoning: row.reasoning ?? null,
     model: row.model,
     modelName: row.model_name,
     provider: row.provider,
@@ -62,6 +63,7 @@ export function appendUserMessage(
     conversation_id: conversation.id,
     role: 'user',
     content,
+    reasoning: null,
     model: null,
     model_name: null,
     provider: null,
@@ -86,8 +88,12 @@ export function buildHistory(
     conversation.id,
   );
   const messages: ChatMessage[] = [];
-  if (conversation.system_prompt.trim()) {
-    messages.push({ role: 'system', content: conversation.system_prompt });
+  const projectNote = conversation.project_slug
+    ? `Project folder: projects/${conversation.project_slug} (relative to the user's workspace). Keep this conversation's files in that folder and refer to them by that relative path.`
+    : '';
+  const systemPrompt = [conversation.system_prompt.trim(), projectNote].filter(Boolean).join('\n\n');
+  if (systemPrompt) {
+    messages.push({ role: 'system', content: systemPrompt });
   }
   for (const row of rows) {
     if (row.error && !row.content) continue;
@@ -95,9 +101,9 @@ export function buildHistory(
   }
   if (model.context_window > 0) {
     const reserve =
-      (params.maxTokens ?? model.max_output_tokens ?? 0) + estimateTokens(conversation.system_prompt) + 200;
+      (params.maxTokens ?? model.max_output_tokens ?? 0) + estimateTokens(systemPrompt) + 200;
     let total = messages.reduce((sum, m) => sum + estimateTokens(m.content), 0);
-    let firstDroppable = conversation.system_prompt.trim() ? 1 : 0;
+    let firstDroppable = systemPrompt ? 1 : 0;
     while (total > model.context_window - reserve && messages.length - firstDroppable > 1) {
       const removed = messages[firstDroppable];
       if (!removed) break;
@@ -128,6 +134,7 @@ function persistAssistant(
   input: {
     conversationId: string;
     content: string;
+    reasoning: string | null;
     model: string;
     modelName: string;
     provider: string;
@@ -143,11 +150,12 @@ function persistAssistant(
   const createdAt = now();
   db.run(
     `INSERT INTO messages
-      (id, conversation_id, role, content, model, model_name, provider, provider_kind, usage, usage_estimated, cost_usd, latency_ms, error, created_at)
-     VALUES (?, ?, 'assistant', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      (id, conversation_id, role, content, reasoning, model, model_name, provider, provider_kind, usage, usage_estimated, cost_usd, latency_ms, error, created_at)
+     VALUES (?, ?, 'assistant', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     id,
     input.conversationId,
     input.content,
+    input.reasoning,
     input.model,
     input.modelName,
     input.provider,
@@ -165,6 +173,7 @@ function persistAssistant(
     conversation_id: input.conversationId,
     role: 'assistant',
     content: input.content,
+    reasoning: input.reasoning,
     model: input.model,
     model_name: input.modelName,
     provider: input.provider,
@@ -277,6 +286,7 @@ export async function* streamAssistant(
   const startedAt = Date.now();
   let firstTokenAt: number | null = null;
   let content = '';
+  let reasoning = '';
   let usage: Usage | null = null;
   let usageEstimated = false;
   let finishReason: string | null = null;
@@ -310,12 +320,16 @@ export async function* streamAssistant(
         if (firstTokenAt === null) firstTokenAt = Date.now();
         content += event.text;
         yield { event: 'delta', data: { text: event.text } };
+      } else if (event.type === 'reasoning') {
+        reasoning += event.text;
+        yield { event: 'reasoning', data: { text: event.text } };
       } else if (event.type === 'usage') {
         usage = event.usage;
       } else if (event.type === 'finish') {
         finishReason = event.reason;
       } else if (event.type === 'done') {
         content = event.result.content || content;
+        reasoning = event.result.reasoning ?? reasoning;
         usage = event.result.usage ?? usage;
         usageEstimated = event.result.usageEstimated;
         finishReason = event.result.finishReason ?? finishReason;
@@ -335,6 +349,7 @@ export async function* streamAssistant(
     const row = persistAssistant(ctx.db, {
       conversationId: conversation.id,
       content,
+      reasoning: reasoning || null,
       model: model.model_id,
       modelName: model.display_name,
       provider: provider.name,
@@ -371,6 +386,7 @@ export async function* streamAssistant(
     const row = persistAssistant(ctx.db, {
       conversationId: conversation.id,
       content,
+      reasoning: reasoning || null,
       model: model.model_id,
       modelName: model.display_name,
       provider: provider.name,
@@ -431,6 +447,7 @@ export async function completeAssistant(
   const row = persistAssistant(ctx.db, {
     conversationId: conversation.id,
     content: result.content,
+    reasoning: result.reasoning ?? null,
     model: model.model_id,
     modelName: model.display_name,
     provider: provider.name,

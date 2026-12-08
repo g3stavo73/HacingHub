@@ -6,9 +6,10 @@ import {
   isStandaloneBuild,
   normalizeApiBase,
   resolveApiBase,
+  resolveServerPlan,
   setApiBase,
+  validateServerOrigin,
 } from './api';
-import { validateServerOrigin } from './components/ServerConnect';
 
 /** Minimal localStorage stand-in: vitest runs in node, which has none. */
 function installLocalStorageStub() {
@@ -60,6 +61,40 @@ describe('resolveApiBase', () => {
     expect(resolveApiBase(null)).toBe('');
     expect(resolveApiBase(null, null)).toBe('');
     expect(resolveApiBase('   ', '   ')).toBe('');
+  });
+});
+
+describe('resolveServerPlan', () => {
+  it('uses the saved override first and marks it connected', () => {
+    expect(resolveServerPlan('https://saved.example.com', 'https://build.example.com', true)).toEqual({
+      base: 'https://saved.example.com',
+      source: 'saved',
+      connected: true,
+    });
+  });
+
+  it('falls back to the build-time origin', () => {
+    expect(resolveServerPlan(null, 'https://build.example.com', true)).toEqual({
+      base: 'https://build.example.com',
+      source: 'build',
+      connected: true,
+    });
+  });
+
+  it('uses same-origin only for the web-host build', () => {
+    expect(resolveServerPlan(null, null, false)).toEqual({
+      base: '',
+      source: 'same-origin',
+      connected: true,
+    });
+  });
+
+  it('stays in demo mode for a standalone build without an origin', () => {
+    expect(resolveServerPlan(null, null, true)).toEqual({
+      base: '',
+      source: 'demo',
+      connected: false,
+    });
   });
 });
 
@@ -123,5 +158,11 @@ describe('validateServerOrigin', () => {
   it('rejects an empty or schemeless address in Portuguese', () => {
     expect(validateServerOrigin('')).toMatch(/Informe o endereço/);
     expect(validateServerOrigin('hub.example.com')).toMatch(/http:\/\/ ou https:\/\//);
+  });
+
+  it('rejects malformed and non-http origins', () => {
+    expect(validateServerOrigin('https://')).toMatch(/Informe o endereço completo/);
+    expect(validateServerOrigin('ftp://hub.example.com')).toMatch(/Informe o endereço completo/);
+    expect(validateServerOrigin('https://hub example.com')).toMatch(/Informe o endereço completo/);
   });
 });

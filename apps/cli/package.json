@@ -1,6 +1,6 @@
 {
   "name": "@hacinghub/cli",
-  "version": "0.6.0",
+  "version": "0.6.5",
   "private": true,
   "type": "module",
   "description": "Command-line client for HacingHub chat, comparison, orchestration, providers, agents and GitHub tools",

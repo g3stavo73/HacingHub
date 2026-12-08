@@ -451,10 +451,14 @@ export function Providers() {
   }, [providers, selectedId]);
 
   useEffect(() => {
+    if (!serverConnected) {
+      setCapabilities(null);
+      return;
+    }
     void api<ProviderCapabilitiesView>('/providers/oauth/capabilities')
       .then(setCapabilities)
       .catch(() => setCapabilities(null));
-  }, []);
+  }, [serverConnected]);
 
   /**
    * Measured usage for the Usage section. The summary contract already

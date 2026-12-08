@@ -4,6 +4,7 @@ import type { ApprovalRow, ToolInvocationRow } from '../db/rows.js';
 import { audit } from '../auth.js';
 import { newId, now, sha256, truncate } from '../lib/util.js';
 import { getStoredSettings } from '../services/settings.js';
+import type { TeamBoardSource } from '../services/teamBoard.js';
 import { BUILTIN_TOOLS, TOOL_MAP, type ToolDefinition } from './builtin.js';
 import { metrics } from '../metrics.js';
 
@@ -11,6 +12,7 @@ export interface ToolExecutionRequest {
   ctx: AppContext;
   userId: string;
   runId: string | null;
+  source?: TeamBoardSource | null;
   agentKey: string | null;
   agent: AgentSpec;
   tool: string;
@@ -300,7 +302,14 @@ export async function executeTool(request: ToolExecutionRequest): Promise<ToolEx
     let value: string;
     try {
       value = await Promise.race([
-        tool.handler({ ctx: request.ctx, userId: request.userId, args: request.args }),
+        tool.handler({
+          ctx: request.ctx,
+          userId: request.userId,
+          args: request.args,
+          runId: request.runId,
+          runSource: request.source ?? null,
+          agentKey: request.agentKey,
+        }),
         timeout,
       ]);
     } finally {

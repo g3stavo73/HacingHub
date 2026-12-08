@@ -13,14 +13,16 @@ import {
 } from 'lucide-react';
 import type { AgentSystemView } from '@hacinghub/shared';
 import { api, downloadFile } from '../api';
-import { usePlatform, useToast } from '../store';
+import { useAuth, usePlatform, useToast } from '../store';
 import { Badge, EmptyState, ErrorBanner, Field, Modal, PageHead, Spinner } from '../components/ui';
+import { ServerRequired } from '../components/ServerRequired';
 import { timeAgo } from '../lib/format';
 import { ProviderLogo } from '../components/ProviderLogo';
 
 export function AgentSystems() {
   const { push } = useToast();
   const { models } = usePlatform();
+  const { serverConnected } = useAuth();
   const navigate = useNavigate();
   const [systems, setSystems] = useState<AgentSystemView[]>([]);
   const [loading, setLoading] = useState(true);
@@ -30,6 +32,10 @@ export function AgentSystems() {
   const [importing, setImporting] = useState(false);
 
   const load = useCallback(async () => {
+    if (!serverConnected) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
       setSystems(await api<AgentSystemView[]>('/agent-systems'));
@@ -39,7 +45,7 @@ export function AgentSystems() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [serverConnected]);
 
   useEffect(() => {
     void load();
@@ -98,6 +104,22 @@ export function AgentSystems() {
       setImporting(false);
     }
   };
+
+  if (!serverConnected) {
+    return (
+      <>
+        <PageHead
+          eyebrow="2.5 · Customized"
+          title="Agent systems"
+          description="Build and run custom agent systems once a server is connected."
+        />
+        <ServerRequired
+          page="Agent systems"
+          description="Custom agent systems are stored and executed on a HacingHub server. The dashboard demo still works in your browser."
+        />
+      </>
+    );
+  }
 
   return (
     <>

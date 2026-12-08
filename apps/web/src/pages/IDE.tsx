@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { ChevronRight, FileCode2, FilePlus2, Folder, FolderOpen, RefreshCw, Save } from 'lucide-react';
 import { ApiError, api } from '../api';
-import { useToast } from '../store';
+import { useAuth, useToast } from '../store';
 import { Badge, EmptyState, ErrorBanner, PageHead, Spinner } from '../components/ui';
+import { ServerRequired } from '../components/ServerRequired';
 
 /**
  * IDE — in-app code editor for the agent workspace.
@@ -100,6 +102,9 @@ function TreeNode({
 
 export function IDE() {
   const { push } = useToast();
+  const { serverConnected } = useAuth();
+  const [searchParams] = useSearchParams();
+  const root = searchParams.get('root') ?? '';
   const [tree, setTree] = useState<IdeTreeEntry[]>([]);
   const [loadingTree, setLoadingTree] = useState(true);
   const [error, setError] = useState<unknown>(null);
@@ -113,16 +118,20 @@ export function IDE() {
   const dirty = content !== savedContent;
 
   const loadTree = useCallback(async () => {
+    if (!serverConnected) {
+      setLoadingTree(false);
+      return;
+    }
     setLoadingTree(true);
     try {
-      setTree(await api<IdeTreeEntry[]>('/ide/tree'));
+      setTree(await api<IdeTreeEntry[]>(`/ide/tree?root=${encodeURIComponent(root)}`));
       setError(null);
     } catch (caught) {
       setError(caught);
     } finally {
       setLoadingTree(false);
     }
-  }, []);
+  }, [serverConnected, root]);
 
   useEffect(() => {
     void loadTree();
@@ -134,7 +143,9 @@ export function IDE() {
       setLoadingFile(true);
       setError(null);
       try {
-        const file = await api<IdeFile>(`/ide/file?path=${encodeURIComponent(path)}`);
+        const file = await api<IdeFile>(
+          `/ide/file?root=${encodeURIComponent(root)}&path=${encodeURIComponent(path)}`,
+        );
         setSelectedPath(file.path);
         setContent(file.content);
         setSavedContent(file.content);
@@ -148,7 +159,7 @@ export function IDE() {
         setLoadingFile(false);
       }
     },
-    [dirty, push],
+    [dirty, push, root],
   );
 
   const selectEntry = (entry: IdeTreeEntry) => {
@@ -164,7 +175,7 @@ export function IDE() {
     setSaving(true);
     setError(null);
     try {
-      await api(`/ide/file`, { method: 'PUT', body: { path: selectedPath, content } });
+      await api(`/ide/file`, { method: 'PUT', body: { path: selectedPath, content, root } });
       setSavedContent(content);
       push('success', 'Saved', selectedPath);
       await loadTree();
@@ -185,6 +196,22 @@ export function IDE() {
     setNewPath('');
     setError(null);
   };
+
+  if (!serverConnected) {
+    return (
+      <>
+        <PageHead
+          eyebrow="Infrastructure · Agent tools · IDE"
+          title="IDE"
+          description="The workspace editor needs a HacingHub server."
+        />
+        <ServerRequired
+          page="IDE"
+          description="The IDE edits the private workspace stored on a HacingHub server. The dashboard demo still works in your browser."
+        />
+      </>
+    );
+  }
 
   return (
     <>

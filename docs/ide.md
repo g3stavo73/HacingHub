@@ -12,13 +12,17 @@ page documents the editor and its API.
   (directories first within each level, alphabetical), up to 6 levels deep
   and 2000 entries. Hidden files and folders (names starting with `.`) are
   not shown. Each entry reports its size and whether it is editable.
-- **Read** — `GET /api/ide/file?path=<relative path>` returns the file
-  content. Only text files (same extension list as the file tools) up to
-  1 MB can be opened.
-- **Write** — `PUT /api/ide/file` with `{ path, content }` writes a text
-  file up to 1 MB, creating parent directories as needed. Overwriting an
-  existing file is allowed; the editor warns about unsaved changes before
-  switching files. Ctrl/Cmd+S saves.
+- **Project scope** — every endpoint accepts an optional `root` query or
+  body field. `/ide?root=projects/<slug>` opens the IDE on a conversation's
+  project folder; all tree and file calls carry the same scope. Empty
+  `root` means the workspace root.
+- **Read** — `GET /api/ide/file?path=<relative path>&root=<scope>` returns
+  the file content. Only text files (same extension list as the file tools)
+  up to 1 MB can be opened.
+- **Write** — `PUT /api/ide/file` with `{ path, content, root }` writes a
+  text file up to 1 MB, creating parent directories as needed. Overwriting
+  an existing file is allowed; the editor warns about unsaved changes
+  before switching files. Ctrl/Cmd+S saves.
 
 ## Workspace scoping and traversal protection
 

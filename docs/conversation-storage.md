@@ -82,6 +82,26 @@ and creates nothing; a store is created on the first append.
 - There is no cross-user access, no shared store, and no way for one user
   to list another user's store files through the API.
 
+## Project folder and reasoning
+
+Two 0.6.5 additions live on the conversation record in the main DB, not in
+the context stores:
+
+- `conversations.project_slug` (API field `project`) is an optional slug
+  validated as `[A-Za-z0-9][A-Za-z0-9_-]{0,59}`. When set, the chat system
+  prompt names `projects/<slug>` under the user's workspace, and the IDE,
+  terminal and workspace panel scope to the same folder. When null, they
+  use the workspace root. It is a directory scope, not a Git repository
+  manager: nothing clones, branches or commits.
+- `messages.reasoning` stores the provider's reasoning text separately from
+  `content`. It is populated only when the adapter emits reasoning
+  (`reasoning_content`, Anthropic thinking blocks or Gemini thought parts).
+  History reloads it with the message; the app never synthesizes reasoning
+  for a model that returned none.
+
+Both fields are per-user data reached through the normal ownership checks:
+the conversation must belong to the requesting user.
+
 ## API
 
 All routes are under `/api` and require authentication.

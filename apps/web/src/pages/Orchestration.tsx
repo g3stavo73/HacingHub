@@ -24,9 +24,10 @@ import type {
   OrchestrationStrategy,
 } from '@hacinghub/shared';
 import { api, streamSse } from '../api';
-import { usePlatform, useToast } from '../store';
+import { useAuth, usePlatform, useToast } from '../store';
 import { AgentEditor, makeAgent } from '../components/AgentEditor';
 import { Badge, EmptyState, ErrorBanner, Field, PageHead, Spinner, StatusBadge } from '../components/ui';
+import { ServerRequired } from '../components/ServerRequired';
 import { Markdown } from '../components/Markdown';
 import { ProviderLogo } from '../components/ProviderLogo';
 import { formatCost, formatMs, formatNumber, timeAgo } from '../lib/format';
@@ -95,6 +96,7 @@ function initialForm(): LaunchForm {
 
 export function Orchestration() {
   const { models } = usePlatform();
+  const { serverConnected } = useAuth();
   const { push } = useToast();
   const [runs, setRuns] = useState<OrchestrationRunView[]>([]);
   const [active, setActive] = useState<OrchestrationRunView | null>(null);
@@ -102,7 +104,7 @@ export function Orchestration() {
   const [composerOpen, setComposerOpen] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
-  const [tab, setTab] = useState<'tasks' | 'messages'>('tasks');
+  const [tab, setTab] = useState<'tasks' | 'messages' | 'board'>('tasks');
   const pollRef = useRef<number | undefined>(undefined);
 
   const enabledModels = useMemo(() => models.filter((model) => model.enabled), [models]);
@@ -126,6 +128,7 @@ export function Orchestration() {
   }, [enabledModels]);
 
   const loadRuns = useCallback(async () => {
+    if (!serverConnected) return [];
     try {
       const list = await api<OrchestrationRunView[]>('/orchestrations?limit=50');
       setRuns(list);
@@ -134,9 +137,10 @@ export function Orchestration() {
       setError(caught);
       return [];
     }
-  }, []);
+  }, [serverConnected]);
 
   const loadRun = useCallback(async (id: string) => {
+    if (!serverConnected) return null;
     try {
       const run = await api<OrchestrationRunView>(`/orchestrations/${id}`);
       setActive(run);
@@ -145,12 +149,13 @@ export function Orchestration() {
       setError(caught);
       return null;
     }
-  }, []);
+  }, [serverConnected]);
 
   useEffect(() => {
+    if (!serverConnected) return;
     void loadRuns();
     return () => window.clearInterval(pollRef.current);
-  }, [loadRuns]);
+  }, [loadRuns, serverConnected]);
 
   useEffect(() => {
     const run = active;
@@ -289,6 +294,22 @@ export function Orchestration() {
     if (tasks.length > 0 && tasks.every((task) => task.status === 'succeeded')) return 'done';
     return 'idle';
   };
+
+  if (!serverConnected) {
+    return (
+      <>
+        <PageHead
+          eyebrow="2.3 · Orchestration"
+          title="Multi-agent collaboration"
+          description="Launch a team of agents once a server is connected."
+        />
+        <ServerRequired
+          page="Orchestration"
+          description="Agent teams run on a HacingHub server. The dashboard demo still works in your browser."
+        />
+      </>
+    );
+  }
 
   return (
     <>
@@ -652,6 +673,12 @@ export function Orchestration() {
                     >
                       Agent messages ({active.messages.length})
                     </button>
+                    <button
+                      className={`tab ${tab === 'board' ? 'active' : ''}`}
+                      onClick={() => setTab('board')}
+                    >
+                      Team board ({active.board.length})
+                    </button>
                   </div>
                   <Badge tone={active.status === 'running' ? 'accent' : 'neutral'} dot>
                     {active.status === 'running' ? 'live' : 'recorded'}
@@ -713,40 +740,66 @@ export function Orchestration() {
                     ) : (
                       <EmptyState icon={<Activity />} title="No tasks yet" description="Tasks appear as the orchestrator plans work." />
                     )
-                  ) : active.messages.length ? (
-                    <div className="message-feed">
-                      {active.messages.map((message) => (
-                        <div className="feed-msg" key={message.id}>
-                          <div className="feed-msg-head">
-                            {(() => {
-                              const agent = activeAgentByKey.get(message.fromAgent);
-                              const model = modelById.get(agent?.modelRecordId ?? '');
-                              return (
-                                <ProviderLogo
-                                  kind={model?.providerKind}
-                                  modelId={model?.modelId}
-                                  displayName={model?.displayName}
-                                  size={18}
-                                />
-                              );
-                            })()}
-                            <strong>{message.fromAgent}</strong>
-                            {message.toAgent && (
-                              <>
-                                <ArrowRight size={11} /> <strong>{message.toAgent}</strong>
-                              </>
-                            )}
-                            <Badge tone="blue">{message.kind}</Badge>
+                  ) : tab === 'messages' ? (
+                    active.messages.length ? (
+                      <div className="message-feed">
+                        {active.messages.map((message) => (
+                          <div className="feed-msg" key={message.id}>
+                            <div className="feed-msg-head">
+                              {(() => {
+                                const agent = activeAgentByKey.get(message.fromAgent);
+                                const model = modelById.get(agent?.modelRecordId ?? '');
+                                return (
+                                  <ProviderLogo
+                                    kind={model?.providerKind}
+                                    modelId={model?.modelId}
+                                    displayName={model?.displayName}
+                                    size={18}
+                                  />
+                                );
+                              })()}
+                              <strong>{message.fromAgent}</strong>
+                              {message.toAgent && (
+                                <>
+                                  <ArrowRight size={11} /> <strong>{message.toAgent}</strong>
+                                </>
+                              )}
+                              <Badge tone="blue">{message.kind}</Badge>
+                            </div>
+                            <div className="feed-msg-body">{message.content}</div>
                           </div>
-                          <div className="feed-msg-body">{message.content}</div>
+                        ))}
+                      </div>
+                    ) : (
+                      <EmptyState
+                        icon={<MessageCircle />}
+                        title="No agent messages"
+                        description="Inter-agent communication is recorded here when agents delegate or share context."
+                      />
+                    )
+                  ) : active.board.length ? (
+                    <div className="message-feed">
+                      {active.board.map((entry) => (
+                        <div className="feed-msg" key={entry.id}>
+                          <div className="feed-msg-head">
+                            <strong>{entry.agentKey}</strong>
+                            <Badge tone="violet">{entry.kind}</Badge>
+                            <span className="tiny dim">{timeAgo(entry.createdAt)}</span>
+                          </div>
+                          {entry.subject && (
+                            <div className="tiny" style={{ fontWeight: 620, marginBottom: 4 }}>
+                              {entry.subject}
+                            </div>
+                          )}
+                          <div className="feed-msg-body">{entry.content}</div>
                         </div>
                       ))}
                     </div>
                   ) : (
                     <EmptyState
-                      icon={<MessageCircle />}
-                      title="No agent messages"
-                      description="Inter-agent communication is recorded here when agents delegate or share context."
+                      icon={<Users />}
+                      title="Team board is empty"
+                      description="Agents publish status, findings, questions and claims here with team_post. The board is refreshed before every agent step."
                     />
                   )}
                 </div>

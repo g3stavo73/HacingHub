@@ -16,7 +16,9 @@ import {
   Github,
   History,
   KeyRound,
+  ListTodo,
   Loader2,
+  MessageSquare,
   Pencil,
   Play,
   Plus,
@@ -26,6 +28,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   Sparkles,
+  SquareKanban,
   Terminal,
   Trash2,
   UserCog,
@@ -45,9 +48,10 @@ import type {
   ToolInvocationView,
   ToolView,
 } from '@hacinghub/shared';
-import { ApiError, api, hasServer } from '../api';
-import { usePlatform, useToast } from '../store';
+import { ApiError, api } from '../api';
+import { useAuth, usePlatform, useToast } from '../store';
 import { Badge, EmptyState, ErrorBanner, Field, Modal, PageHead, Spinner, StatusBadge, Toggle } from '../components/ui';
+import { ServerRequired } from '../components/ServerRequired';
 import { clockTime, formatMs, sentenceCase, timeAgo } from '../lib/format';
 
 type Section = 'skills' | 'mcp' | 'integrations';
@@ -224,7 +228,7 @@ export function Tools() {
   const [integrationQuery, setIntegrationQuery] = useState('');
 
   // --- Platform GitHub App state -------------------------------------------
-  const serverConnected = hasServer();
+  const serverConnected = useAuth().serverConnected;
   const [githubStatus, setGithubStatus] = useState<GitHubAppStatus | null>(null);
   const [githubLoading, setGithubLoading] = useState(false);
   const [githubLoadError, setGithubLoadError] = useState<string | null>(null);
@@ -232,6 +236,7 @@ export function Tools() {
   const [githubTesting, setGithubTesting] = useState(false);
 
   const loadHistory = useCallback(async () => {
+    if (!serverConnected) return;
     setLoadingHistory(true);
     try {
       const [invocationList, approvalList] = await Promise.all([
@@ -245,13 +250,14 @@ export function Tools() {
     } finally {
       setLoadingHistory(false);
     }
-  }, []);
+  }, [serverConnected]);
 
   useEffect(() => {
     void loadHistory();
   }, [loadHistory]);
 
   const loadIntegrations = useCallback(async () => {
+    if (!serverConnected) return;
     setLoadingIntegrations(true);
     try {
       const [integrationList, runList, cliList] = await Promise.all([
@@ -268,14 +274,15 @@ export function Tools() {
     } finally {
       setLoadingIntegrations(false);
     }
-  }, []);
+  }, [serverConnected]);
 
   useEffect(() => {
+    if (!serverConnected) return;
     if (section === 'mcp' || section === 'integrations') void loadIntegrations();
-  }, [section, loadIntegrations]);
+  }, [section, loadIntegrations, serverConnected]);
 
   const loadGitHubStatus = useCallback(async () => {
-    if (!hasServer()) return;
+    if (!serverConnected) return;
     setGithubLoading(true);
     try {
       const status = await api<GitHubAppStatus>('/github/status');
@@ -287,11 +294,12 @@ export function Tools() {
     } finally {
       setGithubLoading(false);
     }
-  }, []);
+  }, [serverConnected]);
 
   useEffect(() => {
+    if (!serverConnected) return;
     if (section === 'integrations') void loadGitHubStatus();
-  }, [section, loadGitHubStatus]);
+  }, [section, loadGitHubStatus, serverConnected]);
 
   useEffect(() => {
     if (searchParams.get('new') === '1') {
@@ -302,7 +310,7 @@ export function Tools() {
   }, [searchParams, setSearchParams]);
 
   const testGitHubApp = async () => {
-    if (!hasServer()) return;
+    if (!serverConnected) return;
     setGithubTesting(true);
     try {
       const result = await api<GitHubAppTestResult>('/github/test', { method: 'POST' });
@@ -658,6 +666,22 @@ export function Tools() {
             description:
               'Tools are capabilities agents can invoke under explicit permission modes. Every call is policy-checked, approval-gated when sensitive, budgeted and recorded.',
           };
+
+  if (!serverConnected) {
+    return (
+      <>
+        <PageHead
+          eyebrow="Infrastructure · Agent tools"
+          title="Tool ecosystem"
+          description="Tools, MCP servers and integrations run on a HacingHub server."
+        />
+        <ServerRequired
+          page="Tools and integrations"
+          description="The tool catalog, MCP servers and integrations are provided by a HacingHub server. The dashboard demo still works in your browser."
+        />
+      </>
+    );
+  }
 
   return (
     <>
@@ -1660,6 +1684,18 @@ export function Tools() {
           </button>
           <button className="template-chip" onClick={() => applyTemplate({ name: 'MCP server', kind: 'mcp', category: 'MCP', baseUrl: 'http://127.0.0.1:8000/mcp', authType: 'none', operations: [{ name: 'tools/list', tool: 'tools/list' }] })}>
             <Blocks size={13} /> MCP
+          </button>
+          <button className="template-chip" onClick={() => applyTemplate({ name: 'GitHub MCP', kind: 'mcp', category: 'MCP · GitHub', description: 'Paste your GitHub MCP server URL, then add the tools you authorize.', baseUrl: '', authType: 'bearer', operations: [{ name: 'tools/list', tool: 'tools/list' }] })}>
+            <Github size={13} /> GitHub
+          </button>
+          <button className="template-chip" onClick={() => applyTemplate({ name: 'Slack MCP', kind: 'mcp', category: 'MCP · Slack', description: 'Paste your Slack MCP server URL, then add the tools you authorize.', baseUrl: '', authType: 'bearer', operations: [{ name: 'tools/list', tool: 'tools/list' }] })}>
+            <MessageSquare size={13} /> Slack
+          </button>
+          <button className="template-chip" onClick={() => applyTemplate({ name: 'Jira MCP', kind: 'mcp', category: 'MCP · Jira', description: 'Paste your Jira MCP server URL, then add the tools you authorize.', baseUrl: '', authType: 'bearer', operations: [{ name: 'tools/list', tool: 'tools/list' }] })}>
+            <SquareKanban size={13} /> Jira
+          </button>
+          <button className="template-chip" onClick={() => applyTemplate({ name: 'Linear MCP', kind: 'mcp', category: 'MCP · Linear', description: 'Paste your Linear MCP server URL, then add the tools you authorize.', baseUrl: '', authType: 'bearer', operations: [{ name: 'tools/list', tool: 'tools/list' }] })}>
+            <ListTodo size={13} /> Linear
           </button>
           <button className="template-chip" onClick={() => applyTemplate({ name: 'CLI agent', kind: 'cli', category: 'CLI', authType: 'none', config: { command: 'openhands' }, operations: [{ name: 'version', command: 'openhands --version' }] })}>
             <Command size={13} /> CLI

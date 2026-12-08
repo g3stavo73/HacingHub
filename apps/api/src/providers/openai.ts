@@ -13,8 +13,8 @@ import type {
 } from './types.js';
 
 interface OpenAiChoice {
-  message?: { content?: unknown };
-  delta?: { content?: unknown };
+  message?: { content?: unknown; reasoning_content?: unknown; reasoning?: unknown };
+  delta?: { content?: unknown; reasoning_content?: unknown; reasoning?: unknown };
   finish_reason?: string | null;
 }
 
@@ -92,6 +92,10 @@ export class OpenAiAdapter implements ProviderAdapter {
     const choice = response.choices?.[0];
     return {
       content: firstText(choice?.message?.content),
+      reasoning:
+        firstText(choice?.message?.reasoning_content) ||
+        firstText(choice?.message?.reasoning) ||
+        null,
       usage: usageOf(response.usage),
       usageEstimated: !response.usage,
       finishReason: choice?.finish_reason ?? null,
@@ -110,6 +114,7 @@ export class OpenAiAdapter implements ProviderAdapter {
       signal,
     });
     let content = '';
+    let reasoning = '';
     let usage: Usage | null = null;
     let finishReason: string | null = null;
     for await (const message of parseSse(response.body as ReadableStream<Uint8Array>)) {
@@ -121,7 +126,14 @@ export class OpenAiAdapter implements ProviderAdapter {
         continue;
       }
       if (chunk.error) throw new Error(chunk.error.message ?? 'Provider stream error');
-      const delta = firstText(chunk.choices?.[0]?.delta?.content);
+      const choice = chunk.choices?.[0];
+      const reasoningDelta =
+        firstText(choice?.delta?.reasoning_content) || firstText(choice?.delta?.reasoning);
+      if (reasoningDelta) {
+        reasoning += reasoningDelta;
+        yield { type: 'reasoning', text: reasoningDelta };
+      }
+      const delta = firstText(choice?.delta?.content);
       if (delta) {
         content += delta;
         yield { type: 'text', text: delta };
@@ -131,12 +143,15 @@ export class OpenAiAdapter implements ProviderAdapter {
         usage = maybeUsage;
         yield { type: 'usage', usage: maybeUsage };
       }
-      if (chunk.choices?.[0]?.finish_reason) {
-        finishReason = chunk.choices[0].finish_reason ?? null;
+      if (choice?.finish_reason) {
+        finishReason = choice.finish_reason ?? null;
       }
     }
     yield { type: 'finish', reason: finishReason };
-    yield { type: 'done', result: { content, usage, usageEstimated: !usage, finishReason } };
+    yield {
+      type: 'done',
+      result: { content, reasoning: reasoning || null, usage, usageEstimated: !usage, finishReason },
+    };
   }
 
   async listModels(ctx: AdapterContext): Promise<DiscoveredModel[]> {

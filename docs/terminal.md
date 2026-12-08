@@ -10,6 +10,10 @@ The terminal is a restricted subprocess inside a per-user workspace. It is not a
 
 Each user gets `<HACINGHUB_DATA_DIR>/workspace/<userId>` with mode `0700`. A session stores a relative working directory inside that root. Attempts to resolve the session directory outside the root are rejected.
 
+A conversation can own a project folder (`projects/<slug>`, see the chat inspector). `/terminal?new=1&root=projects/<slug>` opens the create-session dialog with that relative cwd filled in, so the terminal, the IDE and the chat workspace panel operate on the same files. A session without `root` uses the workspace root, as before.
+
+The chat inspector also embeds a compact terminal (`ChatTerminal`). It finds or creates the session whose `cwd` matches the conversation's project folder, runs commands through the same `/terminal/sessions/:id/exec` endpoint and shows the last 20 results. It is the same shell and the same approval/limit rules, not a second terminal implementation.
+
 Commands themselves are not filesystem-confined. They run as the same operating-system user as the API, so an absolute path can still reach files that user can read. The denylist and minimal environment reduce accidents; they do not create a security boundary.
 
 The terminal shares this workspace with `file_read`, `file_write` and `file_search`, so files created by an agent are visible in the terminal and vice versa. The IDE (`/ide`) edits the same workspace in the browser — see [ide.md](ide.md).
@@ -93,6 +97,11 @@ Agents in orchestration and custom agent systems use `terminal_exec`:
   "timeoutMs": 20000
 }
 ```
+
+During a run the runtime namespaces the session as
+`<requested>-<agentKey>` (for example `agent-frontend`), so each agent has
+its own cwd and command history. The workspace files remain shared. See
+[team-board.md](team-board.md).
 
 The tool is in the default agent allowlist, high sensitivity, and requires approval by default — never pre-approved. The agent system prompt lists the agent's allowed tools with their descriptions and arguments, so a model knows the terminal exists and how to call it. An agent cannot grant itself the tool, widen its allowlist, or bypass approval. The tool declares its own handler timeout (120s), so `timeoutMs` up to the server cap is honored instead of being cut off by the generic tool timeout.
 

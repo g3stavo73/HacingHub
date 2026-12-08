@@ -21,6 +21,7 @@ import {
   runAgent,
   type Budget,
 } from './agentExecutor.js';
+import { listTeamBoardEntries } from '../services/teamBoard.js';
 import { metrics } from '../metrics.js';
 
 const DEFAULT_LIMITS: RunLimits = {
@@ -89,6 +90,7 @@ export function agentSystemRunView(
       content: m.content,
       createdAt: m.created_at,
     })),
+    board: listTeamBoardEntries(ctx, userId, 'agent_system', runId, 100),
     result: run.result,
     error: run.error,
     usage,

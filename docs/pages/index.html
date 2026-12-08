@@ -216,20 +216,30 @@
       <nav id="site-nav">
         <a href="#features">Features</a>
         <a href="#compare">Compare models</a>
+        <a href="#automations">Automations</a>
+        <a href="#integrations">Integrations</a>
         <details class="download-menu">
           <summary>Download</summary>
           <div class="download-menu-panel">
             <a href="./app/">
-              HacingHub Cloud
-              <small>Use it in the browser — nothing to install</small>
+              Try it now
+              <small>Browser demo — nothing to install; connect a self-hosted server for real models</small>
             </a>
             <a href="#downloads">
-              Download the app
-              <small>Windows, Linux, macOS and Android</small>
+              Download the desktop app
+              <small>Windows, Linux and macOS packages</small>
+            </a>
+            <a href="#downloads">
+              Android app
+              <small>Debug-signed APK for sideloading</small>
             </a>
             <a href="#downloads-terminal">
-              Download via terminal
-              <small>Clone the repository from GitHub</small>
+              Build from source
+              <small>Clone the repository, npm install, npm run dev</small>
+            </a>
+            <a href="#install-options">
+              All installation options
+              <small>Desktop, mobile and source</small>
             </a>
           </div>
         </details>
@@ -261,9 +271,9 @@
           <span>Every agent.</span>
         </h1>
         <p class="lede">
-          One operating surface for independent conversations, side-by-side model
-          evaluation, multi-agent orchestration, provider integrations and fully
-          custom agent architectures.
+          Your agents. Your models. Your runtime. One operating surface for
+          independent conversations, side-by-side model evaluation, multi-agent
+          orchestration, provider integrations and fully custom agent architectures.
         </p>
 
         <!-- Static visual of the in-app composer: tabs, model pill, chips. -->
@@ -304,7 +314,7 @@
 
         <div class="status">
           <span class="dot"></span>
-          HacingHub Cloud · runs in your browser — no server setup needed
+          Browser demo · runs in your browser — connect a self-hosted server for real models
         </div>
       </section>
 
@@ -330,7 +340,7 @@
           <article class="card">
             <div class="icon">⌘</div>
             <h3>Orchestration</h3>
-            <p>Sequential, parallel, coordinator, collaborative and review strategies with live task and agent telemetry.</p>
+            <p>Sequential, parallel, coordinator, collaborative and review strategies with a per-run team board, isolated per-agent terminal sessions and live task telemetry.</p>
           </article>
           <article class="card">
             <div class="icon">↗</div>
@@ -346,6 +356,93 @@
             <div class="icon">⌁</div>
             <h3>Tool ecosystem</h3>
             <p>Research, code, files, HTTP, data and MCP-style integrations with explicit permission modes and approval gates.</p>
+          </article>
+        </div>
+      </section>
+
+      <section id="automations" class="section">
+        <div class="section-head">
+          <div>
+            <div class="eyebrow">Automation templates</div>
+            <h2>Build it once. Let agents keep it running.</h2>
+          </div>
+          <p>
+            Start from a ready template and run it when you need it. Automatic
+            event triggers (GitHub, Slack, schedules) are the next step; today
+            you launch each template from the app.
+          </p>
+        </div>
+        <div class="cards">
+          <article class="card">
+            <div class="icon">⌥</div>
+            <h3>Review pull requests</h3>
+            <p>Read a diff, check tests and leave a review with the risks and the exact files involved.</p>
+            <a class="btn btn-sm" href="./app/#/systems">Open agent systems →</a>
+          </article>
+          <article class="card">
+            <div class="icon">⚑</div>
+            <h3>Triage an incident</h3>
+            <p>Collect the timeline, separate symptoms from causes and draft the first response.</p>
+            <a class="btn btn-sm" href="./app/#/orchestrate">Open orchestration →</a>
+          </article>
+          <article class="card">
+            <div class="icon">☷</div>
+            <h3>Summarize a channel</h3>
+            <p>Turn a day of messages into decisions, open questions and a short action list.</p>
+            <a class="btn btn-sm" href="./app/#/chat">Open chat →</a>
+          </article>
+          <article class="card">
+            <div class="icon">◷</div>
+            <h3>Weekly research brief</h3>
+            <p>Gather sources, compare what changed and publish a brief with links and caveats.</p>
+            <a class="btn btn-sm" href="./app/#/orchestrate">Open orchestration →</a>
+          </article>
+        </div>
+      </section>
+
+      <section id="integrations" class="section">
+        <div class="section-head">
+          <div>
+            <div class="eyebrow">Integrations</div>
+            <h2>Integrate with the apps you rely upon.</h2>
+          </div>
+          <p>
+            GitHub, Slack, Jira, Linear and other tools reach agents through MCP
+            servers or HTTP integrations. Agents only use the operations you
+            authorize.
+          </p>
+        </div>
+        <div class="cards">
+          <article class="card">
+            <div class="icon">◈</div>
+            <h3>GitHub</h3>
+            <p>Issues, pull requests, repositories and reviews through the platform GitHub App or an MCP server.</p>
+          </article>
+          <article class="card">
+            <div class="icon">#</div>
+            <h3>Slack</h3>
+            <p>Read channel context, summarize threads and draft replies through an MCP integration.</p>
+          </article>
+          <article class="card">
+            <div class="icon">◆</div>
+            <h3>Jira</h3>
+            <p>Search tickets, update status and pull acceptance criteria into the agent context.</p>
+          </article>
+          <article class="card">
+            <div class="icon">▲</div>
+            <h3>Linear</h3>
+            <p>Query issues, move work between states and link results back to the ticket.</p>
+          </article>
+          <article class="card">
+            <div class="icon">▤</div>
+            <h3>Notion</h3>
+            <p>Read pages and databases, then publish summaries and runbooks with sources.</p>
+          </article>
+          <article class="card">
+            <div class="icon">⌁</div>
+            <h3>Custom MCP</h3>
+            <p>Any Streamable HTTP MCP server: add the endpoint, test it, then allow specific tools.</p>
+            <a class="btn btn-sm" href="./app/#/tools?section=mcp">Configure MCP →</a>
           </article>
         </div>
       </section>
@@ -379,7 +476,7 @@
             <div><strong>5</strong><span>experiences</span></div>
             <div><strong>4</strong><span>languages</span></div>
             <div><strong>6</strong><span>services</span></div>
-            <div><strong>205</strong><span>automated checks</span></div>
+            <div><strong>215</strong><span>automated checks</span></div>
           </div>
         </div>
       </section>
@@ -401,16 +498,16 @@
       <section id="downloads" class="section downloads">
         <div class="section-head">
           <div>
-            <div class="eyebrow">Release 0.6.0</div>
+            <div class="eyebrow">Release 0.6.5</div>
             <h2>Run it where you work.</h2>
           </div>
-          <p>HacingHub Cloud runs in your browser — nothing to install. Desktop packages bundle a local server for self-hosted use; the Android app connects to HacingHub Cloud or a server you control.</p>
+          <p>The browser app runs a demo with nothing to install. Desktop packages bundle a local server for self-hosted use; the Android app connects to a server you control. There is no public hosted HacingHub API.</p>
         </div>
-        <div class="download-grid">
+        <div class="download-grid" id="install-options">
           <a class="download" href="./app/">
             <span class="platform">Web</span>
-            <strong>HacingHub Cloud</strong>
-            <span>Runs in the browser · nothing to install</span>
+            <strong>HacingHub in the browser</strong>
+            <span>Demo runs with nothing to install</span>
           </a>
           <a class="download" href="https://github.com/g3stavo73/HacingHub/releases/latest">
             <span class="platform">Windows</span>
@@ -442,9 +539,15 @@
         <div class="terminal-download" id="downloads-terminal">
           <h3>Prefer the terminal?</h3>
           <p>Clone the repository and follow the README — same release, same checksums.</p>
-          <pre><code>git clone https://github.com/g3stavo73/HacingHub.git</code></pre>
+          <pre><code>git clone https://github.com/g3stavo73/HacingHub.git
+cd HacingHub
+npm install
+npm run dev</code></pre>
           <p class="note">
-            Desktop, Android and web builds live on the
+            The CLI ships from the same source: <code>npm run cli:link</code> exposes
+            <code>hacinghub</code> locally. There is no published npm package or Docker image
+            yet, so the repository is the supported install path. Desktop, Android and web
+            builds live on the
             <a href="https://github.com/g3stavo73/HacingHub/releases/latest">releases page</a>.
           </p>
         </div>

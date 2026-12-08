@@ -21,6 +21,8 @@ export interface AdapterChatRequest {
 
 export interface AdapterResult {
   content: string;
+  /** Reasoning the model emitted before the answer, when the provider exposes it. */
+  reasoning?: string | null;
   usage: Usage | null;
   usageEstimated: boolean;
   finishReason: string | null;
@@ -28,6 +30,7 @@ export interface AdapterResult {
 
 export type AdapterEvent =
   | { type: 'text'; text: string }
+  | { type: 'reasoning'; text: string }
   | { type: 'usage'; usage: Usage }
   | { type: 'finish'; reason: string | null }
   | { type: 'done'; result: AdapterResult };

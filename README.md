@@ -24,13 +24,13 @@ Most AI products stop at a chat box. HacingHub treats models, providers, tools a
 | --- | --- | --- |
 | **Multi-chat** | Independent conversations with different models | Per-thread model and parameters, streaming, continuation, usage and cost, export |
 | **Comparison** | One prompt, many models | Side-by-side results, measured latency and token usage, deterministic evaluation, ratings, history |
-| **Orchestration** | Built-in multi-agent collaboration | Sequential, parallel, coordinator, collaborative and review strategies; timelines, budgets, retries and cancellation |
+| **Orchestration** | Built-in multi-agent collaboration | Sequential, parallel, coordinator, collaborative and review strategies; per-run team board, isolated per-agent terminal sessions, timelines, budgets, retries and cancellation |
 | **Providers** | Connect independent AI providers | OpenAI, Anthropic, Gemini, xAI, Mistral, DeepSeek, Groq, Qwen, Moonshot, Cohere, Perplexity, Together, Fireworks, Cerebras, OpenRouter, Hugging Face, local Ollama and OpenAI-compatible routers; API-key or account OAuth; model discovery, encrypted credentials, normalized errors |
 | **Customized** | Design your own agent systems | Arbitrary agent graphs, roles, edges, delegation, tools, permissions, review loops and completion conditions |
 
-Around those experiences: an extensible tool catalog, approval queue, audit log, usage reporting, service health, API keys, password accounts, optional GitHub sign-in and workspace settings — including appearance (pure black/white light and dark themes with custom accent colors, language and notifications). **Agent Tools** groups Skills (the tool catalog), MCP servers and **Integrations** (HTTP services, MCP servers, external agents and installed CLIs, plus the platform-managed **GitHub App** — see [docs/github-app.md](docs/github-app.md)) — the standalone Integrations page is gone; its content lives at Agent Tools → Integrations. The **agent terminal** provides real command execution in a private workspace, and the **IDE** (`/ide`) edits that same workspace in the browser. The primary nav is Chat, Providers, Agent Tools and Settings; Arena, Orchestration, Agent Systems, Terminal, IDE and Usage live under **More**. The dashboard composer has a Mode picker (Chat / Compare / Collaborate) instead of separate tabs.
+Around those experiences: an extensible tool catalog, approval queue, audit log, usage reporting, service health, API keys, password accounts, optional GitHub sign-in and workspace settings — including appearance (pure black/white light and dark themes with custom accent colors, language and notifications). **Agent Tools** groups Skills (the tool catalog), MCP servers and **Integrations** (HTTP services, MCP servers, external agents and installed CLIs, plus the platform-managed **GitHub App** — see [docs/github-app.md](docs/github-app.md)) — the standalone Integrations page is gone; its content lives at Agent Tools → Integrations. The **agent terminal** provides real command execution in a private workspace, with a separate session per agent during a run, and the **IDE** (`/ide`) edits that same workspace in the browser. Orchestration and agent-system runs share a **team board** (`team_status` / `team_post`) so agents can see each other's status, findings and claims — see [docs/team-board.md](docs/team-board.md). The primary nav is Chat, Providers, Agent Tools and Settings; Arena, Orchestration, Agent Systems, Terminal, IDE and Usage live under **More**. The dashboard composer has a Mode picker (Chat / Compare / Collaborate) instead of separate tabs.
 
-With no server connected, the dashboard hero composer still works as a labeled in-browser **demo** (canned replies stored in `localStorage`, no model runs, nothing sent anywhere). Real models, providers, agents and the terminal need a connected HacingHub server. The Web is the Cloud: the Pages/static client is the cloud client, and the CLI is a client of the API, not a requirement for the Cloud to run.
+With no server connected, the dashboard hero composer still works as a labeled in-browser **demo** (canned replies stored in `localStorage`, no model runs, nothing sent anywhere). Real models, providers, agents and the terminal need a connected HacingHub server. There is no public hosted API: the Pages/static client runs the demo without a server and calls a self-hosted API when one is configured. The CLI is a client of that API, not a replacement for it.
 
 ## Screenshots
 
@@ -139,8 +139,8 @@ The [latest release](https://github.com/g3stavo73/HacingHub/releases/latest) pub
 | Linux x64 | `HacingHub-linux-x64.zip` | Portable; bundles the API and web client |
 | macOS Apple silicon | `HacingHub-darwin-arm64.zip` | Unsigned |
 | macOS Intel | `HacingHub-darwin-x64.zip` | Unsigned |
-| Android | `HacingHub-android-0.6.0-debug.apk` | Debug-signed; sideload only |
-| Web / Pages | `hacinghub-pages-0.6.0.zip` | Static client; works as a labeled in-browser demo without a server, needs a HacingHub server for real models |
+| Android | `HacingHub-android-0.6.5-debug.apk` | Debug-signed; sideload only |
+| Web / Pages | `hacinghub-pages-0.6.5.zip` | Static client; works as a labeled in-browser demo without a server, needs a HacingHub server for real models |
 
 The [GitHub Pages site](https://g3stavo73.github.io/HacingHub/) hosts the project overview and the same static client under `/app/`. The desktop packages start their own local server and work without external infrastructure. The Android and static web builds ask for a HacingHub server origin at sign-in; start one locally or deploy the API, then allow the client origins through `HACINGHUB_CORS_ORIGINS`.
 
@@ -167,7 +167,7 @@ The suite runs the real components and fails on syntax-only assumptions.
 | Suite | Checks |
 | --- | --- |
 | TypeScript | Typecheck + production build for shared, API, web and CLI |
-| Vitest | 205 tests: 167 API tests including hosted provider presets, provider OAuth, Firebase, GitHub and Hugging Face AI-account sign-in, GitHub App JWT/installation-token flows, OpenAI-compatible adapters over HTTP, MCP, terminal execution, SSRF address guards and workspace symlink boundaries, agent behavior settings, per-conversation context stores and chat mirroring, and IDE routes; 28 frontend tests including the client-side demo mode; 10 CLI tests |
+| Vitest | 215 tests: 158 API tests including hosted provider presets, provider OAuth, Firebase, GitHub and Hugging Face AI-account sign-in, GitHub App JWT/installation-token flows, OpenAI-compatible adapters over HTTP, MCP, terminal execution, SSRF address guards and workspace symlink boundaries, agent behavior settings, per-conversation context stores and chat mirroring, project-folder chat context and IDE routes; 47 frontend tests including the client-side demo mode, API origin resolution, server-origin validation and Firebase guards; 10 CLI tests |
 | ASP.NET host | 25 checks: static delivery, caching, SPA fallback, proxy bodies and headers, status propagation, SSE, health, 502 outage |
 | PHP gateway | 32 checks: adapters, SSRF guard, local upstream HTTP, proxy and SSE |
 | .NET policy | 24 tests: tool policy, quotas, graph validation, HTTP surface |
@@ -251,6 +251,7 @@ Read [docs/authentication.md](docs/authentication.md) for password, API-key and 
 | [Providers](docs/providers.md) | Provider setup, auth methods and normalization rules |
 | [Integrations](docs/integrations.md) | HTTP, MCP, CLI and agent integration contracts |
 | [Agent behavior](docs/agent-behavior.md) | Team instructions and terminal thinking loop settings |
+| [Team board](docs/team-board.md) | Shared per-run collaboration board and per-agent terminal isolation |
 | [Conversation storage](docs/conversation-storage.md) | Per-conversation SQLite context stores, token limit and rollover |
 | [IDE](docs/ide.md) | In-app editor for the agent workspace |
 | [Agent terminal](docs/terminal.md) | Execution boundaries, limits and API |

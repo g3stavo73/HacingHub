@@ -1,17 +1,27 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import type { ToolSensitivity } from '@hacinghub/shared';
+import { teamBoardKindSchema, type ToolSensitivity } from '@hacinghub/shared';
 import type { AppContext } from '../context.js';
+import { clip } from '../lib/util.js';
 import { evaluateExpression } from './calculator.js';
 import { safeHttpFetch } from './httpFetch.js';
 import { webSearchConfig } from '../services/settings.js';
 import { executeTerminalCommand } from '../services/terminal.js';
 import { executeIntegration } from '../services/integrations.js';
+import {
+  formatTeamBoard,
+  listTeamBoardEntries,
+  postTeamBoardEntry,
+  type TeamBoardSource,
+} from '../services/teamBoard.js';
 
 export interface ToolHandlerContext {
   ctx: AppContext;
   userId: string;
   args: Record<string, unknown>;
+  runId?: string | null;
+  runSource?: TeamBoardSource | null;
+  agentKey?: string | null;
 }
 
 export interface ToolDefinition {
@@ -39,6 +49,16 @@ function str(args: Record<string, unknown>, key: string, fallback = ''): string 
   return typeof value === 'string' ? value : fallback;
 }
 
+function requireTeamRun(
+  runId: string | null | undefined,
+  runSource: TeamBoardSource | null | undefined,
+): { runId: string; source: TeamBoardSource } {
+  if (!runId || !runSource) {
+    throw new Error('The team board is only available inside an orchestration or agent-system run');
+  }
+  return { runId, source: runSource };
+}
+
 function workspaceRoot(ctx: AppContext, userId: string): string {
   return path.resolve(ctx.config.dataDir, 'workspace', userId);
 }
@@ -53,7 +73,7 @@ function safeWorkspacePath(root: string, relative: string): string {
 
 export async function assertWorkspacePath(root: string, target: string): Promise<void> {
   const realRoot = await fs.realpath(root);
-  let probe = path.dirname(target);
+  let probe = target === root ? root : path.dirname(target);
   let parent: string | null = null;
   while (!parent) {
     parent = await fs.realpath(probe).catch(() => null);
@@ -127,6 +147,66 @@ export const BUILTIN_TOOLS: ToolDefinition[] = [
       if (!expression) throw new Error('expression is required');
       const value = evaluateExpression(expression);
       return `${expression} = ${value}`;
+    },
+  },
+  {
+    slug: 'team_status',
+    name: 'Team board status',
+    category: 'Collaboration',
+    description:
+      'Read the shared team board for the current run: what each agent is doing, findings, questions, claims and artifacts.',
+    sensitivity: 'low',
+    requiresApproval: false,
+    execution: 'in_process',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        limit: { type: 'number', description: '1-50 entries, default 20' },
+      },
+    },
+    async handler({ ctx, userId, args, runId, runSource }) {
+      const run = requireTeamRun(runId, runSource);
+      const requested =
+        typeof args.limit === 'number' && Number.isFinite(args.limit) ? args.limit : 20;
+      const limit = Math.min(50, Math.max(1, Math.floor(requested)));
+      return formatTeamBoard(listTeamBoardEntries(ctx, userId, run.source, run.runId, limit));
+    },
+  },
+  {
+    slug: 'team_post',
+    name: 'Team board post',
+    category: 'Collaboration',
+    description:
+      'Publish a short status, finding, question, claim or artifact to the shared team board so other agents can see it.',
+    sensitivity: 'low',
+    requiresApproval: false,
+    execution: 'in_process',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        kind: {
+          type: 'string',
+          description: 'status, finding, question, answer, claim, artifact, review or note',
+        },
+        subject: { type: 'string', description: 'Short subject, e.g. a file path or task name' },
+        content: { type: 'string', description: 'What the other agents should know' },
+      },
+      required: ['content'],
+    },
+    async handler({ ctx, userId, args, runId, runSource, agentKey }) {
+      const run = requireTeamRun(runId, runSource);
+      const kind = teamBoardKindSchema.safeParse(str(args, 'kind', 'status'));
+      if (!kind.success) throw new Error('kind must be a valid team board kind');
+      const entry = postTeamBoardEntry(ctx, {
+        userId,
+        source: run.source,
+        runId: run.runId,
+        agentKey: agentKey ?? 'agent',
+        kind: kind.data,
+        subject: str(args, 'subject'),
+        content: str(args, 'content'),
+      });
+      return `Posted ${entry.kind}${entry.subject ? ` (${entry.subject})` : ''} to the team board.`;
     },
   },
   {
@@ -422,7 +502,7 @@ export const BUILTIN_TOOLS: ToolDefinition[] = [
     name: 'Agent terminal',
     category: 'Development',
     description:
-      'Run a shell command inside the private per-user workspace with output capture, timeouts and resource limits.',
+      'Run a shell command inside the private per-user workspace with output capture, timeouts and resource limits. During a run each agent gets its own private session, so cwd and command history are not shared with other agents.',
     sensitivity: 'high',
     requiresApproval: true,
     execution: 'in_process',
@@ -433,16 +513,23 @@ export const BUILTIN_TOOLS: ToolDefinition[] = [
       type: 'object',
       properties: {
         command: { type: 'string', description: 'Shell command to run' },
-        session: { type: 'string', description: 'Terminal session name, default "agent"' },
+        session: {
+          type: 'string',
+          description:
+            'Private session label. Defaults to one session per agent during a run; set it only if you need a second shell.',
+        },
         timeoutMs: { type: 'number', description: '1000-60000; server cap applies' },
       },
       required: ['command'],
     },
-    async handler({ ctx, userId, args }) {
+    async handler({ ctx, userId, args, runId, agentKey }) {
       const command = str(args, 'command');
       if (!command) throw new Error('command is required');
+      const requested = str(args, 'session', 'agent');
+      const sessionName =
+        runId && agentKey ? clip(`${requested}-${agentKey}`, 80) : requested;
       const result = await executeTerminalCommand(ctx, userId, {
-        sessionName: str(args, 'session', 'agent'),
+        sessionName,
         command,
         timeoutMs: typeof args.timeoutMs === 'number' ? args.timeoutMs : undefined,
       });

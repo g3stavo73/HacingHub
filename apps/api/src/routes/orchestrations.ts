@@ -8,6 +8,7 @@ import { badRequest, conflict, notFound } from '../http/errors.js';
 import { newId, now } from '../lib/util.js';
 import { parseBody } from '../lib/validate.js';
 import { getModelForUser } from '../services/models.js';
+import { clearTeamBoard } from '../services/teamBoard.js';
 import {
   cancelOrchestration,
   orchestrationRunView,
@@ -80,6 +81,7 @@ export function registerOrchestrationRoutes(app: FastifyInstance, ctx: AppContex
       ctx.db.run('DELETE FROM orchestration_tasks WHERE run_id = ?', id);
       ctx.db.run('DELETE FROM orchestration_messages WHERE run_id = ?', id);
       ctx.db.run('DELETE FROM orchestration_events WHERE run_id = ?', id);
+      clearTeamBoard(ctx, request.user!.id, 'orchestration', id);
       ctx.db.run(
         `UPDATE orchestration_runs SET status = 'queued', result = NULL, error = NULL, usage = ?,
            cost_usd = 0, started_at = NULL, finished_at = NULL WHERE id = ?`,
@@ -106,6 +108,7 @@ export function registerOrchestrationRoutes(app: FastifyInstance, ctx: AppContex
       request.user!.id,
     );
     if (result.changes === 0) throw notFound('Orchestration run not found');
+    clearTeamBoard(ctx, request.user!.id, 'orchestration', id);
     return reply.code(204).send();
   });
 

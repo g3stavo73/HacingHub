@@ -24,6 +24,7 @@ import {
   runAgent,
   type Budget,
 } from './agentExecutor.js';
+import { listTeamBoardEntries } from '../services/teamBoard.js';
 import { metrics } from '../metrics.js';
 
 const DEFAULT_LIMITS: RunLimits = {
@@ -255,6 +256,7 @@ export function orchestrationRunView(
       content: m.content,
       createdAt: m.created_at,
     })),
+    board: listTeamBoardEntries(ctx, userId, 'orchestration', runId, 100),
     result: run.result,
     error: run.error,
     usage,

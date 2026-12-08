@@ -16,8 +16,9 @@ import {
 } from 'lucide-react';
 import type { TerminalCommandView, TerminalSessionView } from '@hacinghub/shared';
 import { api } from '../api';
-import { useToast } from '../store';
+import { useAuth, useToast } from '../store';
 import { Badge, EmptyState, ErrorBanner, Field, Modal, PageHead } from '../components/ui';
+import { ServerRequired } from '../components/ServerRequired';
 import { formatMs, timeAgo } from '../lib/format';
 
 const QUICK_COMMANDS = [
@@ -30,7 +31,9 @@ const QUICK_COMMANDS = [
 
 export function Terminal() {
   const { push } = useToast();
+  const { serverConnected } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
+  const rootParam = searchParams.get('root') ?? '';
   const [sessions, setSessions] = useState<TerminalSessionView[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [commands, setCommands] = useState<TerminalCommandView[]>([]);
@@ -58,6 +61,10 @@ export function Terminal() {
   );
 
   const loadSessions = useCallback(async () => {
+    if (!serverConnected) {
+      setLoading(false);
+      return [];
+    }
     setLoading(true);
     try {
       const list = await api<TerminalSessionView[]>('/terminal/sessions');
@@ -71,27 +78,33 @@ export function Terminal() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [serverConnected]);
 
   const loadCommands = useCallback(async (sessionId: string) => {
+    if (!serverConnected) return;
     try {
       setCommands(await api<TerminalCommandView[]>(`/terminal/sessions/${sessionId}/commands?limit=100`));
     } catch (caught) {
       setError(caught);
     }
-  }, []);
+  }, [serverConnected]);
 
   useEffect(() => {
     void loadSessions();
   }, [loadSessions]);
 
   useEffect(() => {
+    if (rootParam) setSessionCwd(rootParam);
+  }, [rootParam]);
+
+  useEffect(() => {
     if (searchParams.get('new') !== '1') return;
     setCreateOpen(true);
+    if (rootParam) setSessionCwd(rootParam);
     const next = new URLSearchParams(searchParams);
     next.delete('new');
     setSearchParams(next, { replace: true });
-  }, [searchParams, setSearchParams]);
+  }, [searchParams, setSearchParams, rootParam]);
 
   useEffect(() => {
     if (selectedId) void loadCommands(selectedId);
@@ -154,6 +167,22 @@ export function Terminal() {
       inputRef.current?.focus();
     }
   };
+
+  if (!serverConnected) {
+    return (
+      <>
+        <PageHead
+          eyebrow="Infrastructure · Agent tools · Terminal"
+          title="Terminal"
+          description="A real shell runs on a HacingHub server."
+        />
+        <ServerRequired
+          page="Terminal"
+          description="The terminal runs real commands in the server workspace, so it needs a HacingHub server. The dashboard demo still works in your browser."
+        />
+      </>
+    );
+  }
 
   return (
     <>

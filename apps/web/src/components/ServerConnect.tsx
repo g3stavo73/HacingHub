@@ -1,18 +1,15 @@
 import { useState, type FormEvent } from 'react';
 import { Plug, Server } from 'lucide-react';
-import { ApiError, getApiBase, isStandaloneBuild, normalizeApiBase } from '../api';
+import {
+  ApiError,
+  getApiBase,
+  isStandaloneBuild,
+  validateServerOrigin,
+} from '../api';
 import { firebaseAuth } from '../firebase';
 import { useAuth, useToast } from '../store';
 
-/** Validate a server origin typed by the user; returns a PT-BR error or null. */
-export function validateServerOrigin(value: string): string | null {
-  const normalized = normalizeApiBase(value);
-  if (!normalized) return 'Informe o endereço do servidor HacingHub.';
-  if (!/^https?:\/\/.+/i.test(normalized)) {
-    return 'Informe o endereço completo (http:// ou https://) do seu servidor HacingHub.';
-  }
-  return null;
-}
+export { validateServerOrigin } from '../api';
 
 function friendlyConnectError(error: unknown): string {
   if (error instanceof ApiError) {
@@ -41,9 +38,9 @@ interface ServerConnectProps {
  * session. Shown on the home page (and in Settings) while no server is
  * connected — never on the critical path of social sign-in.
  *
- * 0.6.0: the web IS the Cloud — this card is strictly optional. It only
- * exists for people who self-host HacingHub; nobody needs a server (or
- * the CLI) to use the app. The copy says so plainly.
+ * There is no public hosted HacingHub API, so this card is the honest path
+ * for real models: connect a server you host yourself, or stay in the
+ * in-browser demo. The copy never claims a Cloud backend exists.
  */
 export function ServerConnect({ onConnected }: ServerConnectProps) {
   const { setServer, disconnectServer, exchangeFirebaseSession, serverConnected } = useAuth();
@@ -62,11 +59,11 @@ export function ServerConnect({ onConnected }: ServerConnectProps) {
     }
     setBusy(true);
     try {
-      setServer(server);
       if (!firebaseAuth.currentUser) {
         setError('Entre com Google, Microsoft ou GitHub primeiro e depois conecte o servidor.');
         return;
       }
+      setServer(server);
       const exchanged = await exchangeFirebaseSession();
       if (!exchanged) {
         setError('O servidor foi salvo, mas não foi possível trocar sua sessão. Tente novamente.');
@@ -82,17 +79,17 @@ export function ServerConnect({ onConnected }: ServerConnectProps) {
   };
 
   return (
-    <section className="card card-pad server-connect-card" aria-label="Usar meu próprio servidor HacingHub (opcional)">
+    <section className="card card-pad server-connect-card" aria-label="Conectar meu servidor HacingHub (opcional)">
       <div className="row" style={{ gap: 10, marginBottom: 12 }}>
         <div className="tool-icon" style={{ color: 'var(--accent)' }}>
           <Server />
         </div>
         <div>
-          <h2 style={{ fontSize: 15 }}>Use seu próprio servidor (opcional)</h2>
+          <h2 style={{ fontSize: 15 }}>Conecte seu servidor (opcional)</h2>
           <p className="tiny muted" style={{ marginTop: 2 }}>
-            Você já está no HacingHub Cloud — conversas, provedores e agentes funcionam aqui,
-            sem instalar nada. Conectar um servidor próprio só faz sentido se você hospeda o
-            HacingHub (self-hosted); nunca é obrigatório, e a nuvem não depende dele nem do CLI.
+            Este app está rodando sem servidor. O demo do dashboard funciona no navegador;
+            modelos, provedores e agentes reais precisam de um servidor HacingHub que você
+            mesmo hospeda. Não há API pública hospedada pela HacingHub.
           </p>
         </div>
       </div>
@@ -100,9 +97,9 @@ export function ServerConnect({ onConnected }: ServerConnectProps) {
         <div className="infra-step">
           <span className="infra-step-num">1</span>
           <p>
-            <strong>Só para self-hosted</strong>
-            A origem da sua API HacingHub; o app chama /api nela. Sem servidor próprio, ignore
-            este cartão.
+            <strong>Endereço da API</strong>
+            A origem do seu servidor HacingHub; o app chama /api nela. Sem servidor próprio,
+            ignore este cartão e use o demo.
           </p>
         </div>
         <div className="infra-step">
@@ -133,8 +130,8 @@ export function ServerConnect({ onConnected }: ServerConnectProps) {
             autoComplete="url"
           />
           <div className="tiny dim" style={{ marginTop: 6 }}>
-            Só preencha se você hospeda seu próprio HacingHub. O HacingHub Cloud não depende de
-            servidor próprio nem do CLI — se você não tem um servidor, ignore este cartão.
+            Só preencha se você hospeda seu próprio HacingHub. Não há API pública hospedada:
+            sem um servidor próprio, use o demo do navegador e ignore este cartão.
           </div>
         </div>
         {serverConnected && (

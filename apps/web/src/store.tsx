@@ -114,6 +114,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let cancelled = false;
     const bootstrap = async () => {
+      if (!hasServer()) {
+        setSessionReady(true);
+        return;
+      }
       const githubCode = new URLSearchParams(window.location.search).get('github_code');
       if (githubCode) {
         try {

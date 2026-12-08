@@ -5,8 +5,8 @@ HacingHub ships four distribution shapes from one web client and one API runtime
 | Shape | Source | Build output | Runtime model |
 | --- | --- | --- | --- |
 | Desktop | `apps/desktop` | `dist/apps/HacingHub-<platform>-<arch>.zip` | Electron starts a bundled Fastify server and opens the local web client |
-| Android | `apps/web/android` | `apps/web/android/app/build/outputs/apk/debug/app-debug.apk` | Capacitor loads the standalone web client; the user enters a server origin |
-| Static web | `apps/web` (`build:standalone`) | `apps/web/dist` | The user enters a server origin on the sign-in screen |
+| Android | `apps/web/android` | `apps/web/android/app/build/outputs/apk/debug/app-debug.apk` | Capacitor loads the standalone web client; a server origin is optional and needed only for real models |
+| Static web | `apps/web` (`build:standalone`) | `apps/web/dist` | Demo by default; a saved or build-time server origin is optional |
 | GitHub Pages | `docs/pages`, `apps/web` (`build:pages`) | `site/` | Landing page plus the static client under `/app/` |
 
 ## Desktop
@@ -56,9 +56,9 @@ npm run build:pages -w @hacinghub/web        # base /HacingHub/app/
 node scripts/assemble-pages.mjs
 ```
 
-Standalone builds use hash routing and show a server field on the sign-in screen. The Pages workflow builds the same client, copies the landing page from `docs/pages`, and force-pushes the result to the `gh-pages` branch. Repository Pages serves that branch at https://g3stavo73.github.io/HacingHub/.
+Standalone builds use hash routing. The server field is optional and lives under the advanced section; with no saved or build-time origin the client runs in demo mode instead of calling `/api` on the static host. The Pages workflow builds the same client, copies the landing page from `docs/pages`, and force-pushes the result to the `gh-pages` branch. Repository Pages serves that branch at https://g3stavo73.github.io/HacingHub/.
 
-With no server connected, the static client is still usable: the dashboard hero composer runs a labeled in-browser demo (canned replies, `localStorage` only, no model). Real models, providers, agents and the terminal need a server origin — that is what the sign-in screen's server field is for. The landing page offers a Download menu (HacingHub Cloud in the browser, the desktop/Android apps, or clone via terminal) and a hamburger nav on mobile.
+With no server connected, the static client is still usable: the dashboard hero composer runs a labeled in-browser demo (canned replies, `localStorage` only, no model). Every page that needs the API — Chat, Arena, Orchestration, Agent Systems, Terminal, IDE, Usage and Agent Tools — checks `serverConnected` first and shows a "server required" state instead of requesting `/api` from the Pages host. That guard is what removed the `Request failed with HTTP 404` banner in 0.6.5. Real models, providers, agents and the terminal need a server origin. The landing page offers a Download menu (the browser demo, the desktop/Android apps, build from source or clone via terminal), automation template cards and an integrations grid for GitHub, Slack, Jira, Linear and Notion. There is no published npm package or Docker image; the repository is the supported source install path.
 
 Set `VITE_BASE` to override the asset base. For a custom domain, use `VITE_BASE=/app/` when building the Pages client. The branch deployment needs only `contents: write`; enabling Pages itself is a one-time repository setting.
 

@@ -12,7 +12,7 @@ import type {
 
 interface GeminiResponse {
   candidates?: Array<{
-    content?: { parts?: Array<{ text?: string }> };
+    content?: { parts?: Array<{ text?: string; thought?: boolean }> };
     finishReason?: string | null;
   }>;
   usageMetadata?: {
@@ -44,7 +44,10 @@ function usageOf(meta: GeminiResponse['usageMetadata']): Usage | null {
   };
 }
 
-function buildPayload(request: AdapterChatRequest): Record<string, unknown> {
+function buildPayload(
+  request: AdapterChatRequest,
+  includeThoughts = false,
+): Record<string, unknown> {
   const system = request.messages
     .filter((m) => m.role === 'system')
     .map((m) => m.content)
@@ -63,12 +66,20 @@ function buildPayload(request: AdapterChatRequest): Record<string, unknown> {
       ...(request.topP !== undefined ? { topP: request.topP } : {}),
       ...(request.maxTokens !== undefined ? { maxOutputTokens: request.maxTokens } : {}),
       ...(request.stop?.length ? { stopSequences: request.stop } : {}),
+      ...(includeThoughts ? { thinkingConfig: { includeThoughts: true } } : {}),
     },
   };
 }
 
-function textOf(response: GeminiResponse): string {
-  return (response.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? '').join('');
+function partsOf(response: GeminiResponse): Array<{ text?: string; thought?: boolean }> {
+  return response.candidates?.[0]?.content?.parts ?? [];
+}
+
+function textOf(response: GeminiResponse, thought = false): string {
+  return partsOf(response)
+    .filter((part) => Boolean(part.thought) === thought)
+    .map((part) => part.text ?? '')
+    .join('');
 }
 
 export class GeminiAdapter implements ProviderAdapter {
@@ -84,13 +95,14 @@ export class GeminiAdapter implements ProviderAdapter {
       {
         method: 'POST',
         headers: headers(ctx),
-        body: buildPayload(request),
+        body: buildPayload(request, Boolean(ctx.config.thinking)),
         signal,
       },
     );
     const response = body as GeminiResponse;
     return {
       content: textOf(response),
+      reasoning: textOf(response, true) || null,
       usage: usageOf(response.usageMetadata),
       usageEstimated: !response.usageMetadata,
       finishReason: response.candidates?.[0]?.finishReason ?? null,
@@ -107,11 +119,12 @@ export class GeminiAdapter implements ProviderAdapter {
       {
         method: 'POST',
         headers: headers(ctx),
-        body: buildPayload(request),
+        body: buildPayload(request, Boolean(ctx.config.thinking)),
         signal,
       },
     );
     let content = '';
+    let reasoning = '';
     let usage: Usage | null = null;
     let finishReason: string | null = null;
     for await (const message of parseSse(response.body as ReadableStream<Uint8Array>)) {
@@ -121,10 +134,15 @@ export class GeminiAdapter implements ProviderAdapter {
       } catch {
         continue;
       }
-      const delta = textOf(chunk);
-      if (delta) {
-        content += delta;
-        yield { type: 'text', text: delta };
+      for (const part of partsOf(chunk)) {
+        if (!part.text) continue;
+        if (part.thought) {
+          reasoning += part.text;
+          yield { type: 'reasoning', text: part.text };
+        } else {
+          content += part.text;
+          yield { type: 'text', text: part.text };
+        }
       }
       const maybeUsage = usageOf(chunk.usageMetadata);
       if (maybeUsage) {
@@ -136,7 +154,10 @@ export class GeminiAdapter implements ProviderAdapter {
       }
     }
     yield { type: 'finish', reason: finishReason };
-    yield { type: 'done', result: { content, usage, usageEstimated: !usage, finishReason } };
+    yield {
+      type: 'done',
+      result: { content, reasoning: reasoning || null, usage, usageEstimated: !usage, finishReason },
+    };
   }
 
   async listModels(ctx: AdapterContext): Promise<DiscoveredModel[]> {

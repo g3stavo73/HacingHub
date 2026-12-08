@@ -23,6 +23,7 @@ import {
   conversationAggregate,
   toConversationView,
 } from '../services/conversations.js';
+import { ensureProjectDir } from '../lib/workspace.js';
 import {
   CONTEXT_ROLES,
   ConversationContextStore,
@@ -92,10 +93,11 @@ export function registerConversationRoutes(app: FastifyInstance, ctx: AppContext
     const modelRecordId = input.modelRecordId ?? defaultModel ?? models[0]?.id ?? null;
     const id = newId('cnv');
     const createdAt = now();
+    if (input.project) await ensureProjectDir(ctx, request.user!.id, input.project);
     ctx.db.run(
       `INSERT INTO conversations
-        (id, user_id, title, model_record_id, system_prompt, params, pinned, archived, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
+        (id, user_id, title, model_record_id, system_prompt, params, pinned, archived, project_slug, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`,
       id,
       request.user!.id,
       input.title ?? 'New conversation',
@@ -103,6 +105,7 @@ export function registerConversationRoutes(app: FastifyInstance, ctx: AppContext
       input.systemPrompt ?? '',
       JSON.stringify(input.params ?? {}),
       input.pinned ? 1 : 0,
+      input.project ?? null,
       createdAt,
       createdAt,
     );
@@ -132,15 +135,17 @@ export function registerConversationRoutes(app: FastifyInstance, ctx: AppContext
     const { id } = request.params as { id: string };
     const current = conversationOrThrow(ctx, request.user!.id, id);
     const input = parseBody(conversationPatchSchema, request.body);
+    if (input.project) await ensureProjectDir(ctx, request.user!.id, input.project);
     ctx.db.run(
       `UPDATE conversations SET title = ?, model_record_id = ?, system_prompt = ?, params = ?,
-         pinned = ?, archived = ?, updated_at = ? WHERE id = ? AND user_id = ?`,
+         pinned = ?, archived = ?, project_slug = ?, updated_at = ? WHERE id = ? AND user_id = ?`,
       input.title ?? current.title,
       input.modelRecordId === undefined ? current.model_record_id : input.modelRecordId,
       input.systemPrompt === undefined ? current.system_prompt : input.systemPrompt,
       input.params === undefined ? current.params : JSON.stringify(input.params),
       input.pinned === undefined ? current.pinned : input.pinned ? 1 : 0,
       input.archived === undefined ? current.archived : input.archived ? 1 : 0,
+      input.project === undefined ? current.project_slug : input.project,
       now(),
       id,
       request.user!.id,

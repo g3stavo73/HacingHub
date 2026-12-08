@@ -11,6 +11,7 @@ Start with the root [README](../README.md) for the product overview and quick st
 | [Providers](providers.md) | Provider setup, connection methods and request/response normalization |
 | [Integrations](integrations.md) | HTTP, MCP, CLI, agent and gateway integrations |
 | [Agent behavior](agent-behavior.md) | Team instructions and the terminal thinking loop (settings + system prompt) |
+| [Team board](team-board.md) | Shared per-run collaboration board and per-agent terminal isolation |
 | [Conversation storage](conversation-storage.md) | Per-conversation SQL context stores, 1M-token limit and rollover |
 | [Agent IDE](ide.md) | In-app code editor for agents, workspace scoping and approval rules |
 | [Agent terminal](terminal.md) | Command execution boundaries, limits and API |

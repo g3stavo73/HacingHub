@@ -49,6 +49,7 @@ export function toConversationView(
     params: parseJson(row.params, {}),
     pinned: Boolean(row.pinned),
     archived: Boolean(row.archived),
+    project: row.project_slug ?? null,
     messageCount: row.message_count ?? 0,
     totalCostUsd: row.total_cost_usd ?? 0,
     lastMessageAt: row.last_message_at,

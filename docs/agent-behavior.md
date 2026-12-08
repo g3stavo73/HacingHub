@@ -48,6 +48,21 @@ both default `true`).
 - The section is built by `terminalThinkingSection()` in
   `apps/api/src/engine/agentExecutor.ts`.
 
+## Team board
+
+Orchestration and agent-system runs also share a per-run **team board**
+(`team_board_entries`). Agents publish status, findings, questions,
+claims and artifacts with `team_post`, read it with `team_status`, and
+receive a compact snapshot before every model step. The board is separate
+from the terminal: the terminal is execution, the board is communication.
+See [team-board.md](team-board.md).
+
+The board tools are added to every run agent's effective allowlist unless
+the agent explicitly denies them. Claims are advisory; the runtime does
+not lock files. Each agent's `terminal_exec` session is namespaced by its
+agent key, so cwd and command history are isolated while workspace files
+remain shared.
+
 ## Where the pieces live
 
 | Piece | Location |

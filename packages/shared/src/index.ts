@@ -234,12 +234,25 @@ export const chatParamsSchema = z.object({
 });
 export type ChatParams = z.infer<typeof chatParamsSchema>;
 
+/**
+ * Project folder name inside the user's workspace
+ * (`<dataDir>/workspace/<userId>/projects/<slug>`). Slugs are restricted to
+ * letters, numbers, dash and underscore so a conversation can never name a
+ * path that escapes the workspace.
+ */
+export const projectSlugSchema = z
+  .string()
+  .min(1)
+  .max(64)
+  .regex(/^[A-Za-z0-9][A-Za-z0-9_-]*$/, 'Use letters, numbers, dash or underscore');
+
 export const conversationInputSchema = z.object({
   title: z.string().min(1).max(200).optional(),
   modelRecordId: idSchema.optional(),
   systemPrompt: z.string().max(50_000).optional(),
   params: chatParamsSchema.optional(),
   pinned: z.boolean().optional(),
+  project: projectSlugSchema.nullable().optional(),
 });
 export type ConversationInput = z.infer<typeof conversationInputSchema>;
 
@@ -259,6 +272,12 @@ export interface MessageView {
   conversationId: string;
   role: ChatRole;
   content: string;
+  /**
+   * Real reasoning the model emitted before the answer (Anthropic thinking
+   * blocks, OpenAI-compatible `reasoning_content`, Gemini thought parts).
+   * Null when the provider/model emitted none — never invented.
+   */
+  reasoning: string | null;
   model: string | null;
   modelName: string | null;
   provider: string | null;
@@ -280,6 +299,8 @@ export interface ConversationView {
   params: ChatParams;
   pinned: boolean;
   archived: boolean;
+  /** Project folder under the user's workspace, or null for the workspace root. */
+  project: string | null;
   messageCount: number;
   totalCostUsd: number;
   lastMessageAt: string | null;
@@ -461,6 +482,27 @@ export interface AgentMessageView {
   createdAt: string;
 }
 
+export const teamBoardKindSchema = z.enum([
+  'status',
+  'finding',
+  'question',
+  'answer',
+  'claim',
+  'artifact',
+  'review',
+  'note',
+]);
+export type TeamBoardKind = z.infer<typeof teamBoardKindSchema>;
+
+export interface TeamBoardEntryView {
+  id: string;
+  agentKey: string;
+  kind: TeamBoardKind;
+  subject: string;
+  content: string;
+  createdAt: string;
+}
+
 export interface OrchestrationRunView {
   id: string;
   objective: string;
@@ -470,6 +512,7 @@ export interface OrchestrationRunView {
   limits: RunLimits;
   tasks: TaskView[];
   messages: AgentMessageView[];
+  board: TeamBoardEntryView[];
   result: string | null;
   error: string | null;
   usage: Usage;
@@ -549,6 +592,7 @@ export interface AgentSystemRunView {
   config: AgentSystemConfig;
   steps: AgentStepView[];
   messages: AgentMessageView[];
+  board: TeamBoardEntryView[];
   result: string | null;
   error: string | null;
   usage: Usage;
@@ -801,6 +845,7 @@ export interface StreamEvent<T = Record<string, unknown>> {
 
 export type ChatStreamEvent =
   | { event: 'start'; data: { messageId: string; model: string; modelName?: string; provider: string; providerKind?: ProviderKind } }
+  | { event: 'reasoning'; data: { text: string } }
   | { event: 'delta'; data: { text: string } }
   | { event: 'usage'; data: { usage: Usage; costUsd: number; latencyMs: number } }
   | { event: 'done'; data: { message: MessageView } }

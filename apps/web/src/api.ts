@@ -11,20 +11,48 @@ export function setToken(token: string | null): void {
 }
 
 /**
- * Resolve the HacingHub API origin, in priority order:
- * 1. the address saved in this browser (localStorage override),
- * 2. `VITE_HACINGHUB_API_URL`, baked in at build time,
- * 3. '' — same-origin `/api` for the non-standalone web-host build.
- *
- * There is no public hosted HacingHub API yet, so the build-time default
- * stays empty until Gustavo deploys one and sets `VITE_HACINGHUB_API_URL`
- * when building the standalone/Pages bundle. Never hard-code an API URL
- * that does not exist.
+ * Where the API origin comes from. `demo` means the standalone build has no
+ * saved address and no build-time origin, so the app runs in the labelled
+ * in-browser demo instead of calling `/api` on the static host (which would
+ * return the host's HTML 404 page).
  */
-export function resolveApiBase(saved: string | null, envDefault?: string | null): string {
+export type ServerSource = 'saved' | 'build' | 'same-origin' | 'demo';
+
+export interface ServerPlan {
+  base: string;
+  source: ServerSource;
+  connected: boolean;
+}
+
+/**
+ * Resolve the API origin, in priority order: saved address, build-time
+ * origin, then same-origin for the web-host build. A standalone build with
+ * neither address is `demo` — no request is attempted and the user is never
+ * trapped in a server form.
+ */
+export function resolveServerPlan(
+  saved: string | null,
+  envDefault: string | null | undefined,
+  standalone: boolean,
+): ServerPlan {
   const fromSaved = normalizeApiBase(saved);
-  if (fromSaved) return fromSaved;
-  return normalizeApiBase(envDefault ?? null);
+  if (fromSaved) return { base: fromSaved, source: 'saved', connected: true };
+  const fromBuild = normalizeApiBase(envDefault ?? null);
+  if (fromBuild) return { base: fromBuild, source: 'build', connected: true };
+  if (!standalone) return { base: '', source: 'same-origin', connected: true };
+  return { base: '', source: 'demo', connected: false };
+}
+
+export function getServerPlan(): ServerPlan {
+  return resolveServerPlan(
+    localStorage.getItem(API_BASE_KEY),
+    import.meta.env.VITE_HACINGHUB_API_URL as string | undefined,
+    isStandaloneBuild(),
+  );
+}
+
+export function resolveApiBase(saved: string | null, envDefault?: string | null): string {
+  return resolveServerPlan(saved, envDefault, isStandaloneBuild()).base;
 }
 
 export function getApiBase(): string {
@@ -54,7 +82,7 @@ export function isStandaloneBuild(): boolean {
  * configured origin (saved override or `VITE_HACINGHUB_API_URL`).
  */
 export function hasServer(): boolean {
-  return !isStandaloneBuild() || hasConfiguredApiBase();
+  return getServerPlan().connected;
 }
 
 export function normalizeApiBase(base: string | null): string {
@@ -68,6 +96,21 @@ export function setApiBase(base: string | null): void {
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('hacinghub:api-base-changed'));
   }
+}
+
+/** Validate a server origin typed by the user; returns a PT-BR error or null. */
+export function validateServerOrigin(value: string): string | null {
+  const normalized = normalizeApiBase(value);
+  if (!normalized) return 'Informe o endereço do servidor HacingHub.';
+  try {
+    const url = new URL(normalized);
+    if ((url.protocol !== 'http:' && url.protocol !== 'https:') || !url.hostname) {
+      return 'Informe o endereço completo (http:// ou https://) do seu servidor HacingHub.';
+    }
+  } catch {
+    return 'Informe o endereço completo (http:// ou https://) do seu servidor HacingHub.';
+  }
+  return null;
 }
 
 function apiUrl(path: string): string {

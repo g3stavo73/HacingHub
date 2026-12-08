@@ -27,10 +27,11 @@ import type {
   AgentSystemView,
 } from '@hacinghub/shared';
 import { api, downloadFile, streamSse } from '../api';
-import { usePlatform, useToast } from '../store';
+import { useAuth, usePlatform, useToast } from '../store';
 import { ProviderLogo } from '../components/ProviderLogo';
 import { AgentEditor, makeAgent } from '../components/AgentEditor';
 import { Badge, EmptyState, ErrorBanner, Field, Modal, PageHead, Spinner, StatusBadge } from '../components/ui';
+import { ServerRequired } from '../components/ServerRequired';
 import { Markdown } from '../components/Markdown';
 import { formatCost, formatMs, formatNumber, timeAgo } from '../lib/format';
 
@@ -132,6 +133,7 @@ function edgeEndpoints(from: LayoutNode, to: LayoutNode) {
 export function AgentSystemEditor() {
   const { id = 'new' } = useParams();
   const { models } = usePlatform();
+  const { serverConnected } = useAuth();
   const { push } = useToast();
   const navigate = useNavigate();
   const [name, setName] = useState('');
@@ -157,6 +159,10 @@ export function AgentSystemEditor() {
   );
 
   useEffect(() => {
+    if (!serverConnected) {
+      setLoading(false);
+      return;
+    }
     if (id === 'new') {
       if (initialized.current) return;
       initialized.current = true;
@@ -186,7 +192,7 @@ export function AgentSystemEditor() {
     return () => {
       cancelled = true;
     };
-  }, [id, enabledModels]);
+  }, [id, enabledModels, serverConnected]);
 
   useEffect(() => {
     if (!config || !enabledModels.length) return;
@@ -405,6 +411,19 @@ export function AgentSystemEditor() {
 
   const reviewOptions = config?.agents ?? [];
   const topology = config?.topology ?? 'custom';
+
+  if (!serverConnected) {
+    return (
+      <>
+        <PageHead
+          eyebrow="2.5 · Customized"
+          title="Agent system"
+          description="Agent systems are stored and executed on a HacingHub server."
+        />
+        <ServerRequired page="Agent systems" />
+      </>
+    );
+  }
 
   if (loading || !config) {
     return (
@@ -1152,6 +1171,32 @@ export function AgentSystemEditor() {
                 </div>
               </div>
             )}
+            <div>
+              <div className="section-title">Team board</div>
+              {run.board.length > 0 ? (
+                <div className="message-feed">
+                  {run.board.map((entry) => (
+                    <div className="feed-msg" key={entry.id}>
+                      <div className="feed-msg-head">
+                        <strong>{entry.agentKey}</strong>
+                        <Badge tone="violet">{entry.kind}</Badge>
+                        <span className="tiny dim">{timeAgo(entry.createdAt)}</span>
+                      </div>
+                      {entry.subject && (
+                        <div className="tiny" style={{ fontWeight: 620, marginBottom: 4 }}>
+                          {entry.subject}
+                        </div>
+                      )}
+                      <div className="feed-msg-body">{entry.content}</div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <span className="small muted">
+                  No team board entries yet. Agents post status, findings and claims with team_post.
+                </span>
+              )}
+            </div>
           </div>
         )}
       </Modal>

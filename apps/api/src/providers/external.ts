@@ -47,12 +47,14 @@ export class ExternalAdapter implements ProviderAdapter {
     });
     const response = body as {
       content?: string;
+      reasoning?: string | null;
       usage?: Usage | null;
       usageEstimated?: boolean;
       finishReason?: string | null;
     };
     return {
       content: response.content ?? '',
+      reasoning: response.reasoning ?? null,
       usage: response.usage ?? null,
       usageEstimated: response.usageEstimated ?? !response.usage,
       finishReason: response.finishReason ?? null,
@@ -70,6 +72,7 @@ export class ExternalAdapter implements ProviderAdapter {
       signal,
     });
     let content = '';
+    let reasoning = '';
     let usage: Usage | null = null;
     let finishReason: string | null = null;
     for await (const message of parseSse(response.body as ReadableStream<Uint8Array>)) {
@@ -83,6 +86,9 @@ export class ExternalAdapter implements ProviderAdapter {
       if (type === 'text' && typeof event.text === 'string') {
         content += event.text;
         yield { type: 'text', text: event.text };
+      } else if (type === 'reasoning' && typeof event.text === 'string') {
+        reasoning += event.text;
+        yield { type: 'reasoning', text: event.text };
       } else if (type === 'usage' && event.usage) {
         usage = event.usage as Usage;
         yield { type: 'usage', usage };
@@ -93,7 +99,10 @@ export class ExternalAdapter implements ProviderAdapter {
       }
     }
     yield { type: 'finish', reason: finishReason };
-    yield { type: 'done', result: { content, usage, usageEstimated: !usage, finishReason } };
+    yield {
+      type: 'done',
+      result: { content, reasoning: reasoning || null, usage, usageEstimated: !usage, finishReason },
+    };
   }
 
   async listModels(ctx: AdapterContext): Promise<DiscoveredModel[]> {

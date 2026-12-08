@@ -24,6 +24,7 @@ function headers(ctx: AdapterContext): Record<string, string> {
 function buildPayload(
   request: AdapterChatRequest,
   stream: boolean,
+  thinking?: { budgetTokens: number },
 ): Record<string, unknown> {
   const system = request.messages
     .filter((m) => m.role === 'system')
@@ -37,14 +38,35 @@ function buildPayload(
     }));
   return {
     model: request.model,
-    max_tokens: request.maxTokens ?? 1024,
+    // Extended thinking requires max_tokens > budget_tokens and rejects
+    // temperature/top_p, so raise the limit and drop sampling when enabled.
+    max_tokens: thinking
+      ? Math.max(request.maxTokens ?? 1024, thinking.budgetTokens + 1024)
+      : request.maxTokens ?? 1024,
     ...(system ? { system } : {}),
     messages,
-    ...(request.temperature !== undefined ? { temperature: request.temperature } : {}),
-    ...(request.topP !== undefined ? { top_p: request.topP } : {}),
+    ...(!thinking && request.temperature !== undefined ? { temperature: request.temperature } : {}),
+    ...(!thinking && request.topP !== undefined ? { top_p: request.topP } : {}),
     ...(request.stop?.length ? { stop_sequences: request.stop } : {}),
+    ...(thinking ? { thinking: { type: 'enabled', budget_tokens: thinking.budgetTokens } } : {}),
     stream,
   };
+}
+
+/**
+ * Extended thinking is opt-in per provider (`config.thinking` = true, or an
+ * object with `budgetTokens`) because models that do not support it reject
+ * the request. When the provider emits thinking anyway, the adapter still
+ * surfaces it — nothing is invented when there is none.
+ */
+function thinkingConfig(ctx: AdapterContext): { budgetTokens: number } | undefined {
+  const raw = ctx.config.thinking;
+  if (raw === true) return { budgetTokens: 4096 };
+  if (raw && typeof raw === 'object') {
+    const budget = Number((raw as { budgetTokens?: unknown }).budgetTokens ?? 4096);
+    return { budgetTokens: Number.isFinite(budget) && budget >= 1024 ? budget : 4096 };
+  }
+  return undefined;
 }
 
 function usageOf(input?: number, output?: number): Usage | null {
@@ -65,11 +87,11 @@ export class AnthropicAdapter implements ProviderAdapter {
     const { body } = await requestJson(`${ctx.baseUrl}/v1/messages`, {
       method: 'POST',
       headers: headers(ctx),
-      body: buildPayload(request, false),
+      body: buildPayload(request, false, thinkingConfig(ctx)),
       signal,
     });
     const response = body as {
-      content?: Array<{ type?: string; text?: string }>;
+      content?: Array<{ type?: string; text?: string; thinking?: string }>;
       stop_reason?: string | null;
       usage?: { input_tokens?: number; output_tokens?: number };
     };
@@ -77,8 +99,13 @@ export class AnthropicAdapter implements ProviderAdapter {
       .filter((block) => block.type === 'text')
       .map((block) => block.text ?? '')
       .join('');
+    const reasoning = (response.content ?? [])
+      .filter((block) => block.type === 'thinking')
+      .map((block) => block.thinking ?? '')
+      .join('');
     return {
       content,
+      reasoning: reasoning || null,
       usage: usageOf(response.usage?.input_tokens, response.usage?.output_tokens),
       usageEstimated: !response.usage,
       finishReason: response.stop_reason ?? null,
@@ -93,10 +120,11 @@ export class AnthropicAdapter implements ProviderAdapter {
     const response = await requestStream(`${ctx.baseUrl}/v1/messages`, {
       method: 'POST',
       headers: headers(ctx),
-      body: buildPayload(request, true),
+      body: buildPayload(request, true, thinkingConfig(ctx)),
       signal,
     });
     let content = '';
+    let reasoning = '';
     let inputTokens: number | undefined;
     let outputTokens: number | undefined;
     let finishReason: string | null = null;
@@ -112,10 +140,15 @@ export class AnthropicAdapter implements ProviderAdapter {
         const usage = (event.message as { usage?: { input_tokens?: number } } | undefined)?.usage;
         if (usage?.input_tokens !== undefined) inputTokens = usage.input_tokens;
       } else if (type === 'content_block_delta') {
-        const delta = event.delta as { type?: string; text?: string } | undefined;
+        const delta = event.delta as
+          | { type?: string; text?: string; thinking?: string }
+          | undefined;
         if (delta?.type === 'text_delta' && delta.text) {
           content += delta.text;
           yield { type: 'text', text: delta.text };
+        } else if (delta?.type === 'thinking_delta' && delta.thinking) {
+          reasoning += delta.thinking;
+          yield { type: 'reasoning', text: delta.thinking };
         }
       } else if (type === 'message_delta') {
         const usage = event.usage as { output_tokens?: number } | undefined;
@@ -130,7 +163,10 @@ export class AnthropicAdapter implements ProviderAdapter {
     const usage = usageOf(inputTokens, outputTokens);
     if (usage) yield { type: 'usage', usage };
     yield { type: 'finish', reason: finishReason };
-    yield { type: 'done', result: { content, usage, usageEstimated: !usage, finishReason } };
+    yield {
+      type: 'done',
+      result: { content, reasoning: reasoning || null, usage, usageEstimated: !usage, finishReason },
+    };
   }
 
   async listModels(ctx: AdapterContext): Promise<DiscoveredModel[]> {

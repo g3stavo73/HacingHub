@@ -9,7 +9,9 @@ import { Database } from '../src/db/database.js';
 import { migrate } from '../src/db/migrate.js';
 import { buildApp, type BuiltApp } from '../src/app.js';
 import type { ConversationRow } from '../src/db/rows.js';
+import type { ModelRow } from '../src/db/rows.js';
 import {
+  buildHistory,
   mirrorLatestUserMessage,
   mirrorMessageToContext,
 } from '../src/services/chat.js';
@@ -163,6 +165,31 @@ afterAll(async () => {
 });
 
 describe('chat completions mirror messages into the context store', () => {
+  it('injects the conversation project folder into the system prompt', async () => {
+    const conversationId = await createConversation(owner.token, {
+      title: 'Project context',
+      modelRecordId: models[0]!.id,
+      systemPrompt: 'Base instructions.',
+      project: 'demo-app',
+    });
+    await request(
+      'POST',
+      `/api/conversations/${conversationId}/messages`,
+      { content: 'Where do I put files?' },
+      owner.token,
+    );
+    const conversation = db.get<ConversationRow>(
+      'SELECT * FROM conversations WHERE id = ?',
+      conversationId,
+    )!;
+    const model = db.get<ModelRow>('SELECT * FROM models WHERE id = ?', models[0]!.id)!;
+    const history = buildHistory(db, conversation, model, {});
+    expect(history[0]?.role).toBe('system');
+    expect(history[0]?.content).toContain('Base instructions.');
+    expect(history[0]?.content).toContain('projects/demo-app');
+    expect(history.some((message) => message.content === 'Where do I put files?')).toBe(true);
+  });
+
   it('mirrors a completed non-streaming chat (user + assistant) and never the system prompt', async () => {
     const conversationId = await createConversation(owner.token, {
       title: 'Non-streaming mirror',

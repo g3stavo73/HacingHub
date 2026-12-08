@@ -4,6 +4,38 @@ All notable changes to HacingHub are recorded here. The format follows [Keep a C
 
 ## [Unreleased]
 
+## [0.6.5] - 2026-12-08
+
+The no-server release: every page stops calling an API that is not there, the chat gains visible reasoning, a project folder and an inline workspace panel, and the server address moves out of the main path.
+
+### Added
+
+- Visible reasoning in chat: streamed `reasoning` events render in a collapsible "Thinking" block, persisted with the message and reloaded from history. It is the model's real reasoning or nothing — no invented text.
+- Per-conversation project folder: `conversations.project_slug` groups files under `<dataDir>/workspace/<userId>/projects/<slug>`, is injected into the model's system prompt, and is editable from the chat inspector or the new-chat dialog.
+- Workspace panel in chat: file tree and text preview over the conversation's project folder, with insert-path, Open in IDE, Terminal and VS Code actions.
+- Compact terminal in the chat inspector, scoped to the conversation's project folder and backed by the real terminal API.
+- Rich / Simple switch in chat: rich shows the inspector and workspace panels, simple shows only the conversation; the choice persists in `localStorage`.
+- Chat sidebar: New chat button, dismissible "Get more done with agents" card, Recent / Older groups and an account row.
+- Landing: "Your agents. Your models. Your runtime." positioning, automation template cards, an integrations grid (GitHub, Slack, Jira, Linear, Notion) and a download menu that lists the real install paths.
+- Agent Tools → Integrations: GitHub, Slack, Jira and Linear MCP templates. They start with an empty server URL; no vendor endpoint is assumed.
+- IDE and Terminal accept a `root` scope (`/ide?root=projects/<slug>`, `/terminal?new=1&root=...`), so both open on the conversation's project folder.
+- Per-run **team board** for orchestration and agent systems: `team_status` and `team_post` tools, a compact board snapshot injected before every agent step, `board` on both run views, a Team board tab on Orchestration and a Team board section in the Agent Systems run modal. See `docs/team-board.md`.
+- Per-agent terminal sessions: during a run, `terminal_exec` namespaces the session as `<requested>-<agentKey>`, so each agent has its own cwd and command history while the workspace files stay shared.
+- `docs/release-notes-0.6.5.md`.
+
+### Fixed
+
+- `Request failed with HTTP 404` on the static Pages build: Chat, Arena, Orchestration, Agent Systems, Terminal, IDE, Usage and Agent Tools now check `serverConnected` before calling the API and show a "server required" state instead of requesting `/api` from the Pages host. Providers no longer fires a silent OAuth-capabilities 404 on every visit.
+- Server-origin validation moved to `apps/web/src/api.ts`, so its test no longer imports Firebase and no longer fails without a valid API key. The validator now rejects malformed and non-http(s) origins instead of accepting any string with a scheme.
+- Anthropic extended thinking no longer fails on its own defaults: the adapter raises `max_tokens` above the thinking budget and omits `temperature`/`top_p`, which the API rejects while thinking is enabled.
+- Auth bootstrap no longer calls `/auth/me` (or a stale OAuth exchange) when the standalone build has no server; it goes straight to the demo state.
+- Conversation setting and project-folder saves only show a success toast when the PATCH actually succeeded.
+
+### Changed
+
+- Removed the "HacingHub Cloud" claims from the app and landing page. There is no public hosted API, so the copy now says browser demo plus an optional self-hosted server instead of implying a cloud backend exists.
+- Version bumped to 0.6.5 across the API, CLI, web, shared, desktop, Python worker, PHP gateway, .NET policy engine and documentation.
+
 ## [0.6.0] - 2026-12-08
 
 The simplification release: the interface is reorganized around a small primary nav and a Mode picker, Agent Tools absorbs Integrations, agents get team rules and a terminal thinking loop, every conversation gets its own context store, the IDE edits the agent workspace, and the web client works as a labeled demo with no server.
@@ -16,8 +48,8 @@ The simplification release: the interface is reorganized around a small primary 
 - IDE at `/ide`: file tree (6 levels, 2000 entries, hidden files excluded) and text editor over the per-user workspace (`<dataDir>/workspace/<userId>`), with `GET /api/ide/tree`, `GET /api/ide/file` and `PUT /api/ide/file` (text files, 1 MB max). The signed-in user's own edits need no approval; agents can never reach the IDE endpoints and write only through the approval-gated `file_write` tool.
 - Agent behavior settings (Settings → Agent behavior), persisted per user and injected into every orchestration and agent-system run's system prompt: `teamInstructions` (editable team rules; empty restores the built-in defaults) and `terminalThinking` (think → terminal → think loop with an investigate-first rule, on by default). See `docs/agent-behavior.md`.
 - Per-conversation SQLite context stores: each conversation gets its own store file(s) under `<dataDir>/conversations/<userId>/<conversationId>/` (`context-0001.sqlite`, …), 1,000,000 estimated tokens per file (characters / 4, an estimate, not a tokenizer count) with automatic rollover to a new file. Context is lazy-loaded only through `GET /conversations/:id/context` (and `/stats`); chat turns are mirrored into the store best-effort. See `docs/conversation-storage.md`.
-- Client-side demo mode: with no server connected, the dashboard hero composer answers with labeled canned demo replies in the browser only (thread in `localStorage`, never sent anywhere). Real models, providers, agents and the terminal still need a connected HacingHub server. The Web is the Cloud; the CLI is a client of the API, not a requirement for the Cloud to run.
-- Landing page: hamburger nav on mobile and a Download menu (HacingHub Cloud in the browser, the desktop/Android apps, or clone via terminal).
+- Client-side demo mode: with no server connected, the dashboard hero composer answers with labeled canned demo replies in the browser only (thread in `localStorage`, never sent anywhere). Real models, providers, agents and the terminal still need a connected HacingHub server. Superseded in 0.6.5: there is no hosted Cloud; the static client runs a demo and the CLI is a client of a self-hosted API.
+- Landing page: hamburger nav on mobile and a Download menu (browser demo, the desktop/Android apps, or clone via terminal).
 - New docs: `docs/agent-behavior.md`, `docs/conversation-storage.md`, `docs/ide.md`, `docs/release-notes-0.6.0.md`.
 
 ### Changed

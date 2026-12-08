@@ -16,8 +16,9 @@ import {
 } from 'lucide-react';
 import type { ComparisonView } from '@hacinghub/shared';
 import { api, streamSse } from '../api';
-import { usePlatform, useToast } from '../store';
+import { useAuth, usePlatform, useToast } from '../store';
 import { Badge, EmptyState, ErrorBanner, Field, PageHead, Spinner, StatusBadge } from '../components/ui';
+import { ServerRequired } from '../components/ServerRequired';
 import { Markdown } from '../components/Markdown';
 import { ProviderLogo } from '../components/ProviderLogo';
 import { formatCost, formatMs, formatNumber, timeAgo } from '../lib/format';
@@ -33,6 +34,7 @@ const EMPTY_COMPOSE: ComposeState = { prompt: '', systemPrompt: '', temperature:
 
 export function Comparison() {
   const { models, refreshModels } = usePlatform();
+  const { serverConnected } = useAuth();
   const { push } = useToast();
   const [history, setHistory] = useState<ComparisonView[]>([]);
   const [active, setActive] = useState<ComparisonView | null>(null);
@@ -46,6 +48,7 @@ export function Comparison() {
   const enabledModels = useMemo(() => models.filter((model) => model.enabled), [models]);
 
   const loadHistory = useCallback(async () => {
+    if (!serverConnected) return [];
     try {
       const list = await api<ComparisonView[]>('/comparisons?limit=50');
       setHistory(list);
@@ -54,9 +57,10 @@ export function Comparison() {
       setError(caught);
       return [];
     }
-  }, []);
+  }, [serverConnected]);
 
   const loadComparison = useCallback(async (id: string) => {
+    if (!serverConnected) return null;
     try {
       const view = await api<ComparisonView>(`/comparisons/${id}`);
       setActive(view);
@@ -65,11 +69,12 @@ export function Comparison() {
       setError(caught);
       return null;
     }
-  }, []);
+  }, [serverConnected]);
 
   useEffect(() => {
+    if (!serverConnected) return;
     void loadHistory();
-  }, [loadHistory]);
+  }, [loadHistory, serverConnected]);
 
   useEffect(() => {
     const selected = active;
@@ -197,6 +202,22 @@ export function Comparison() {
   };
 
   const completed = active?.responses.filter((response) => response.status === 'succeeded').length ?? 0;
+
+  if (!serverConnected) {
+    return (
+      <>
+        <PageHead
+          eyebrow="Arena · Model comparison"
+          title="Arena"
+          description="Compare models side by side once a server is connected."
+        />
+        <ServerRequired
+          page="Arena"
+          description="Model comparison calls real providers, so it needs a HacingHub server. The dashboard demo still works in your browser."
+        />
+      </>
+    );
+  }
 
   return (
     <>

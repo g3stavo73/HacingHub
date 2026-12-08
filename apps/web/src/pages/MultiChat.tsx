@@ -6,6 +6,7 @@ import {
   ArrowDown,
   Bot,
   Copy,
+  FolderCog,
   MessageSquarePlus,
   MessagesSquare,
   Pencil,
@@ -13,6 +14,7 @@ import {
   RefreshCw,
   Search,
   Send,
+  SlidersHorizontal,
   Square,
   Trash2,
   TriangleAlert,
@@ -29,6 +31,10 @@ import { useAuth, usePlatform, useToast } from '../store';
 import { Badge, CopyButton, EmptyState, ErrorBanner, Field, Modal, PageHead, Spinner, StatusBadge } from '../components/ui';
 import { Markdown } from '../components/Markdown';
 import { ProviderLogo } from '../components/ProviderLogo';
+import { ReasoningBlock } from '../components/ReasoningBlock';
+import { WorkspacePanel } from '../components/WorkspacePanel';
+import { ChatTerminal } from '../components/ChatTerminal';
+import { ServerRequired } from '../components/ServerRequired';
 import { formatCost, formatMs, formatNumber, initials, timeAgo } from '../lib/format';
 
 interface NewConversationForm {
@@ -36,6 +42,7 @@ interface NewConversationForm {
   modelRecordId: string;
   systemPrompt: string;
   temperature: string;
+  project: string;
 }
 
 const DEFAULT_FORM: NewConversationForm = {
@@ -43,12 +50,16 @@ const DEFAULT_FORM: NewConversationForm = {
   modelRecordId: '',
   systemPrompt: '',
   temperature: '0.7',
+  project: '',
 };
+
+const DENSE_MODE_KEY = 'hacinghub.chat.dense';
+const PROMO_DISMISSED_KEY = 'hacinghub.chat.promo-dismissed';
 
 export function MultiChat() {
   const { models, providers, refreshModels } = usePlatform();
   const { push } = useToast();
-  const { user } = useAuth();
+  const { user, serverConnected } = useAuth();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const selectedId = searchParams.get('c');
@@ -62,6 +73,7 @@ export function MultiChat() {
   const [composer, setComposer] = useState('');
   const [streaming, setStreaming] = useState(false);
   const [streamText, setStreamText] = useState('');
+  const [streamReasoning, setStreamReasoning] = useState('');
   const [busy, setBusy] = useState(false);
   const [newOpen, setNewOpen] = useState(false);
   const [form, setForm] = useState<NewConversationForm>(DEFAULT_FORM);
@@ -69,7 +81,12 @@ export function MultiChat() {
   const [renameValue, setRenameValue] = useState('');
   const [paramsDraft, setParamsDraft] = useState({ temperature: '0.7', topP: '1', maxTokens: '' });
   const [systemDraft, setSystemDraft] = useState('');
+  const [projectDraft, setProjectDraft] = useState('');
   const [paramsSaving, setParamsSaving] = useState(false);
+  const [denseMode, setDenseMode] = useState(() => localStorage.getItem(DENSE_MODE_KEY) === '1');
+  const [promoDismissed, setPromoDismissed] = useState(
+    () => localStorage.getItem(PROMO_DISMISSED_KEY) === '1',
+  );
   const abortRef = useRef<AbortController | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
@@ -77,6 +94,10 @@ export function MultiChat() {
   const enabledModels = useMemo(() => models.filter((model) => model.enabled), [models]);
 
   const refreshList = useCallback(async () => {
+    if (!serverConnected) {
+      setLoadingList(false);
+      return [];
+    }
     setLoadingList(true);
     try {
       const list = await api<ConversationView[]>(`/conversations${showArchived ? '?archived=true' : ''}`);
@@ -88,9 +109,13 @@ export function MultiChat() {
     } finally {
       setLoadingList(false);
     }
-  }, [showArchived]);
+  }, [showArchived, serverConnected]);
 
   const loadConversation = useCallback(async (id: string) => {
+    if (!serverConnected) {
+      setLoadingDetail(false);
+      return;
+    }
     setLoadingDetail(true);
     setError(null);
     try {
@@ -102,23 +127,31 @@ export function MultiChat() {
         maxTokens: conversation.params.maxTokens ? String(conversation.params.maxTokens) : '',
       });
       setSystemDraft(conversation.systemPrompt);
+      setProjectDraft(conversation.project ?? '');
       setStreamText('');
+      setStreamReasoning('');
     } catch (caught) {
       setError(caught);
       setDetail(null);
     } finally {
       setLoadingDetail(false);
     }
-  }, []);
+  }, [serverConnected]);
 
   useEffect(() => {
+    if (!serverConnected) return;
     void refreshList();
-  }, [refreshList]);
+  }, [refreshList, serverConnected]);
 
   useEffect(() => {
+    if (!serverConnected) return;
     if (selectedId) void loadConversation(selectedId);
     else setDetail(null);
-  }, [selectedId, loadConversation]);
+  }, [selectedId, loadConversation, serverConnected]);
+
+  useEffect(() => {
+    localStorage.setItem(DENSE_MODE_KEY, denseMode ? '1' : '0');
+  }, [denseMode]);
 
   useEffect(() => {
     if (!selectedId && !loadingList && conversations[0]) {
@@ -129,7 +162,7 @@ export function MultiChat() {
   useEffect(() => {
     const node = scrollRef.current;
     if (node) node.scrollTop = node.scrollHeight;
-  }, [detail?.messages.length, streamText]);
+  }, [detail?.messages.length, streamText, streamReasoning]);
 
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -140,6 +173,43 @@ export function MultiChat() {
         (conversation.model?.displayName ?? '').toLowerCase().includes(query),
     );
   }, [conversations, search]);
+
+  const { recent, older } = useMemo(() => {
+    const weekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+    return {
+      recent: filtered.filter(
+        (conversation) => new Date(conversation.lastMessageAt ?? conversation.updatedAt).getTime() >= weekAgo,
+      ),
+      older: filtered.filter(
+        (conversation) => new Date(conversation.lastMessageAt ?? conversation.updatedAt).getTime() < weekAgo,
+      ),
+    };
+  }, [filtered]);
+
+  const renderConversation = (conversation: ConversationView) => (
+    <div
+      key={conversation.id}
+      className={`conv-item ${conversation.id === selectedId ? 'active' : ''}`}
+      onClick={() => setSearchParams({ c: conversation.id })}
+    >
+      <div className="row" style={{ gap: 6 }}>
+        {conversation.pinned && <Pin size={11} style={{ color: 'var(--accent)' }} />}
+        {conversation.model && (
+          <ProviderLogo
+            kind={conversation.model.providerKind}
+            modelId={conversation.model.modelId}
+            displayName={conversation.model.displayName}
+            size={16}
+          />
+        )}
+        <span className="conv-item-title grow">{conversation.title}</span>
+      </div>
+      <span className="conv-item-meta">
+        {conversation.model?.displayName ?? 'No model'} · {conversation.messageCount} msg ·{' '}
+        {timeAgo(conversation.lastMessageAt ?? conversation.updatedAt)}
+      </span>
+    </div>
+  );
 
   const totals = useMemo(() => {
     const messages = detail?.messages ?? [];
@@ -161,6 +231,7 @@ export function MultiChat() {
         title: form.title.trim() || undefined,
         modelRecordId: form.modelRecordId || undefined,
         systemPrompt: form.systemPrompt || undefined,
+        project: form.project.trim() || undefined,
         params: { temperature: Number(form.temperature) || 0.7 },
       };
       const created = await api<ConversationView>('/conversations', { method: 'POST', body });
@@ -176,8 +247,8 @@ export function MultiChat() {
     }
   };
 
-  const patchConversation = async (patch: Record<string, unknown>) => {
-    if (!detail) return;
+  const patchConversation = async (patch: Record<string, unknown>): Promise<boolean> => {
+    if (!detail) return false;
     try {
       await api(`/conversations/${detail.id}`, { method: 'PATCH', body: patch });
       if (patch.archived !== undefined) {
@@ -188,8 +259,10 @@ export function MultiChat() {
         await loadConversation(detail.id);
       }
       await refreshList();
+      return true;
     } catch (caught) {
       setError(caught);
+      return false;
     }
   };
 
@@ -197,7 +270,7 @@ export function MultiChat() {
     if (!detail) return;
     setParamsSaving(true);
     try {
-      await patchConversation({
+      const saved = await patchConversation({
         params: {
           temperature: Number(paramsDraft.temperature),
           topP: Number(paramsDraft.topP),
@@ -206,9 +279,21 @@ export function MultiChat() {
         systemPrompt: systemDraft,
         modelRecordId: detail.modelRecordId ?? undefined,
       });
-      push('success', 'Conversation settings saved');
+      if (saved) push('success', 'Conversation settings saved');
     } finally {
       setParamsSaving(false);
+    }
+  };
+
+  const saveProject = async () => {
+    if (!detail) return;
+    const value = projectDraft.trim();
+    if (value && !/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(value)) {
+      push('error', 'Invalid project name', 'Use letters, numbers, dashes or underscores.');
+      return;
+    }
+    if (await patchConversation({ project: value || null })) {
+      push('success', value ? 'Project folder set' : 'Project folder cleared');
     }
   };
 
@@ -231,6 +316,7 @@ export function MultiChat() {
     abortRef.current = controller;
     setStreaming(true);
     setStreamText('');
+    setStreamReasoning('');
     setBusy(true);
     const placeholderId = `stream-${Date.now()}`;
     setDetail((current) =>
@@ -244,6 +330,7 @@ export function MultiChat() {
                 conversationId,
                 role: 'assistant',
                 content: '',
+                reasoning: null,
                 model: current.model?.modelId ?? null,
                 modelName: current.model?.displayName ?? null,
                 provider: current.model?.providerName ?? null,
@@ -274,6 +361,8 @@ export function MultiChat() {
           }
         } else if (event === 'delta') {
           setStreamText((current) => current + String(data.text ?? ''));
+        } else if (event === 'reasoning') {
+          setStreamReasoning((current) => current + String(data.text ?? ''));
         } else if (event === 'usage') {
           const usage = data.usage as MessageView['usage'];
           const costUsd = Number(data.costUsd ?? 0);
@@ -316,6 +405,7 @@ export function MultiChat() {
         setBusy(false);
         abortRef.current = null;
         setStreamText('');
+        setStreamReasoning('');
         if (conversationId) {
           await loadConversation(conversationId);
           await refreshList();
@@ -333,6 +423,7 @@ export function MultiChat() {
       conversationId: detail.id,
       role: 'user',
       content,
+      reasoning: null,
       model: null,
       modelName: null,
       provider: null,
@@ -386,6 +477,22 @@ export function MultiChat() {
     }
   };
 
+  if (!serverConnected) {
+    return (
+      <>
+        <PageHead
+          eyebrow="2.1 · Multi-chat"
+          title="Independent model conversations"
+          description="Chat with real models once a server is connected."
+        />
+        <ServerRequired
+          page="Multi-chat"
+          description="Conversations, streaming and provider calls run on a HacingHub server. The dashboard demo still works in your browser."
+        />
+      </>
+    );
+  }
+
   return (
     <>
       <PageHead
@@ -405,7 +512,7 @@ export function MultiChat() {
         </div>
       )}
 
-      <div className="chat-layout">
+      <div className={`chat-layout ${denseMode ? '' : 'simple'}`}>
         <aside className="chat-list">
           <div className="chat-list-head">
             <div className="row" style={{ gap: 7 }}>
@@ -430,7 +537,33 @@ export function MultiChat() {
             </div>
           </div>
           <div style={{ padding: '8px 10px 4px' }}>
-            <div style={{ position: 'relative' }}>
+            <button className="btn btn-primary btn-sm" style={{ width: '100%', justifyContent: 'center' }} onClick={() => setNewOpen(true)}>
+              <MessageSquarePlus size={13} /> New chat
+            </button>
+            {!promoDismissed && (
+              <div className="chat-promo">
+                <strong>Get more done with agents</strong>
+                <p>
+                  Bind a project folder, then let the workspace panel, IDE and terminal work
+                  on the same files.
+                </p>
+                <div className="row" style={{ gap: 6 }}>
+                  <button className="btn btn-sm btn-primary" onClick={() => setNewOpen(true)}>
+                    Try it now
+                  </button>
+                  <button
+                    className="btn btn-sm btn-ghost"
+                    onClick={() => {
+                      localStorage.setItem(PROMO_DISMISSED_KEY, '1');
+                      setPromoDismissed(true);
+                    }}
+                  >
+                    Hide this
+                  </button>
+                </div>
+              </div>
+            )}
+            <div style={{ position: 'relative', marginTop: 8 }}>
               <Search
                 size={13}
                 style={{ position: 'absolute', left: 9, top: 10, color: 'var(--dim)' }}
@@ -452,30 +585,12 @@ export function MultiChat() {
                 ))}
               </div>
             ) : filtered.length ? (
-              filtered.map((conversation) => (
-                <div
-                  key={conversation.id}
-                  className={`conv-item ${conversation.id === selectedId ? 'active' : ''}`}
-                  onClick={() => setSearchParams({ c: conversation.id })}
-                >
-                  <div className="row" style={{ gap: 6 }}>
-                    {conversation.pinned && <Pin size={11} style={{ color: 'var(--accent)' }} />}
-                    {conversation.model && (
-                      <ProviderLogo
-                        kind={conversation.model.providerKind}
-                        modelId={conversation.model.modelId}
-                        displayName={conversation.model.displayName}
-                        size={16}
-                      />
-                    )}
-                    <span className="conv-item-title grow">{conversation.title}</span>
-                  </div>
-                  <span className="conv-item-meta">
-                    {conversation.model?.displayName ?? 'No model'} · {conversation.messageCount} msg ·{' '}
-                    {timeAgo(conversation.lastMessageAt ?? conversation.updatedAt)}
-                  </span>
-                </div>
-              ))
+              <>
+                {recent.length > 0 && <div className="chat-list-label">Recent</div>}
+                {recent.map(renderConversation)}
+                {older.length > 0 && <div className="chat-list-label">Older</div>}
+                {older.map(renderConversation)}
+              </>
             ) : (
               <EmptyState
                 icon={<MessagesSquare />}
@@ -491,6 +606,18 @@ export function MultiChat() {
               />
             )}
           </div>
+          {user && (
+            <div className="chat-account">
+              <span className="chat-avatar">{initials(user.name || user.email)}</span>
+              <div className="grow" style={{ minWidth: 0 }}>
+                <div className="small truncate" style={{ fontWeight: 620 }}>{user.name}</div>
+                <div className="tiny dim truncate">{user.email}</div>
+              </div>
+              <Link className="icon-btn" to="/settings" title="Settings" aria-label="Settings">
+                <User />
+              </Link>
+            </div>
+          )}
         </aside>
 
         <section className="chat-main">
@@ -511,6 +638,7 @@ export function MultiChat() {
                       {detail.title}
                     </span>
                     {detail.pinned && <Pin size={11} style={{ color: 'var(--accent)' }} />}
+                    {detail.project && <Badge tone="neutral">{detail.project}</Badge>}
                   </div>
                   <div className="tiny dim truncate">
                     {detail.model ? `${detail.model.providerName} · ${detail.model.displayName}` : 'No model selected'} ·{' '}
@@ -518,6 +646,13 @@ export function MultiChat() {
                   </div>
                 </div>
                 <div className="row" style={{ gap: 3 }}>
+                  <button
+                    className="icon-btn"
+                    title={denseMode ? 'Show inspector and workspace' : 'Hide inspector for a simpler chat'}
+                    onClick={() => setDenseMode((value) => !value)}
+                  >
+                    <SlidersHorizontal />
+                  </button>
                   <span className="ws-model-pill" title={detail.model ? `${detail.model.providerName} · ${detail.model.displayName}` : 'No model selected'}>
                     {detail.model && (
                       <ProviderLogo
@@ -584,6 +719,8 @@ export function MultiChat() {
                 {detail.messages.map((message) => {
                   const isPlaceholder = message.id.startsWith('stream-');
                   const content = isPlaceholder && streaming ? streamText : message.content;
+                  const reasoningText =
+                    (isPlaceholder && streaming ? streamReasoning : message.reasoning) ?? '';
                   if (isPlaceholder && !streaming && !content) return null;
                   return (
                     <div className={`msg ${message.role}`} key={message.id}>
@@ -620,14 +757,17 @@ export function MultiChat() {
                         </div>
                         <div className="msg-content">
                           {message.role === 'assistant' ? (
-                            content ? (
-                              <>
-                                <Markdown content={content} />
-                                {isPlaceholder && streaming && <span className="cursor-blink" />}
-                              </>
-                            ) : (
-                              <Spinner label="Waiting for first token" />
-                            )
+                            <>
+                              <ReasoningBlock text={reasoningText} streaming={isPlaceholder && streaming} />
+                              {content ? (
+                                <>
+                                  <Markdown content={content} />
+                                  {isPlaceholder && streaming && <span className="cursor-blink" />}
+                                </>
+                              ) : (
+                                <Spinner label="Waiting for first token" />
+                              )}
+                            </>
                           ) : (
                             <span style={{ whiteSpace: 'pre-wrap' }}>{content}</span>
                           )}
@@ -669,6 +809,7 @@ export function MultiChat() {
                     />
                     <div className="msg-body">
                       <div className="msg-content">
+                        <ReasoningBlock text={streamReasoning} streaming />
                         {streamText ? <Markdown content={streamText} /> : <Spinner label="Thinking" />}
                         <span className="cursor-blink" />
                       </div>
@@ -780,6 +921,7 @@ export function MultiChat() {
           )}
         </section>
 
+        {denseMode && (
         <aside className="chat-side">
           <div className="chat-side-head">
             <span className="small" style={{ fontWeight: 650 }}>
@@ -790,6 +932,41 @@ export function MultiChat() {
           <div className="chat-side-body">
             {detail ? (
               <>
+                <div className="side-section">
+                  <h4>Project folder</h4>
+                  <div className="row" style={{ gap: 6 }}>
+                    <input
+                      className="input"
+                      value={projectDraft}
+                      onChange={(event) => setProjectDraft(event.target.value)}
+                      placeholder="my-project"
+                      aria-label="Project folder name"
+                    />
+                    <button className="btn btn-sm" onClick={() => void saveProject()}>
+                      <FolderCog size={13} /> Set
+                    </button>
+                  </div>
+                  <p className="tiny dim" style={{ marginTop: 6 }}>
+                    Files live in <code>projects/{projectDraft.trim() || '<name>'}</code> on the
+                    server workspace. Agents receive the folder in their context.
+                  </p>
+                </div>
+
+                <div className="side-section">
+                  <h4>Workspace</h4>
+                  <WorkspacePanel
+                    project={detail.project ?? null}
+                    onInsertPath={(path) =>
+                      setComposer((current) => (current ? `${current} ${path}` : path))
+                    }
+                  />
+                </div>
+
+                <div className="side-section">
+                  <h4>Terminal</h4>
+                  <ChatTerminal project={detail.project ?? null} />
+                </div>
+
                 <div className="side-section">
                   <h4>Model</h4>
                   <div className="card card-pad" style={{ background: 'var(--bg-soft)' }}>
@@ -939,6 +1116,7 @@ export function MultiChat() {
             )}
           </div>
         </aside>
+        )}
       </div>
 
       <Modal
@@ -1000,6 +1178,15 @@ export function MultiChat() {
               step="0.1"
               value={form.temperature}
               onChange={(event) => setForm((current) => ({ ...current, temperature: event.target.value }))}
+            />
+          </Field>
+          <Field label="Project folder" hint="optional">
+            <input
+              className="input"
+              value={form.project}
+              onChange={(event) => setForm((current) => ({ ...current, project: event.target.value }))}
+              placeholder="my-project"
+              maxLength={60}
             />
           </Field>
           <Field label="System prompt" hint="optional" full>

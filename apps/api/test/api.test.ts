@@ -642,6 +642,102 @@ describe('orchestration', () => {
     expect(view.tasks).toHaveLength(2);
     expect(view.messages.length).toBeGreaterThan(0);
   });
+
+  it('lets agents publish to the shared team board and exposes it on the run view', async () => {
+    let calls = 0;
+    const prompts: string[] = [];
+    const server: Server = createServer((req, res) => {
+      let body = '';
+      req.on('data', (chunk) => { body += chunk.toString(); });
+      req.on('end', () => {
+        if (!req.url?.endsWith('/chat/completions')) {
+          res.writeHead(404).end();
+          return;
+        }
+        const parsed = JSON.parse(body || '{}') as {
+          messages?: Array<{ role: string; content: string }>;
+        };
+        calls += 1;
+        prompts.push(parsed.messages?.map((message) => message.content).join('\n') ?? '');
+        res.writeHead(200, { 'content-type': 'application/json' });
+        if (calls === 1) {
+          res.end(JSON.stringify({
+            choices: [{
+              message: {
+                content: 'Starting work.\n```json\n{"toolCalls":[{"tool":"team_post","args":{"kind":"status","subject":"src/api.ts","content":"Drafting the API route."}}]}\n```',
+              },
+              finish_reason: 'stop',
+            }],
+            usage: { prompt_tokens: 10, completion_tokens: 10, total_tokens: 20 },
+          }));
+          return;
+        }
+        res.end(JSON.stringify({
+          choices: [{ message: { content: 'Board updated and work finished.' }, finish_reason: 'stop' }],
+          usage: { prompt_tokens: 12, completion_tokens: 6, total_tokens: 18 },
+        }));
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const address = server.address();
+    const port = typeof address === 'object' && address ? address.port : 0;
+    try {
+      const provider = await request(
+        'POST',
+        '/api/providers',
+        { name: 'Team board provider', kind: 'compatible', baseUrl: `http://127.0.0.1:${port}/v1` },
+        owner.token,
+      );
+      expect(provider.statusCode).toBe(201);
+      const model = await request(
+        'POST',
+        `/api/providers/${(provider.json() as { id: string }).id}/models`,
+        { modelId: 'team-board-model', displayName: 'Team board model' },
+        owner.token,
+      );
+      expect(model.statusCode).toBe(201);
+      const modelId = (model.json() as { id: string }).id;
+
+      const created = await request(
+        'POST',
+        '/api/orchestrations',
+        {
+          objective: 'Coordinate through the team board.',
+          strategy: 'sequential',
+          agents: [{ key: 'worker', name: 'Worker', modelRecordId: modelId, tools: [] }],
+          limits: { maxSteps: 8, maxToolCalls: 4 },
+        },
+        owner.token,
+      );
+      expect(created.statusCode).toBe(201);
+      const id = (created.json() as { id: string }).id;
+
+      const view = await waitFor(
+        async () => (await request('GET', `/api/orchestrations/${id}`, undefined, owner.token)).json() as {
+          status: string;
+          result: string | null;
+          board: Array<{ agentKey: string; kind: string; subject: string; content: string }>;
+        },
+        (value) => value.status === 'succeeded' || value.status === 'failed',
+        'team board orchestration completion',
+      );
+      expect(view.status).toBe('succeeded');
+      expect(view.result).toContain('Board updated');
+      expect(view.board).toEqual([
+        expect.objectContaining({
+          agentKey: 'worker',
+          kind: 'status',
+          subject: 'src/api.ts',
+          content: 'Drafting the API route.',
+        }),
+      ]);
+      expect(prompts[0]).toContain('Shared team board');
+      expect(prompts[0]).toContain('team_post');
+      expect(prompts[1]).toContain('Drafting the API route.');
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
 });
 
 describe('customized agent systems', () => {
@@ -738,6 +834,25 @@ describe('tool ecosystem and approvals', () => {
     expect((history.json() as Array<{ tool: string; status: string }>).some(
       (entry) => entry.tool === 'calculator' && entry.status === 'ok',
     )).toBe(true);
+  });
+
+  it('keeps team board tools scoped to a run', async () => {
+    const catalog = await request('GET', '/api/tools', undefined, owner.token);
+    const slugs = (catalog.json() as Array<{ slug: string }>).map((tool) => tool.slug);
+    expect(slugs).toContain('team_status');
+    expect(slugs).toContain('team_post');
+
+    const status = await request(
+      'POST',
+      '/api/tools/team_status/invoke',
+      { args: {} },
+      owner.token,
+    );
+    expect(status.statusCode).toBe(200);
+    expect(status.json()).toMatchObject({
+      status: 'error',
+      error: expect.stringContaining('only available inside'),
+    });
   });
 
   it('holds a sensitive file write for approval, then executes it exactly once', async () => {
