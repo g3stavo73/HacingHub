@@ -388,15 +388,9 @@ export function Orchestration() {
                         <button
                           key={strategy.value}
                           type="button"
-                          className={`card card-pad ${selected ? 'reveal' : ''}`}
+                          className={`card card-pad ws-strategy-card ${selected ? 'selected' : ''}`}
                           onClick={() => updateForm({ strategy: strategy.value })}
-                          style={{
-                            cursor: 'pointer',
-                            textAlign: 'left',
-                            borderColor: selected ? 'rgba(94,234,212,0.5)' : undefined,
-                            background: selected ? 'rgba(94,234,212,0.06)' : 'var(--bg-soft)',
-                            color: 'inherit',
-                          }}
+                          aria-pressed={selected}
                         >
                           <div className="row-between">
                             <Icon size={15} style={{ color: selected ? 'var(--accent)' : 'var(--muted)' }} />
