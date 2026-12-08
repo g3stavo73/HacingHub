@@ -40,6 +40,10 @@ interface ServerConnectProps {
  * once, then exchanges the current Firebase session for a full HacingHub
  * session. Shown on the home page (and in Settings) while no server is
  * connected — never on the critical path of social sign-in.
+ *
+ * 0.6.0: the web IS the Cloud — this card is strictly optional. It only
+ * exists for people who self-host HacingHub; nobody needs a server (or
+ * the CLI) to use the app. The copy says so plainly.
  */
 export function ServerConnect({ onConnected }: ServerConnectProps) {
   const { setServer, disconnectServer, exchangeFirebaseSession, serverConnected } = useAuth();
@@ -68,7 +72,7 @@ export function ServerConnect({ onConnected }: ServerConnectProps) {
         setError('O servidor foi salvo, mas não foi possível trocar sua sessão. Tente novamente.');
         return;
       }
-      push('success', 'Servidor conectado', 'Sua conta agora tem acesso completo à plataforma.');
+      push('success', 'Servidor próprio conectado', 'Sua conta agora tem acesso completo a esse servidor.');
       onConnected?.();
     } catch (caught) {
       setError(friendlyConnectError(caught));
@@ -78,16 +82,17 @@ export function ServerConnect({ onConnected }: ServerConnectProps) {
   };
 
   return (
-    <section className="card card-pad server-connect-card" aria-label="Conectar um servidor HacingHub">
+    <section className="card card-pad server-connect-card" aria-label="Usar meu próprio servidor HacingHub (opcional)">
       <div className="row" style={{ gap: 10, marginBottom: 12 }}>
         <div className="tool-icon" style={{ color: 'var(--accent)' }}>
           <Server />
         </div>
         <div>
-          <h2 style={{ fontSize: 15 }}>Conecte seu servidor HacingHub</h2>
+          <h2 style={{ fontSize: 15 }}>Use seu próprio servidor (opcional)</h2>
           <p className="tiny muted" style={{ marginTop: 2 }}>
-            Conversas, provedores, agentes e todo o resto vivem no servidor. Informe o endereço uma
-            vez — ele fica salvo neste navegador.
+            Você já está no HacingHub Cloud — conversas, provedores e agentes funcionam aqui,
+            sem instalar nada. Conectar um servidor próprio só faz sentido se você hospeda o
+            HacingHub (self-hosted); nunca é obrigatório, e a nuvem não depende dele nem do CLI.
           </p>
         </div>
       </div>
@@ -95,8 +100,9 @@ export function ServerConnect({ onConnected }: ServerConnectProps) {
         <div className="infra-step">
           <span className="infra-step-num">1</span>
           <p>
-            <strong>Endereço do servidor</strong>
-            A origem da sua API HacingHub; o app chama /api nela.
+            <strong>Só para self-hosted</strong>
+            A origem da sua API HacingHub; o app chama /api nela. Sem servidor próprio, ignore
+            este cartão.
           </p>
         </div>
         <div className="infra-step">
@@ -127,13 +133,13 @@ export function ServerConnect({ onConnected }: ServerConnectProps) {
             autoComplete="url"
           />
           <div className="tiny dim" style={{ marginTop: 6 }}>
-            A origem da sua API HacingHub; o app chama /api nela. Se você ainda não tem um servidor
-            em produção, rode a API localmente ou implante uma e volte aqui.
+            Só preencha se você hospeda seu próprio HacingHub. O HacingHub Cloud não depende de
+            servidor próprio nem do CLI — se você não tem um servidor, ignore este cartão.
           </div>
         </div>
         {serverConnected && (
           <div className="tiny muted" style={{ marginTop: 2 }}>
-            Servidor conectado: <span className="mono">{getApiBase() || 'origem atual'}</span>
+            Servidor próprio conectado: <span className="mono">{getApiBase() || 'origem atual'}</span>
           </div>
         )}
         {error && (
@@ -144,7 +150,7 @@ export function ServerConnect({ onConnected }: ServerConnectProps) {
         <div className="row wrap" style={{ gap: 9 }}>
           <button className="btn btn-primary" type="submit" disabled={busy}>
             {busy ? <span className="spinner" aria-hidden="true" /> : <Plug />}
-            {busy ? 'Conectando…' : 'Conectar servidor'}
+            {busy ? 'Conectando…' : 'Conectar meu servidor'}
           </button>
           {serverConnected && isStandaloneBuild() && (
             <button

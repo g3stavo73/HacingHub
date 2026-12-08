@@ -2,10 +2,11 @@ import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   BarChart3,
-  Blocks,
   Boxes,
   Building2,
+  ChevronDown,
   ChevronRight,
+  Code2,
   Command,
   HelpCircle,
   LayoutDashboard,
@@ -13,6 +14,7 @@ import {
   Menu,
   MessagesSquare,
   Moon,
+  MoreHorizontal,
   PanelLeft,
   Plug,
   Plus,
@@ -41,61 +43,50 @@ interface NavItemDef {
   icon: typeof LayoutDashboard;
 }
 
-interface NavGroupDef {
-  label: string;
-  items: NavItemDef[];
-}
+/** 0.6.0 navigation: a small primary nav plus a "More" menu for the
+    options most people don't use every day. Home lives on the logo, not
+    in the list. The standalone /integrations entry is gone — its content
+    moved into Agent Tools (?section=integrations). */
+const PRIMARY_NAV: NavItemDef[] = [
+  { to: '/chat', label: 'Multi-chat', icon: MessagesSquare },
+  { to: '/providers', label: 'Providers', icon: Plug },
+  { to: '/tools', label: 'Agent Tools', icon: Wrench },
+  { to: '/settings', label: 'Settings', icon: Settings },
+];
 
-/** Spec section 5 navigation: Workspace / Infrastructure / Management. */
-const NAV: NavGroupDef[] = [
-  {
-    label: 'Workspace',
-    items: [
-      { to: '/', label: 'Overview', icon: LayoutDashboard },
-      { to: '/chat', label: 'Multi-chat', icon: MessagesSquare },
-      { to: '/compare', label: 'Arena', icon: Swords },
-      { to: '/orchestrate', label: 'Orchestration', icon: Workflow },
-      { to: '/systems', label: 'Customized', icon: Boxes },
-    ],
-  },
-  {
-    label: 'Infrastructure',
-    items: [
-      { to: '/providers', label: 'Providers', icon: Plug },
-      { to: '/integrations', label: 'AI Integrations', icon: Blocks },
-      { to: '/tools', label: 'Agent Tools', icon: Wrench },
-      { to: '/terminal', label: 'Agent Terminal', icon: TerminalSquare },
-    ],
-  },
-  {
-    label: 'Management',
-    items: [
-      { to: '/usage', label: 'Usage and Analytics', icon: BarChart3 },
-      { to: '/settings', label: 'Settings', icon: Settings },
-      { to: '/settings', hash: '#account', label: 'Account', icon: User },
-      { to: '/settings', hash: '#workspace', label: 'Workspace Management', icon: Building2 },
-    ],
-  },
+/** Rarely-used destinations, behind the "More" toggle. Arena, orchestration,
+    agent systems, the terminal, the IDE and usage are all still one click
+    away — they just don't crowd the everyday nav. Account and Workspace
+    Management are settings sub-pages, so they live here too. */
+const MORE_NAV: NavItemDef[] = [
+  { to: '/compare', label: 'Arena', icon: Swords },
+  { to: '/orchestrate', label: 'Orchestration', icon: Workflow },
+  { to: '/systems', label: 'Agent Systems', icon: Boxes },
+  { to: '/terminal', label: 'Agent Terminal', icon: TerminalSquare },
+  { to: '/ide', label: 'IDE', icon: Code2 },
+  { to: '/usage', label: 'Usage and Analytics', icon: BarChart3 },
+  { to: '/settings', hash: '#account', label: 'Account', icon: User },
+  { to: '/settings', hash: '#workspace', label: 'Workspace Management', icon: Building2 },
 ];
 
 const SECTION_LABELS: Array<[RegExp, string, string]> = [
   [/^\/$/, 'Workspace', 'Overview'],
   [/^\/chat/, 'Workspace', 'Multi-chat'],
-  [/^\/compare/, 'Workspace', 'Arena'],
-  [/^\/orchestrate/, 'Workspace', 'Orchestration'],
-  [/^\/systems/, 'Workspace', 'Customized'],
-  [/^\/providers/, 'Infrastructure', 'Providers'],
-  [/^\/integrations/, 'Infrastructure', 'AI Integrations'],
-  [/^\/tools/, 'Infrastructure', 'Agent Tools'],
-  [/^\/terminal/, 'Infrastructure', 'Agent Terminal'],
-  [/^\/usage/, 'Management', 'Usage and Analytics'],
-  [/^\/settings/, 'Management', 'Settings'],
+  [/^\/compare/, 'More', 'Arena'],
+  [/^\/orchestrate/, 'More', 'Orchestration'],
+  [/^\/systems/, 'More', 'Agent Systems'],
+  [/^\/providers/, 'Workspace', 'Providers'],
+  [/^\/tools/, 'Workspace', 'Agent Tools'],
+  [/^\/terminal/, 'More', 'Agent Terminal'],
+  [/^\/ide/, 'More', 'IDE'],
+  [/^\/usage/, 'More', 'Usage and Analytics'],
+  [/^\/settings/, 'Workspace', 'Settings'],
 ];
 
 function sectionFor(pathname: string, hash: string): { group: string; section: string } {
   if (pathname.startsWith('/settings')) {
-    if (hash === '#account') return { group: 'Management', section: 'Account' };
-    if (hash === '#workspace') return { group: 'Management', section: 'Workspace Management' };
+    if (hash === '#account') return { group: 'More', section: 'Account' };
+    if (hash === '#workspace') return { group: 'More', section: 'Workspace Management' };
   }
   for (const [pattern, group, section] of SECTION_LABELS) {
     if (pattern.test(pathname)) return { group, section };
@@ -197,6 +188,10 @@ export function Layout() {
   const [open, setOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  // "More" menu: collapsed by default; it opens itself when the user
+  // lands on (or navigates to) a destination that lives inside it, so
+  // the active item is never hidden.
+  const [moreOpen, setMoreOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(
     () => window.localStorage?.getItem(SIDEBAR_COLLAPSED_KEY) === '1',
   );
@@ -249,12 +244,34 @@ export function Layout() {
   const older = [...fresh.slice(3), ...stale].slice(0, 5);
   const { group: crumbGroup, section: crumbSection } = sectionFor(location.pathname, location.hash);
 
+  useEffect(() => {
+    if (MORE_NAV.some((item) => isNavActive(item, location.pathname, location.hash))) {
+      setMoreOpen(true);
+    }
+  }, [location.pathname, location.hash]);
+
   const toggleCollapsed = () => {
     setCollapsed((current) => {
       const next = !current;
       window.localStorage?.setItem(SIDEBAR_COLLAPSED_KEY, next ? '1' : '0');
       return next;
     });
+  };
+
+  const renderNavItem = (item: NavItemDef) => {
+    const Icon = item.icon;
+    const active = isNavActive(item, location.pathname, location.hash);
+    return (
+      <NavLink
+        key={`${item.to}${item.hash ?? ''}`}
+        to={item.hash ? { pathname: item.to, hash: item.hash } : item.to}
+        className={`nav-item ${active ? 'active' : ''}`}
+        aria-current={active ? 'page' : undefined}
+      >
+        <Icon />
+        <span>{item.label}</span>
+      </NavLink>
+    );
   };
 
   const renderRecentItem = (conversation: { id: string; title: string; updated_at: string }) => (
@@ -294,14 +311,17 @@ export function Layout() {
       <div className={`sidebar-scrim ${open ? 'open' : ''}`} onClick={() => setOpen(false)} />
       <aside className={`sidebar ${open ? 'open' : ''}`} aria-label="Primary">
         <div className="brand">
-          <img
-            className="brand-mark brand-logo"
-            src={`${import.meta.env.BASE_URL}hacinghub-logo.webp`}
-            alt="HacingHub"
-          />
-          <div className="grow">
-            <div className="brand-name">HacingHub</div>
-          </div>
+          {/* 0.6.0: home lives on the logo — there is no Overview nav item. */}
+          <NavLink to="/" style={{ display: 'contents' }} title="Home" aria-label="HacingHub home">
+            <img
+              className="brand-mark brand-logo"
+              src={`${import.meta.env.BASE_URL}hacinghub-logo.webp`}
+              alt="HacingHub"
+            />
+            <div className="grow">
+              <div className="brand-name">HacingHub</div>
+            </div>
+          </NavLink>
           <button className="icon-btn mobile-only" onClick={() => setOpen(false)} aria-label="Close navigation">
             <X />
           </button>
@@ -322,26 +342,25 @@ export function Layout() {
         </NavLink>
 
         <nav className="side-nav">
-          {NAV.map((group) => (
-            <div className="nav-group" key={group.label}>
-              <div className="nav-label">{group.label}</div>
-              {group.items.map((item) => {
-                const Icon = item.icon;
-                const active = isNavActive(item, location.pathname, location.hash);
-                return (
-                  <NavLink
-                    key={`${item.to}${item.hash ?? ''}`}
-                    to={item.hash ? { pathname: item.to, hash: item.hash } : item.to}
-                    className={`nav-item ${active ? 'active' : ''}`}
-                    aria-current={active ? 'page' : undefined}
-                  >
-                    <Icon />
-                    <span>{item.label}</span>
-                  </NavLink>
-                );
-              })}
-            </div>
-          ))}
+          <div className="nav-group">
+            <div className="nav-label">Workspace</div>
+            {PRIMARY_NAV.map((item) => renderNavItem(item))}
+          </div>
+          <div className="nav-group">
+            <button
+              type="button"
+              className="nav-item nav-more-toggle"
+              onClick={() => setMoreOpen((current) => !current)}
+              aria-expanded={moreOpen}
+              aria-controls="more-nav"
+              title="More destinations — Arena, orchestration, agent systems, terminal, IDE and usage"
+            >
+              <MoreHorizontal />
+              <span className="grow">More</span>
+              <ChevronDown size={14} />
+            </button>
+            {moreOpen && <div id="more-nav">{MORE_NAV.map((item) => renderNavItem(item))}</div>}
+          </div>
           {recent.length > 0 && (
             <div className="nav-group">
               <div className="nav-label">Recent</div>
