@@ -511,6 +511,33 @@ footer {
 footer a:hover {
   color: var(--text);
 }
+@media (min-width: 1600px) {
+  /* Wide viewports: the static composer visual reads small at 1920px,
+     so scale its text and spacing up a bit. Composer only. */
+  .composer {
+    max-width: 820px;
+  }
+  .composer-tabs {
+    padding: 12px 16px;
+  }
+  .composer-tab {
+    padding: 7px 14px;
+    font-size: 13.5px;
+  }
+  .composer-input {
+    min-height: 104px;
+    padding: 22px 22px 10px;
+    font-size: 15.5px;
+  }
+  .composer-foot {
+    padding: 12px 16px 14px;
+    gap: 10px;
+  }
+  .composer-model {
+    padding: 8px 14px;
+    font-size: 13.5px;
+  }
+}
 @media (max-width: 900px) {
   .split {
     grid-template-columns: 1fr;
