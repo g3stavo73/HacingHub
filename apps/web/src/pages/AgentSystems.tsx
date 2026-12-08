@@ -174,6 +174,24 @@ export function AgentSystems() {
                     <Badge>{config.maxHops} max hops</Badge>
                     {config.review.enabled && <Badge tone="warn">review loop</Badge>}
                   </div>
+                  <div className="ws-sys-agents">
+                    {config.agents.slice(0, 4).map((agent) => {
+                      const model = byId.get(agent.modelRecordId);
+                      return (
+                        <div className="ws-sys-agent-row" key={agent.key}>
+                          <span className="truncate" style={{ fontWeight: 600 }}>
+                            {agent.name}
+                          </span>
+                          <span className="tiny dim truncate">
+                            {agent.role || agent.key} · {model?.displayName ?? 'no model'}
+                          </span>
+                        </div>
+                      );
+                    })}
+                    {config.agents.length > 4 && (
+                      <span className="tiny dim">+{config.agents.length - 4} more agents</span>
+                    )}
+                  </div>
                   <div className="row-between">
                     <span className="tiny dim">updated {timeAgo(system.updatedAt)}</span>
                     <span className="row" style={{ gap: 2 }}>
