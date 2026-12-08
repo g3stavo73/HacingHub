@@ -17,6 +17,7 @@ import {
   Plus,
   Search,
   Settings,
+  Sparkles,
   Swords,
   TerminalSquare,
   User,
@@ -145,6 +146,9 @@ function isEditableTarget(target: EventTarget | null): boolean {
 }
 
 const SIDEBAR_COLLAPSED_KEY = 'hh-sidebar-collapsed';
+const PROMO_HIDDEN_KEY = 'hh-agents-promo-hidden';
+/** Conversations newer than this count as "Recent"; older ones go under "Older". */
+const RECENT_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
 export function Layout() {
   const [open, setOpen] = useState(false);
@@ -152,6 +156,9 @@ export function Layout() {
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(
     () => window.localStorage?.getItem(SIDEBAR_COLLAPSED_KEY) === '1',
+  );
+  const [promoHidden, setPromoHidden] = useState(
+    () => window.localStorage?.getItem(PROMO_HIDDEN_KEY) === '1',
   );
   const { user, socialProfile, logout } = useAuth();
   const { services, stats } = usePlatform();
@@ -161,7 +168,18 @@ export function Layout() {
   // Social-only session (no server yet): fall back to the Firebase account.
   const displayName = user?.name ?? socialProfile?.displayName ?? 'Operator';
   const displayEmail = user?.email ?? socialProfile?.email ?? '';
-  const recent = (stats?.recentConversations ?? []).slice(0, 5);
+  const allRecent = stats?.recentConversations ?? [];
+  const cutoff = Date.now() - RECENT_WINDOW_MS;
+  const fresh = allRecent.filter((conversation) => {
+    const updated = Date.parse(conversation.updated_at);
+    return Number.isNaN(updated) || updated >= cutoff;
+  });
+  const stale = allRecent.filter((conversation) => {
+    const updated = Date.parse(conversation.updated_at);
+    return !Number.isNaN(updated) && updated < cutoff;
+  });
+  const recent = fresh.slice(0, 3);
+  const older = [...fresh.slice(3), ...stale].slice(0, 5);
   const { group: crumbGroup, section: crumbSection } = sectionFor(location.pathname, location.hash);
 
   const toggleCollapsed = () => {
@@ -171,6 +189,23 @@ export function Layout() {
       return next;
     });
   };
+
+  const hidePromo = () => {
+    window.localStorage?.setItem(PROMO_HIDDEN_KEY, '1');
+    setPromoHidden(true);
+  };
+
+  const renderRecentItem = (conversation: { id: string; title: string; updated_at: string }) => (
+    <NavLink
+      key={conversation.id}
+      to={`/chat?c=${conversation.id}`}
+      className="nav-item nav-recent-item"
+      title={`${conversation.title} · ${timeAgo(conversation.updated_at)}`}
+    >
+      <MessagesSquare />
+      <span className="truncate">{conversation.title}</span>
+    </NavLink>
+  );
 
   useEffect(() => {
     setOpen(false);
@@ -200,7 +235,6 @@ export function Layout() {
           <div className="brand-mark">HH</div>
           <div className="grow">
             <div className="brand-name">HacingHub</div>
-            <div className="brand-sub">AI operating surface</div>
           </div>
           <button className="icon-btn mobile-only" onClick={() => setOpen(false)} aria-label="Close navigation">
             <X />
@@ -245,20 +279,32 @@ export function Layout() {
           {recent.length > 0 && (
             <div className="nav-group">
               <div className="nav-label">Recent</div>
-              {recent.map((conversation) => (
-                <NavLink
-                  key={conversation.id}
-                  to={`/chat?c=${conversation.id}`}
-                  className="nav-item nav-recent-item"
-                  title={`${conversation.title} · ${timeAgo(conversation.updated_at)}`}
-                >
-                  <MessagesSquare />
-                  <span className="truncate">{conversation.title}</span>
-                </NavLink>
-              ))}
+              {recent.map(renderRecentItem)}
+            </div>
+          )}
+          {older.length > 0 && (
+            <div className="nav-group">
+              <div className="nav-label">Older</div>
+              {older.map(renderRecentItem)}
             </div>
           )}
         </nav>
+
+        {!promoHidden && (
+          <div className="sidebar-promo">
+            <div className="row" style={{ gap: 8 }}>
+              <Sparkles size={15} className="accent-text" aria-hidden="true" />
+              <h3>Do more with agents</h3>
+            </div>
+            <p>Let agents plan, compare and run work for you — set up an orchestration and watch it go.</p>
+            <NavLink to="/orchestrate" className="btn btn-primary btn-sm">
+              Try it now
+            </NavLink>
+            <button type="button" className="sidebar-promo-hide" onClick={hidePromo}>
+              Hide this
+            </button>
+          </div>
+        )}
 
         <div className="sidebar-foot">
           <div className="runtime-card">
@@ -313,6 +359,15 @@ export function Layout() {
               <LogOut />
             </button>
           </div>
+          <a
+            className="sidebar-gh-link"
+            href="https://github.com/g3stavo73/HacingHub"
+            target="_blank"
+            rel="noreferrer noopener"
+            title="HacingHub on GitHub"
+          >
+            HacingHub on GitHub
+          </a>
         </div>
       </aside>
 
