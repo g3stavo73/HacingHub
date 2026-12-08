@@ -13,7 +13,7 @@ import { Orchestration } from './pages/Orchestration';
 import { AgentSystems } from './pages/AgentSystems';
 import { AgentSystemEditor } from './pages/AgentSystemEditor';
 import { Providers } from './pages/Providers';
-import { Integrations } from './pages/Integrations';
+import { IDE } from './pages/IDE';
 import { Terminal } from './pages/Terminal';
 import { Tools } from './pages/Tools';
 import { Usage } from './pages/Usage';
@@ -177,7 +177,14 @@ export function App() {
                   <Route path="systems" element={<AgentSystems />} />
                   <Route path="systems/:id" element={<AgentSystemEditor />} />
                   <Route path="providers" element={<Providers />} />
-                  <Route path="integrations" element={<Integrations />} />
+                  {/* 0.6.0: /integrations is gone — Agent Tools owns it
+                      now (Tools reads ?section=integrations). Old links
+                      land there instead of a dead page. */}
+                  <Route
+                    path="integrations"
+                    element={<Navigate to="/tools?section=integrations" replace />}
+                  />
+                  <Route path="ide" element={<IDE />} />
                   <Route path="terminal" element={<Terminal />} />
                   <Route path="tools" element={<Tools />} />
                   <Route path="usage" element={<Usage />} />
