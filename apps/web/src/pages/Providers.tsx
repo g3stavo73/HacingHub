@@ -211,7 +211,7 @@ const KINDS: Array<{
     needsKey: false,
     needs: 'Local Ollama server',
     setupHint:
-      'Ollama runs on your own computer — no account or key needed. Install Ollama, start it, and make sure it is running on this machine, then test the connection.',
+      'Ollama must run on the same computer as the HacingHub server — no account or key needed. On the hosted site that is the server’s computer, not yours, so your own Ollama is only reachable when you run HacingHub locally (or the desktop build) on that same computer. Install Ollama, start it, pull the models you want, then test the connection.',
   },
   {
     kind: 'compatible',
@@ -1020,6 +1020,17 @@ export function Providers() {
                               : 'Last test failed — see details'}
                           </div>
                         )}
+                        {provider.kind === 'mock' && (
+                          <div className="tiny muted mt-8 infra-default-tag">
+                            Demo — no key needed · canned responses, not a real model
+                          </div>
+                        )}
+                        {provider.kind === 'ollama' && test && !test.ok && (
+                          <div className="tiny muted mt-8 infra-default-tag">
+                            Ollama isn&apos;t running on this computer — start Ollama or run{' '}
+                            <code className="infra-pull-cmd">ollama pull &lt;model&gt;</code>
+                          </div>
+                        )}
                         <div className="infra-card-actions" onClick={(event) => event.stopPropagation()}>
                           {primaryAction(provider)}
                           <div className="row" style={{ gap: 4 }}>
@@ -1115,6 +1126,47 @@ export function Providers() {
                         {status === 'untested' && definition?.kind === 'ollama' && (
                           <div className="infra-note infra-setup-hint">
                             <strong>What to do:</strong> {definition.setupHint}
+                          </div>
+                        )}
+                        {selected.kind === 'mock' && (
+                          <div className="infra-note infra-default-note infra-demo-note">
+                            <strong>Demo — no key needed · canned responses, not a real model.</strong>{' '}
+                            This provider answers locally with deterministic canned text so you can
+                            explore chats, comparisons and agents with zero setup. Its answers are
+                            not real model output and its token counts are estimates.
+                          </div>
+                        )}
+                        {selected.kind === 'ollama' && (
+                          <div className="infra-note infra-default-note infra-ollama-note">
+                            {selectedTest?.ok ? (
+                              <>
+                                <strong>Connected — Ollama answered on this server.</strong> The
+                                models below are served by Ollama running on the same computer as
+                                the HacingHub server. If a model is missing there, pull it first:
+                              </>
+                            ) : (
+                              <>
+                                <strong>
+                                  Ollama isn&apos;t running on this computer — start Ollama or run{' '}
+                                  <code className="infra-pull-cmd">ollama pull &lt;model&gt;</code>.
+                                </strong>{' '}
+                                This reaches Ollama on the computer running the HacingHub server,
+                                not in your browser — on the hosted site that is not your computer.
+                                To use your own Ollama, run HacingHub locally (or the desktop
+                                build) on the same computer as Ollama, then pull the models:
+                              </>
+                            )}
+                            <div className="infra-pull-list">
+                              {selectedModels.length ? (
+                                selectedModels.map((model) => (
+                                  <code key={model.id} className="infra-pull-cmd">
+                                    ollama pull {model.modelId}
+                                  </code>
+                                ))
+                              ) : (
+                                <code className="infra-pull-cmd">ollama pull llama3.2:3b</code>
+                              )}
+                            </div>
                           </div>
                         )}
                       </>
