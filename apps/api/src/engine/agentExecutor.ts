@@ -1,4 +1,4 @@
-import type { AgentSpec, ChatMessage, Usage } from '@hacinghub/shared';
+import type { AgentSpec, ChatMessage, TerminalThinkingSettings, Usage } from '@hacinghub/shared';
 import { addUsage, estimateTokens } from '@hacinghub/shared';
 import type { AppContext } from '../context.js';
 import type { ModelRow, ProviderRow } from '../db/rows.js';
@@ -6,6 +6,7 @@ import { newId, now, sleep, truncate } from '../lib/util.js';
 import { adapterFor, adapterContextFor } from '../providers/index.js';
 import { ProviderError } from '../providers/types.js';
 import { costForModel, getModelForUser } from '../services/models.js';
+import { effectiveTeamInstructions, getStoredSettings } from '../services/settings.js';
 import { recordUsage } from '../services/usage.js';
 import { executeTool } from '../tools/runtime.js';
 import { TOOL_MAP } from '../tools/builtin.js';
@@ -187,6 +188,45 @@ export function allowedToolLines(agent: AgentSpec): string[] {
   });
 }
 
+/**
+ * The team-working rules, as a system-prompt section. `effective` is the
+ * user's own text when set, otherwise the built-in defaults.
+ */
+export function teamInstructionsSection(effective: string): string {
+  return [`Teamwork rules — you are one agent in a team, not working alone:`, effective.trim()].join('\n');
+}
+
+/**
+ * The terminal thinking loop, as a system-prompt section. Returns null when
+ * the loop is disabled, so the prompt carries no trace of it.
+ *
+ * The loop is: think first, act via the terminal, then reflect on the
+ * output before the next step. When requireInvestigation is on, the section
+ * also forbids writing or modifying code before evidence has been gathered
+ * (files read, state checked, diagnostics run); when it is off, that rule
+ * softens to a preference.
+ */
+export function terminalThinkingSection(config: TerminalThinkingSettings): string | null {
+  if (!config.enabled) return null;
+  const lines = [
+    'Terminal thinking loop — think, act, reflect:',
+    '1. Think first: before running any terminal command, state in your reply what you are trying to find out or change, and why.',
+    '2. Act via the terminal: run the smallest command that answers that question.',
+    '3. Reflect: read the output, interpret what it means, and only then decide the next step.',
+    'Never emit code without thinking first: every code change must follow from evidence you gathered, not from a guess.',
+  ];
+  if (config.requireInvestigation) {
+    lines.push(
+      'Investigate before coding: do NOT write, modify, or propose code until you have gathered evidence — read the relevant files, check the current state, and run diagnostics first. Code written without that evidence is not acceptable.',
+    );
+  } else {
+    lines.push(
+      'Prefer to investigate first: read the relevant files and check the current state before writing code.',
+    );
+  }
+  return lines.join('\n');
+}
+
 export function agentSystemPrompt(input: AgentCallInput): string {
   const { agent } = input;
   const parts: string[] = [];
@@ -195,6 +235,14 @@ export function agentSystemPrompt(input: AgentCallInput): string {
   parts.push(`Overall objective:\n${input.objective}`);
   if (input.context.trim()) parts.push(`Shared context from the run so far:\n${truncate(input.context, 12_000)}`);
   parts.push(`Your assigned task:\n${input.task}`);
+  // Agent behavior settings (persisted in Settings → Agent behavior): team
+  // rules apply to every orchestration / agent-system run, since agents
+  // always run in the context of a team; the terminal thinking loop only
+  // matters for agents that can actually run terminal commands.
+  const behavior = getStoredSettings(input.ctx.db, input.userId);
+  parts.push(teamInstructionsSection(effectiveTeamInstructions(behavior)));
+  const thinking = terminalThinkingSection(behavior.terminalThinking);
+  if (thinking && agent.tools.includes('terminal_exec')) parts.push(thinking);
   const toolLines = allowedToolLines(agent);
   if (toolLines.length > 0) {
     const exampleTool = agent.tools.includes('calculator') ? 'calculator' : agent.tools[0]!;
