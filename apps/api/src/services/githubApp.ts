@@ -51,6 +51,18 @@ interface InstallationResponse {
   app_slug?: string;
 }
 
+interface InstallationTokenResponse {
+  token: string;
+  expires_at: string;
+  permissions?: Record<string, string>;
+}
+
+interface CachedInstallationToken {
+  token: string;
+  expiresAt: number;
+  permissions: Record<string, string>;
+}
+
 interface RepoResponse {
   id: number;
   full_name: string;
@@ -111,7 +123,7 @@ function normalizeIssue(issue: IssueResponse): GitHubIssueView {
 }
 
 export class GitHubAppClient {
-  private readonly tokens = new Map<number, { token: string; expiresAt: number }>();
+  private readonly tokens = new Map<number, CachedInstallationToken>();
 
   constructor(readonly config: GitHubAppConfig) {}
 
@@ -228,19 +240,32 @@ export class GitHubAppClient {
     return match;
   }
 
-  async installationToken(installationId: number): Promise<string> {
+  async installationTokenDetails(installationId: number): Promise<{
+    token: string;
+    expiresAt: string;
+    permissions: Record<string, string>;
+  }> {
     const cached = this.tokens.get(installationId);
-    if (cached && cached.expiresAt - 60_000 > Date.now()) return cached.token;
-    const response = await this.request<{ token: string; expires_at: string }>(
+    if (cached && cached.expiresAt - 60_000 > Date.now()) {
+      return {
+        token: cached.token,
+        expiresAt: new Date(cached.expiresAt).toISOString(),
+        permissions: cached.permissions,
+      };
+    }
+    const response = await this.request<InstallationTokenResponse>(
       `/app/installations/${installationId}/access_tokens`,
       { method: 'POST', token: this.createJwt() },
     );
     const expiresAt = new Date(response.expires_at).getTime();
-    this.tokens.set(installationId, {
-      token: response.token,
-      expiresAt: Number.isFinite(expiresAt) ? expiresAt : Date.now() + 50 * 60_000,
-    });
-    return response.token;
+    const expiresAtMs = Number.isFinite(expiresAt) ? expiresAt : Date.now() + 50 * 60_000;
+    const permissions = response.permissions ?? {};
+    this.tokens.set(installationId, { token: response.token, expiresAt: expiresAtMs, permissions });
+    return { token: response.token, expiresAt: response.expires_at, permissions };
+  }
+
+  async installationToken(installationId: number): Promise<string> {
+    return (await this.installationTokenDetails(installationId)).token;
   }
 
   private async installationRequest<T>(
