@@ -248,6 +248,7 @@ export function ProviderLogo({
           borderRadius: radius,
           background: 'var(--panel-3)',
           color: 'var(--muted)',
+          boxShadow: '0 0 0 1px var(--line-soft)',
         }}
         role="img"
         aria-label={`${label} logo`}
@@ -267,6 +268,7 @@ export function ProviderLogo({
         borderRadius: radius,
         background: brand.background,
         color: brand.foreground,
+        boxShadow: '0 0 0 1px var(--line-soft)',
       }}
       role="img"
       aria-label={`${label} logo`}
