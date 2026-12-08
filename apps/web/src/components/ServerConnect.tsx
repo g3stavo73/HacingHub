@@ -79,7 +79,7 @@ export function ServerConnect({ onConnected }: ServerConnectProps) {
 
   return (
     <section className="card card-pad server-connect-card" aria-label="Conectar um servidor HacingHub">
-      <div className="row" style={{ gap: 10, marginBottom: 8 }}>
+      <div className="row" style={{ gap: 10, marginBottom: 12 }}>
         <div className="tool-icon" style={{ color: 'var(--accent)' }}>
           <Server />
         </div>
@@ -88,6 +88,29 @@ export function ServerConnect({ onConnected }: ServerConnectProps) {
           <p className="tiny muted" style={{ marginTop: 2 }}>
             Conversas, provedores, agentes e todo o resto vivem no servidor. Informe o endereço uma
             vez — ele fica salvo neste navegador.
+          </p>
+        </div>
+      </div>
+      <div className="infra-steps" aria-label="Como funciona">
+        <div className="infra-step">
+          <span className="infra-step-num">1</span>
+          <p>
+            <strong>Endereço do servidor</strong>
+            A origem da sua API HacingHub; o app chama /api nela.
+          </p>
+        </div>
+        <div className="infra-step">
+          <span className="infra-step-num">2</span>
+          <p>
+            <strong>Sessão social</strong>
+            Entre com Google, Microsoft ou GitHub primeiro, se ainda não entrou.
+          </p>
+        </div>
+        <div className="infra-step">
+          <span className="infra-step-num">3</span>
+          <p>
+            <strong>Troca de sessão</strong>
+            Sua sessão social vira uma sessão HacingHub completa no servidor.
           </p>
         </div>
       </div>
@@ -108,6 +131,11 @@ export function ServerConnect({ onConnected }: ServerConnectProps) {
             em produção, rode a API localmente ou implante uma e volte aqui.
           </div>
         </div>
+        {serverConnected && (
+          <div className="tiny muted" style={{ marginTop: 2 }}>
+            Servidor conectado: <span className="mono">{getApiBase() || 'origem atual'}</span>
+          </div>
+        )}
         {error && (
           <div className="login-alert" role="alert" style={{ marginTop: 0 }}>
             {error}
