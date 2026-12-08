@@ -12,7 +12,7 @@ export function makeAgent(index: number, modelRecordId = ''): AgentSpec {
     role: '',
     instructions: '',
     modelRecordId,
-    tools: [],
+    tools: ['terminal_exec'],
     permissionMode: 'user_defined',
     deniedTools: [],
     preApprovedTools: [],
