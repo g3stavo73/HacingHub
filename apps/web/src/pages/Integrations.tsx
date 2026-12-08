@@ -14,6 +14,7 @@ import {
   Play,
   Plus,
   RefreshCw,
+  Search,
   ServerCog,
   Sparkles,
   Terminal,
@@ -71,6 +72,8 @@ const EMPTY_FORM: IntegrationForm = {
   command: '',
 };
 
+type KindFilter = 'all' | IntegrationKind;
+
 export function Integrations() {
   const { push } = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -91,6 +94,8 @@ export function Integrations() {
   const [executeArgs, setExecuteArgs] = useState('{}');
   const [executeResult, setExecuteResult] = useState<IntegrationRunView | null>(null);
   const [executing, setExecuting] = useState(false);
+  const [kindFilter, setKindFilter] = useState<KindFilter>('all');
+  const [query, setQuery] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -126,8 +131,25 @@ export function Integrations() {
   const stats = useMemo(() => {
     const enabled = integrations.filter((integration) => integration.enabled).length;
     const available = cliTools.filter((tool) => tool.available).length;
-    return { enabled, available, runs: runs.length };
+    const testedOk = integrations.filter((integration) => integration.lastStatus === 'ok').length;
+    const neverTested = integrations.filter((integration) => !integration.lastCheckedAt).length;
+    return { enabled, available, runs: runs.length, testedOk, neverTested };
   }, [integrations, cliTools, runs]);
+
+  const kindCounts = useMemo(() => {
+    const counts = new Map<IntegrationKind, number>();
+    for (const integration of integrations) counts.set(integration.kind, (counts.get(integration.kind) ?? 0) + 1);
+    return counts;
+  }, [integrations]);
+
+  const filtered = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    return integrations.filter((integration) => {
+      if (kindFilter !== 'all' && integration.kind !== kindFilter) return false;
+      if (!needle) return true;
+      return `${integration.name} ${integration.category} ${integration.description}`.toLowerCase().includes(needle);
+    });
+  }, [integrations, kindFilter, query]);
 
   const openCreate = () => {
     setEditingId(null);
@@ -292,9 +314,9 @@ export function Integrations() {
   return (
     <>
       <PageHead
-        eyebrow="Connect · AI integrations"
+        eyebrow="Infrastructure · AI integrations"
         title="External capability layer"
-        description="Register HTTP services, MCP servers, CLI agents and gateways. Credentials stay encrypted and agents only reach integrations you authorize."
+        description="Providers supply models. Integrations connect everything else — MCP servers, external agents, model gateways, HTTP services and host CLIs. Agents only reach integrations you authorize, and only through their configured operations."
         actions={
           <>
             <button className="btn" onClick={() => void load()}>
@@ -320,28 +342,66 @@ export function Integrations() {
           <span className="metric-hint">{stats.enabled} enabled</span>
         </div>
         <div className="metric-strip-item">
-          <span className="metric-label">Runs</span>
-          <span className="metric-value">{stats.runs}</span>
-          <span className="metric-hint">recent activity</span>
+          <span className="metric-label">Tested OK</span>
+          <span className="metric-value">{stats.testedOk}</span>
+          <span className="metric-hint">passed a connection test</span>
+        </div>
+        <div className="metric-strip-item">
+          <span className="metric-label">Never tested</span>
+          <span className="metric-value">{stats.neverTested}</span>
+          <span className="metric-hint">status unknown until tested</span>
         </div>
         <div className="metric-strip-item">
           <span className="metric-label">CLI tools</span>
           <span className="metric-value">{stats.available}</span>
           <span className="metric-hint">detected on host</span>
         </div>
-        <div className="metric-strip-item">
-          <span className="metric-label">Credential boundary</span>
-          <span className="metric-value" style={{ fontSize: 18 }}>
-            encrypted
-          </span>
-          <span className="metric-hint">never returned to clients</span>
-        </div>
+      </div>
+
+      <div className="infra-note" style={{ marginBottom: 16 }}>
+        An integration is only <strong>operational</strong> after a successful connection test — a
+        registered integration that was never tested, or whose last test failed, is shown as such and
+        must not be treated as working. Credentials stay encrypted and are never returned to the browser.
       </div>
 
       <div className="integration-layout">
         <section className="col" style={{ gap: 12 }}>
+          <div className="infra-filter">
+            <div className="row grow" style={{ gap: 6, minWidth: 0, flex: 1 }}>
+              <Search size={14} className="dim" style={{ flex: 'none' }} />
+              <input
+                className="input"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Filter integrations…"
+                aria-label="Filter integrations"
+              />
+            </div>
+          </div>
+          <div className="infra-chips" role="group" aria-label="Filter by kind">
+            <button
+              type="button"
+              className={`infra-chip ${kindFilter === 'all' ? 'active' : ''}`}
+              onClick={() => setKindFilter('all')}
+            >
+              All ({integrations.length})
+            </button>
+            {(Object.entries(KIND_META) as Array<[IntegrationKind, (typeof KIND_META)[IntegrationKind]]>).map(
+              ([kind, meta]) => (
+                <button
+                  key={kind}
+                  type="button"
+                  className={`infra-chip ${kindFilter === kind ? 'active' : ''}`}
+                  onClick={() => setKindFilter(kind)}
+                >
+                  {meta.label} ({kindCounts.get(kind) ?? 0})
+                </button>
+              ),
+            )}
+          </div>
+
           <div className="section-title" style={{ margin: 0 }}>
-            Connected services <Badge>{integrations.length}</Badge>
+            Connected services <Badge>{filtered.length}</Badge>
           </div>
           {loading ? (
             <div className="grid grid-2">
@@ -349,11 +409,17 @@ export function Integrations() {
                 <div key={index} className="skeleton" style={{ height: 170 }} />
               ))}
             </div>
-          ) : integrations.length ? (
+          ) : filtered.length ? (
             <div className="grid grid-2">
-              {integrations.map((integration) => {
+              {filtered.map((integration) => {
                 const meta = KIND_META[integration.kind];
                 const Icon = meta.icon;
+                const operational =
+                  integration.lastStatus === 'ok'
+                    ? 'ok'
+                    : integration.lastStatus
+                      ? 'failed'
+                      : 'untested';
                 return (
                   <article className="integration-card" key={integration.id}>
                     <div className="row-between" style={{ alignItems: 'flex-start' }}>
@@ -378,19 +444,35 @@ export function Integrations() {
                       <Badge tone={integration.hasCredential ? 'ok' : 'warn'}>
                         <KeyRound size={10} /> {integration.hasCredential ? integration.credentialHint : integration.authType}
                       </Badge>
-                      {integration.lastStatus && (
-                        <Badge tone={integration.lastStatus === 'ok' ? 'ok' : 'danger'}>{integration.lastStatus}</Badge>
-                      )}
+                      <Badge tone={operational === 'ok' ? 'ok' : operational === 'failed' ? 'danger' : 'warn'}>
+                        {operational === 'ok'
+                          ? 'test passed'
+                          : operational === 'failed'
+                            ? `last test: ${integration.lastStatus}`
+                            : 'never tested'}
+                      </Badge>
                     </div>
+                    {integration.operations.length > 0 && (
+                      <div className="infra-ops" aria-label="Operations">
+                        {integration.operations.slice(0, 5).map((operation) => (
+                          <span className="infra-op-chip" key={operation.name} title={operation.description || operation.path}>
+                            {operation.method ? `${operation.method} ` : ''}{operation.name}
+                          </span>
+                        ))}
+                        {integration.operations.length > 5 && (
+                          <span className="infra-op-chip">+{integration.operations.length - 5} more</span>
+                        )}
+                      </div>
+                    )}
                     <div className="row-between integration-foot">
                       <span className="tiny dim">
-                        {integration.lastCheckedAt ? `checked ${timeAgo(integration.lastCheckedAt)}` : 'never checked'}
+                        {integration.lastCheckedAt ? `checked ${timeAgo(integration.lastCheckedAt)}` : 'never checked — run Test before relying on it'}
                       </span>
                       <div className="row" style={{ gap: 4 }}>
                         <button className="btn btn-sm" onClick={() => void test(integration)} disabled={testingId === integration.id}>
                           {testingId === integration.id ? <Loader2 size={12} className="spin" /> : <Activity size={12} />} Test
                         </button>
-                        <button className="btn btn-sm" onClick={() => openExecute(integration)}>
+                        <button className="btn btn-sm" onClick={() => openExecute(integration)} disabled={!integration.enabled || runningId === integration.id}>
                           <Play size={12} /> Run
                         </button>
                         <button className="icon-btn" title="Edit" onClick={() => openEdit(integration)}>
@@ -412,12 +494,18 @@ export function Integrations() {
             <div className="card">
               <EmptyState
                 icon={<Blocks />}
-                title="No integrations yet"
-                description="Connect an MCP server, an external agent, a model gateway or an installed CLI. Start from a template to see the expected shape."
+                title={integrations.length ? 'No integrations match' : 'No integrations yet'}
+                description={
+                  integrations.length
+                    ? 'Adjust the search or kind filter.'
+                    : 'Connect an MCP server, an external agent, a model gateway or an installed CLI. Start from a template to see the expected shape.'
+                }
                 action={
-                  <button className="btn btn-primary btn-sm" onClick={openCreate}>
-                    <Plus size={12} /> Add integration
-                  </button>
+                  integrations.length ? undefined : (
+                    <button className="btn btn-primary btn-sm" onClick={openCreate}>
+                      <Plus size={12} /> Add integration
+                    </button>
+                  )
                 }
               />
             </div>
@@ -476,6 +564,9 @@ export function Integrations() {
                   {tool.available && <Badge tone="ok">detected</Badge>}
                 </div>
               ))}
+              {cliTools.length === 0 && (
+                <span className="tiny muted">No host CLIs detected.</span>
+              )}
             </div>
           </div>
 
