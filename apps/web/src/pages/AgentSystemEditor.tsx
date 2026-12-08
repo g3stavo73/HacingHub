@@ -555,7 +555,71 @@ export function AgentSystemEditor() {
               </svg>
             </div>
             <div className="card-body" style={{ paddingTop: 10 }}>
-              <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+              <p className="ws-flow-summary">
+                {config.edges.length ? (
+                  <>
+                    Flow:{' '}
+                    {config.edges.map((edge, edgeIndex) => {
+                      const from = config.agents.find((agent) => agent.key === edge.from);
+                      const to = config.agents.find((agent) => agent.key === edge.to);
+                      return (
+                        <span key={`${edge.from}-${edge.to}-${edgeIndex}`}>
+                          {edgeIndex > 0 ? ' · ' : ''}
+                          <strong>{from?.name ?? edge.from}</strong>{' '}
+                          {edge.kind === 'delegate'
+                            ? 'delegates to'
+                            : edge.kind === 'review'
+                              ? 'is reviewed by'
+                              : 'informs'}{' '}
+                          <strong>{to?.name ?? edge.to}</strong>
+                        </span>
+                      );
+                    })}
+                    {'. Entry agent: '}
+                    <strong>
+                      {config.agents.find((agent) => agent.key === config.entryAgentKey)?.name ??
+                        config.entryAgentKey}
+                    </strong>
+                    .
+                  </>
+                ) : (
+                  <>
+                    No edges — agents run as independent roots. Entry agent:{' '}
+                    <strong>
+                      {config.agents.find((agent) => agent.key === config.entryAgentKey)?.name ??
+                        config.entryAgentKey}
+                    </strong>
+                    .
+                  </>
+                )}
+              </p>
+              {selectedAgent &&
+                (() => {
+                  const agent = config.agents.find((entry) => entry.key === selectedAgent);
+                  if (!agent) return null;
+                  const model = modelById.get(agent.modelRecordId);
+                  return (
+                    <div className="ws-selected-agent" style={{ marginTop: 10 }}>
+                      <ProviderLogo
+                        kind={model?.providerKind}
+                        modelId={model?.modelId}
+                        displayName={model?.displayName}
+                        size={22}
+                      />
+                      <span className="grow" style={{ minWidth: 0 }}>
+                        <span className="small truncate" style={{ display: 'block', fontWeight: 640 }}>
+                          {agent.name}
+                        </span>
+                        <span className="tiny dim truncate" style={{ display: 'block' }}>
+                          {agent.key} · {model?.displayName ?? 'no model'} · {agent.tools.length} tools ·{' '}
+                          {agent.permissionMode.replace('_', ' ')}
+                        </span>
+                      </span>
+                      <span className="tiny dim">Selected — edit below</span>
+                    </div>
+                  );
+                })()}
+              <div className="row" style={{ gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
                 <span className="tiny dim">Presets:</span>
                 <button className="btn btn-sm" onClick={() => applyPreset('centralized')}>
                   <Network size={12} /> Centralized
