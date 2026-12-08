@@ -1811,6 +1811,19 @@ textarea:focus-visible {
   height: 18px;
 }
 
+/* The label is a real element, not a bare text node, so it lays out
+ * identically next to the inline SVGs (Google/Microsoft) and the lucide
+ * icon (GitHub): it takes the remaining width and can only ellipsize,
+ * never vanish, on a narrow button. */
+.social-btn .social-btn-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+
 .login-alert {
   margin-top: 13px;
   padding: 10px 12px;
