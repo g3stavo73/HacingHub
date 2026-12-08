@@ -7,11 +7,12 @@
  * All class names are prefixed `infra-` so they cannot collide with
  * the shared design system or other agents' pages.
  *
- * Light-first identity: white panels, soft borders, subtle shadows.
- * Everything below is written against the CSS variables, never against
- * hardcoded dark colors, so the token layer can flip themes freely.
- * The terminal pane itself stays dark on purpose — it is a terminal —
- * while its surrounding chrome follows the light identity. */
+ * Pure black/white identity (0.6.0): pure white surfaces / black text in
+ * light, pure black surfaces / white text in dark. Everything below is
+ * written against the CSS variables, never against hardcoded colors, so
+ * the token layer can flip themes freely. The terminal pane itself stays
+ * dark on purpose — it is a terminal — while its surrounding chrome
+ * follows the pure theme. */
 
 /* Provider marks keep their size inside flex rows. */
 .provider-logo {
@@ -256,7 +257,7 @@
 
 .infra-settings-nav button:hover {
   color: var(--text);
-  background: var(--panel-2);
+  background: var(--wash);
 }
 
 .infra-settings-nav button.active {

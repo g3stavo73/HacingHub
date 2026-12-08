@@ -3,9 +3,10 @@
 /* Page-specific styles for Dashboard, Multi-chat, Arena,             */
 /* Orchestration and Customized. Tokens come from styles.css /         */
 /* redesign.css: --bg, --panel, --line, --text, --muted, --dim,        */
-/* --accent, --radius. Light-first content area with the mint/teal     */
-/* accent; every color below comes from a variable, never a hardcoded  */
-/* dark surface, so the token flip carries the whole page.             */
+/* --accent, --radius. Pure black/white content area (0.6.0) with the  */
+/* mint/teal accent as small highlights only; every color below comes  */
+/* from a variable, never a hardcoded dark surface, so the token flip  */
+/* carries the whole page.                                             */
 /* ------------------------------------------------------------------ */
 
 /* --- Dashboard hero (MultipleChat manner: centered, light) ---------- */
@@ -40,7 +41,7 @@
   text-align: left;
   padding: 12px;
   border-radius: 18px;
-  box-shadow: 0 1px 2px rgba(15, 27, 45, 0.05), 0 8px 28px rgba(15, 27, 45, 0.07);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05), 0 8px 28px rgba(0, 0, 0, 0.07);
 }
 
 .ws-hero-input {
@@ -201,7 +202,7 @@
 }
 
 .ws-row-link:hover {
-  background: var(--panel-2);
+  background: var(--wash);
 }
 
 .ws-row-icon {
@@ -246,7 +247,7 @@
 }
 
 .ws-model-row:hover {
-  background: var(--panel-2);
+  background: var(--wash);
 }
 
 /* --- Multi-chat: mode tabs, model pill, capability chips ------------ */
@@ -284,7 +285,7 @@
 .ws-mode-tab.active {
   background: var(--panel);
   color: var(--text);
-  box-shadow: 0 1px 3px rgba(15, 27, 45, 0.09), inset 0 0 0 1px var(--line);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.09), inset 0 0 0 1px var(--line);
 }
 
 .ws-mode-tab.active svg {
@@ -303,7 +304,7 @@
 }
 
 .composer-box {
-  box-shadow: 0 1px 2px rgba(15, 27, 45, 0.04), 0 4px 16px rgba(15, 27, 45, 0.05);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 4px 16px rgba(0, 0, 0, 0.05);
 }
 
 .msg.user .msg-content {
@@ -356,9 +357,9 @@
   align-items: flex-start;
   margin-top: 8px;
   padding: 9px 11px;
-  border: 1px solid rgba(255, 125, 143, 0.35);
+  border: 1px solid color-mix(in srgb, var(--danger) 35%, transparent);
   border-radius: var(--radius-sm);
-  background: rgba(255, 125, 143, 0.06);
+  background: color-mix(in srgb, var(--danger) 6%, transparent);
   color: var(--danger);
   font-size: 12.5px;
   line-height: 1.5;
@@ -371,7 +372,7 @@
 /* --- Arena: responsive comparison columns -------------------------- */
 
 .compare-card {
-  box-shadow: 0 1px 2px rgba(15, 27, 45, 0.04);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
 }
 
 .compare-grid[data-cols='1'] {
@@ -441,7 +442,8 @@
   flex: 1;
   height: 6px;
   border-radius: 999px;
-  background: var(--panel-3);
+  /* A pure-white track would be invisible: a hairline-strength fill. */
+  background: var(--line-soft);
   overflow: hidden;
   min-width: 80px;
 }
@@ -576,7 +578,7 @@
 }
 
 .ws-agent-head:hover {
-  background: var(--panel-2);
+  background: var(--wash);
 }
 
 .ws-agent-body {
@@ -701,7 +703,7 @@
 
 .ws-code-copy:hover {
   color: var(--text);
-  background: var(--panel-3);
+  background: var(--wash);
 }
 
 .ws-code-block pre {

@@ -1,65 +1,81 @@
-/* HacingHub 2026 workspace redesign */
+/* HacingHub 2026 workspace redesign
+ *
+ * 0.6.0 pure black/white themes: light = pure white (#ffffff) surfaces
+ * with black (#000000) text and near-black hairlines; dark = pure black
+ * (#000000) surfaces with white (#ffffff) text. Surfaces never carry a
+ * gray tint — depth comes from 1px black/white hairlines, the --wash
+ * interaction layer (black/white at low opacity) and borders only.
+ * Accents (mint default; blue/violet/amber presets) are small highlights
+ * only — links, icons, dots, selected states, solid buttons — never
+ * washed-out panel backgrounds. The Agent Terminal pane is the one
+ * deliberate exception: it stays dark (#070a0d) with light text in both
+ * themes, because it is a terminal. The sidebar is always pure black. */
 
 :root {
-  --bg: #f7f8fa;
-  --bg-soft: #eef1f5;
+  /* Pure black/white themes (0.6.0): muted/dim are the theme text color
+     at low opacity — never a gray tint. --wash is the interaction layer
+     (hover/active) at the same low opacity. */
+  --bg: #ffffff;
+  --bg-soft: #ffffff;
   --panel: #ffffff;
-  --panel-2: #f7f9fb;
-  --panel-3: #edf1f6;
-  --line: #dbe2ec;
-  --line-soft: #e7ecf2;
-  --text: #101820;
-  --muted: #526273;
-  --dim: #7c8b9a;
+  --panel-2: #ffffff;
+  --panel-3: #ffffff;
+  --line: rgba(0, 0, 0, 0.28);
+  --line-soft: rgba(0, 0, 0, 0.12);
+  --text: #000000;
+  --muted: rgba(0, 0, 0, 0.68);
+  --dim: rgba(0, 0, 0, 0.55);
   --accent: #087f63;
   --accent-strong: #066b54;
   --accent-2: #4f63c9;
   --accent-3: #9a3bb0;
-  --accent-soft: rgba(8, 127, 99, 0.09);
+  --accent-soft: rgba(8, 127, 99, 0.07);
   --accent-ink: #ffffff;
-  --accent-gradient: linear-gradient(135deg, #b9ffe4, #6cebc1 56%, #4cd9ad);
-  --accent-gradient-ink: #03231a;
-  --ok: #0d8a57;
-  --warn: #a86d0c;
-  --danger: #c43c52;
-  --blue: #1f6fd0;
-  --line-strong: #c2cedd;
+  --accent-gradient: linear-gradient(135deg, var(--accent), var(--accent-strong));
+  --accent-gradient-ink: #ffffff;
+  --ok: #0a6e45;
+  --warn: #8a5a00;
+  --danger: #b02a3e;
+  --blue: #1a5cb0;
+  --line-strong: #000000;
+  --wash: rgba(0, 0, 0, 0.05);
   --radius: 12px;
   --radius-sm: 9px;
   --radius-lg: 18px;
-  --shadow-sm: 0 2px 10px -4px rgba(15, 35, 55, 0.16);
-  --shadow: 0 18px 40px -30px rgba(15, 35, 55, 0.25);
-  --shadow-lg: 0 34px 90px -34px rgba(15, 35, 55, 0.32);
-  --focus-ring: 0 0 0 3px rgba(8, 127, 99, 0.16);
+  --shadow-sm: 0 2px 10px -4px rgba(0, 0, 0, 0.16);
+  --shadow: 0 18px 40px -30px rgba(0, 0, 0, 0.25);
+  --shadow-lg: 0 34px 90px -34px rgba(0, 0, 0, 0.32);
+  --focus-ring: 0 0 0 3px rgba(8, 127, 99, 0.2);
   --font-serif: Georgia, 'Times New Roman', serif;
   --sidebar: 248px;
   --topbar: 60px;
 }
 
 [data-theme='dark'] {
-  --bg: #07090b;
-  --bg-soft: #0b0e12;
-  --panel: #0f1318;
-  --panel-2: #131920;
-  --panel-3: #19212b;
-  --line: #232c37;
-  --line-soft: #1a222c;
-  --text: #eef3f7;
-  --muted: #9aa8b7;
-  --dim: #647383;
+  --bg: #000000;
+  --bg-soft: #000000;
+  --panel: #000000;
+  --panel-2: #000000;
+  --panel-3: #000000;
+  --line: rgba(255, 255, 255, 0.28);
+  --line-soft: rgba(255, 255, 255, 0.12);
+  --text: #ffffff;
+  --muted: rgba(255, 255, 255, 0.68);
+  --dim: rgba(255, 255, 255, 0.55);
   --accent: #7cf5c7;
   --accent-strong: #34e0a8;
   --accent-2: #9db7ff;
   --accent-3: #f0b3ff;
   --accent-soft: rgba(124, 245, 199, 0.1);
   --accent-ink: #04130e;
-  --accent-gradient: linear-gradient(135deg, #b9ffe4, #6cebc1 56%, #4cd9ad);
+  --accent-gradient: linear-gradient(135deg, var(--accent), var(--accent-strong));
   --accent-gradient-ink: #04130e;
   --ok: #4ade80;
   --warn: #f5c86b;
   --danger: #ff7d8f;
   --blue: #7cc4ff;
-  --line-strong: #2c3a4d;
+  --line-strong: #ffffff;
+  --wash: rgba(255, 255, 255, 0.08);
   --shadow-sm: 0 2px 10px -4px rgba(0, 0, 0, 0.6);
   --shadow: 0 18px 44px -28px rgba(0, 0, 0, 0.9);
   --shadow-lg: 0 34px 90px -30px rgba(0, 0, 0, 0.95);
@@ -74,14 +90,12 @@ body {
 }
 
 body::before {
-  /* Light theme: no glow, just a whisper of the accent at the top. */
-  background: radial-gradient(ellipse 70% 40% at 50% -15%, color-mix(in srgb, var(--accent) 5%, transparent), transparent 70%);
+  /* Pure themes: no ambient glow — the page is pure white / pure black. */
+  background: none;
 }
 
 [data-theme='dark'] body::before {
-  background:
-    radial-gradient(ellipse 70% 40% at 50% -15%, color-mix(in srgb, var(--accent) 7.5%, transparent), transparent 70%),
-    radial-gradient(ellipse 50% 40% at 100% 20%, rgba(157, 183, 255, 0.05), transparent 70%);
+  background: none;
 }
 
 .app-shell {
@@ -92,33 +106,36 @@ body::before {
   padding: 16px 12px;
   gap: 14px;
   /* Always dark (Arena manner): the dark token layer is scoped onto the
-     sidebar itself, so it stays deep ink in both themes. */
-  --bg: #07090b;
-  --bg-soft: #0b0e12;
-  --panel: #0f1318;
-  --panel-2: #131920;
-  --panel-3: #19212b;
-  --line: #232c37;
-  --line-soft: #1a222c;
-  --line-strong: #2c3a4d;
-  --text: #eef3f7;
-  --muted: #9aa8b7;
-  --dim: #647383;
+     sidebar itself, so it stays pure black in both themes (0.6.0). */
+  --bg: #000000;
+  --bg-soft: #000000;
+  --panel: #000000;
+  --panel-2: #000000;
+  --panel-3: #000000;
+  --line: rgba(255, 255, 255, 0.28);
+  --line-soft: rgba(255, 255, 255, 0.12);
+  --line-strong: #ffffff;
+  --text: #ffffff;
+  --muted: rgba(255, 255, 255, 0.68);
+  --dim: rgba(255, 255, 255, 0.55);
   --accent: #7cf5c7;
   --accent-strong: #34e0a8;
   --accent-2: #9db7ff;
   --accent-3: #f0b3ff;
   --accent-soft: rgba(124, 245, 199, 0.1);
   --accent-ink: #04130e;
+  --accent-gradient: linear-gradient(135deg, var(--accent), var(--accent-strong));
+  --accent-gradient-ink: #04130e;
   --ok: #4ade80;
   --warn: #f5c86b;
   --danger: #ff7d8f;
   --blue: #7cc4ff;
+  --wash: rgba(255, 255, 255, 0.08);
   --shadow-sm: 0 2px 10px -4px rgba(0, 0, 0, 0.6);
   --shadow: 0 18px 44px -28px rgba(0, 0, 0, 0.9);
   --focus-ring: 0 0 0 3px rgba(124, 245, 199, 0.14);
   color-scheme: dark;
-  background: linear-gradient(180deg, rgba(15, 19, 24, 0.98), rgba(7, 9, 11, 0.98));
+  background: #000000;
   border-right: 1px solid var(--line-soft);
   backdrop-filter: blur(20px);
 }
@@ -177,7 +194,7 @@ body::before {
 
 .workspace-switcher:hover {
   border-color: var(--line);
-  background: var(--panel-2);
+  background: var(--wash);
 }
 
 .workspace-avatar {
@@ -186,7 +203,7 @@ body::before {
   border-radius: 9px;
   display: grid;
   place-items: center;
-  background: var(--panel-3);
+  background: var(--wash);
   color: var(--accent);
   font-size: 10px;
   font-weight: 700;
@@ -235,7 +252,7 @@ body::before {
 }
 
 .nav-item:hover {
-  background: var(--panel-2);
+  background: var(--wash);
 }
 
 .nav-item.active {
@@ -266,8 +283,8 @@ body::before {
 .runtime-card {
   border: 1px solid var(--line-soft);
   border-radius: 10px;
-  /* Sidebar is always dark, so this stays the dark tint in both themes. */
-  background: rgba(19, 25, 32, 0.6);
+  /* Sidebar is always dark: a white wash on pure black. */
+  background: var(--wash);
   padding: 9px;
 }
 
@@ -297,7 +314,7 @@ body::before {
 
 .service-dot.ok .dot {
   background: var(--ok);
-  box-shadow: 0 0 7px rgba(74, 222, 128, 0.55);
+  box-shadow: 0 0 7px color-mix(in srgb, var(--ok) 55%, transparent);
 }
 
 .sidebar-user {
@@ -323,7 +340,7 @@ body::before {
 }
 
 [data-theme='dark'] .topbar {
-  background: rgba(7, 9, 11, 0.78);
+  background: rgba(0, 0, 0, 0.8);
 }
 
 .crumbs {
@@ -522,12 +539,12 @@ kbd {
 }
 
 .btn:hover {
-  border-color: #c8d3e2;
-  background: var(--panel-3);
+  border-color: var(--line-strong);
+  background: var(--wash);
 }
 
 [data-theme='dark'] .btn:hover {
-  border-color: #354250;
+  border-color: var(--line-strong);
 }
 
 .btn:active {
@@ -573,7 +590,7 @@ kbd {
 }
 
 .icon-btn:hover {
-  background: var(--panel-3);
+  background: var(--wash);
   color: var(--text);
 }
 
@@ -793,7 +810,7 @@ kbd {
 }
 
 .palette-item.active {
-  background: var(--panel-2);
+  background: var(--wash);
   box-shadow: inset 0 0 0 1px var(--line-soft);
 }
 
@@ -883,7 +900,7 @@ kbd {
 .experience-card:hover {
   transform: translateY(-2px);
   border-color: var(--line);
-  background: var(--panel-2);
+  background: var(--wash);
 }
 
 .experience-top {
@@ -950,7 +967,7 @@ kbd {
 
 .capability-row:hover,
 .recent-row:hover {
-  background: var(--panel-2);
+  background: var(--wash);
 }
 
 .capability-icon,
@@ -1002,7 +1019,7 @@ kbd {
 
 .integration-card:hover {
   border-color: var(--line);
-  background: var(--panel-2);
+  background: var(--wash);
 }
 
 .integration-icon {
@@ -1049,7 +1066,7 @@ kbd {
 
 .cli-status.ok {
   background: var(--ok);
-  box-shadow: 0 0 7px rgba(74, 222, 128, 0.5);
+  box-shadow: 0 0 7px color-mix(in srgb, var(--ok) 50%, transparent);
 }
 
 .template-row {
@@ -1102,6 +1119,11 @@ kbd {
 }
 
 /* Terminal ---------------------------------------------------------- */
+/* EXCEPTION (0.6.0): the terminal pane is deliberately dark (#070a0d
+   with light text) in BOTH themes — it is a terminal, not a page
+   surface. Its hardcoded dark colors below are intentional; do not
+   "fix" them to the pure-theme tokens. The chrome around it (sessions
+   list, cards) follows the pure theme. */
 
 .terminal-layout {
   display: grid;
@@ -1137,7 +1159,7 @@ kbd {
 }
 
 .session-item:hover {
-  background: var(--panel-2);
+  background: var(--wash);
 }
 
 .session-item.active {
@@ -1174,6 +1196,11 @@ kbd {
   border: 1px solid var(--line);
   border-radius: var(--radius);
   overflow: hidden;
+  /* Deliberately dark in both themes (see Terminal note above): the
+     accent inside the pane stays the light dark-theme mint, or the
+     prompt / running indicator would be unreadable in light theme. */
+  --accent: #7cf5c7;
+  --accent-strong: #34e0a8;
   background: #070a0d;
 }
 
@@ -1262,11 +1289,11 @@ kbd {
   font-size: 9px;
   padding: 1px 5px;
   border-radius: 3px;
-  background: rgba(74, 222, 128, 0.1);
+  background: color-mix(in srgb, var(--ok) 10%, transparent);
 }
 
 .terminal-exit.ok { color: #4ade80; }
-.terminal-exit.bad { color: #ff7d8f; background: rgba(255, 125, 143, 0.1); }
+.terminal-exit.bad { color: #ff7d8f; background: color-mix(in srgb, var(--danger) 10%, transparent); }
 
 .terminal-stdout,
 .terminal-stderr {
@@ -1583,12 +1610,12 @@ summary:focus-visible,
 }
 
 .input-error {
-  border-color: rgba(255, 125, 143, 0.55);
+  border-color: color-mix(in srgb, var(--danger) 55%, transparent);
 }
 
 .input-error:focus {
   border-color: var(--danger);
-  box-shadow: 0 0 0 3px rgba(255, 125, 143, 0.12);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 12%, transparent);
 }
 
 .input-error-text {
@@ -1612,7 +1639,7 @@ summary:focus-visible,
   padding: 4px 8px;
   border-radius: 6px;
   border: 1px solid var(--line);
-  background: var(--panel-3);
+  background: var(--wash);
   color: var(--text);
   font-size: 10.5px;
   font-weight: 550;
@@ -1723,7 +1750,7 @@ summary:focus-visible,
 }
 
 .menu-item:hover {
-  background: var(--panel-2);
+  background: var(--wash);
 }
 
 .menu-item svg {
@@ -1820,7 +1847,7 @@ summary:focus-visible,
 }
 
 .sidebar-user-link:hover {
-  background: var(--panel-2);
+  background: var(--wash);
 }
 
 .sidebar-user {
@@ -1963,11 +1990,11 @@ summary:focus-visible,
 }
 
 .palette-item:hover {
-  background: var(--panel-2);
+  background: var(--wash);
 }
 
 .palette-item.active {
-  background: var(--panel-2);
+  background: var(--wash);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent);
 }
 
@@ -1995,7 +2022,7 @@ summary:focus-visible,
 /* Keyboard shortcuts polish ---------------------------------------- */
 
 .shortcut-row:hover {
-  background: var(--panel-2);
+  background: var(--wash);
   border-radius: 6px;
   padding-left: 6px;
   padding-right: 6px;
@@ -2015,17 +2042,12 @@ summary:focus-visible,
 }
 
 .login-art {
-  background:
-    radial-gradient(circle at 20% 15%, color-mix(in srgb, var(--accent) 8%, transparent), transparent 42%),
-    radial-gradient(circle at 85% 85%, rgba(79, 99, 201, 0.08), transparent 45%),
-    var(--bg-soft);
+  /* Pure themes: plain surface, no accent wash. */
+  background: var(--bg-soft);
 }
 
 [data-theme='dark'] .login-art {
-  background:
-    radial-gradient(circle at 20% 15%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 42%),
-    radial-gradient(circle at 85% 85%, rgba(157, 183, 255, 0.12), transparent 45%),
-    var(--bg-soft);
+  background: var(--bg-soft);
 }
 
 .login-card {
@@ -2066,7 +2088,7 @@ summary:focus-visible,
 
 .social-btn:hover:not(:disabled) {
   border-color: var(--line-strong);
-  background: var(--panel-3);
+  background: var(--wash);
 }
 
 .social-btn:disabled {
@@ -2074,11 +2096,11 @@ summary:focus-visible,
 }
 
 .login-feature {
-  background: rgba(255, 255, 255, 0.6);
+  background: var(--panel);
 }
 
 [data-theme='dark'] .login-feature {
-  background: rgba(15, 19, 24, 0.45);
+  background: rgba(255, 255, 255, 0.05);
 }
 
 .login-alert {
@@ -2116,19 +2138,19 @@ summary:focus-visible,
 :root[data-accent='blue'] {
   --accent: #1f6fd0;
   --accent-strong: #175cb2;
-  --accent-soft: rgba(31, 111, 208, 0.09);
+  --accent-soft: rgba(31, 111, 208, 0.07);
   --accent-ink: #ffffff;
-  --accent-gradient: linear-gradient(135deg, #c2dbff, #8ab8f8 56%, #5b97ec);
-  --accent-gradient-ink: #06182e;
+  --accent-gradient: linear-gradient(135deg, var(--accent), var(--accent-strong));
+  --accent-gradient-ink: #ffffff;
   --focus-ring: 0 0 0 3px rgba(31, 111, 208, 0.16);
 }
 
 [data-theme='dark'][data-accent='blue'] {
   --accent: #7cc4ff;
   --accent-strong: #5ea9f2;
-  --accent-soft: rgba(124, 196, 255, 0.12);
+  --accent-soft: rgba(124, 196, 255, 0.1);
   --accent-ink: #06182e;
-  --accent-gradient: linear-gradient(135deg, #bcd9ff, #7fb3f5 56%, #4a90e8);
+  --accent-gradient: linear-gradient(135deg, var(--accent), var(--accent-strong));
   --accent-gradient-ink: #06182e;
   --focus-ring: 0 0 0 3px rgba(124, 196, 255, 0.16);
 }
@@ -2136,19 +2158,19 @@ summary:focus-visible,
 :root[data-accent='violet'] {
   --accent: #6d4fc9;
   --accent-strong: #5a3fb0;
-  --accent-soft: rgba(109, 79, 201, 0.09);
+  --accent-soft: rgba(109, 79, 201, 0.07);
   --accent-ink: #ffffff;
-  --accent-gradient: linear-gradient(135deg, #ddd0ff, #b49af5 56%, #8f6fe8);
-  --accent-gradient-ink: #170b33;
+  --accent-gradient: linear-gradient(135deg, var(--accent), var(--accent-strong));
+  --accent-gradient-ink: #ffffff;
   --focus-ring: 0 0 0 3px rgba(109, 79, 201, 0.16);
 }
 
 [data-theme='dark'][data-accent='violet'] {
   --accent: #c0a8ff;
   --accent-strong: #a586f5;
-  --accent-soft: rgba(192, 168, 255, 0.12);
+  --accent-soft: rgba(192, 168, 255, 0.1);
   --accent-ink: #170b33;
-  --accent-gradient: linear-gradient(135deg, #d5c6ff, #b39af7 56%, #8f6fe8);
+  --accent-gradient: linear-gradient(135deg, var(--accent), var(--accent-strong));
   --accent-gradient-ink: #170b33;
   --focus-ring: 0 0 0 3px rgba(192, 168, 255, 0.16);
 }
@@ -2156,19 +2178,19 @@ summary:focus-visible,
 :root[data-accent='amber'] {
   --accent: #9a6200;
   --accent-strong: #7d4f00;
-  --accent-soft: rgba(154, 98, 0, 0.09);
+  --accent-soft: rgba(154, 98, 0, 0.07);
   --accent-ink: #ffffff;
-  --accent-gradient: linear-gradient(135deg, #ffe1a8, #f5c86b 56%, #e8a93c);
-  --accent-gradient-ink: #2a1c00;
+  --accent-gradient: linear-gradient(135deg, var(--accent), var(--accent-strong));
+  --accent-gradient-ink: #ffffff;
   --focus-ring: 0 0 0 3px rgba(154, 98, 0, 0.16);
 }
 
 [data-theme='dark'][data-accent='amber'] {
   --accent: #f5c86b;
   --accent-strong: #e8b34c;
-  --accent-soft: rgba(245, 200, 107, 0.12);
+  --accent-soft: rgba(245, 200, 107, 0.1);
   --accent-ink: #2a1c00;
-  --accent-gradient: linear-gradient(135deg, #ffe1a8, #f5c86b 56%, #e8a93c);
+  --accent-gradient: linear-gradient(135deg, var(--accent), var(--accent-strong));
   --accent-gradient-ink: #2a1c00;
   --focus-ring: 0 0 0 3px rgba(245, 200, 107, 0.16);
 }
@@ -2178,9 +2200,9 @@ summary:focus-visible,
 [data-accent='blue'] .sidebar {
   --accent: #7cc4ff;
   --accent-strong: #5ea9f2;
-  --accent-soft: rgba(124, 196, 255, 0.12);
+  --accent-soft: rgba(124, 196, 255, 0.1);
   --accent-ink: #06182e;
-  --accent-gradient: linear-gradient(135deg, #bcd9ff, #7fb3f5 56%, #4a90e8);
+  --accent-gradient: linear-gradient(135deg, var(--accent), var(--accent-strong));
   --accent-gradient-ink: #06182e;
   --focus-ring: 0 0 0 3px rgba(124, 196, 255, 0.16);
 }
@@ -2188,9 +2210,9 @@ summary:focus-visible,
 [data-accent='violet'] .sidebar {
   --accent: #c0a8ff;
   --accent-strong: #a586f5;
-  --accent-soft: rgba(192, 168, 255, 0.12);
+  --accent-soft: rgba(192, 168, 255, 0.1);
   --accent-ink: #170b33;
-  --accent-gradient: linear-gradient(135deg, #d5c6ff, #b39af7 56%, #8f6fe8);
+  --accent-gradient: linear-gradient(135deg, var(--accent), var(--accent-strong));
   --accent-gradient-ink: #170b33;
   --focus-ring: 0 0 0 3px rgba(192, 168, 255, 0.16);
 }
@@ -2198,9 +2220,9 @@ summary:focus-visible,
 [data-accent='amber'] .sidebar {
   --accent: #f5c86b;
   --accent-strong: #e8b34c;
-  --accent-soft: rgba(245, 200, 107, 0.12);
+  --accent-soft: rgba(245, 200, 107, 0.1);
   --accent-ink: #2a1c00;
-  --accent-gradient: linear-gradient(135deg, #ffe1a8, #f5c86b 56%, #e8a93c);
+  --accent-gradient: linear-gradient(135deg, var(--accent), var(--accent-strong));
   --accent-gradient-ink: #2a1c00;
   --focus-ring: 0 0 0 3px rgba(245, 200, 107, 0.16);
 }
@@ -2226,7 +2248,7 @@ summary:focus-visible,
 }
 
 .theme-toggle:hover {
-  background: var(--panel-2);
+  background: var(--wash);
   border-color: var(--line);
 }
 
