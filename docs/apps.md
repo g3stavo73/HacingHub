@@ -58,6 +58,8 @@ node scripts/assemble-pages.mjs
 
 Standalone builds use hash routing and show a server field on the sign-in screen. The Pages workflow builds the same client, copies the landing page from `docs/pages`, and force-pushes the result to the `gh-pages` branch. Repository Pages serves that branch at https://g3stavo73.github.io/HacingHub/.
 
+With no server connected, the static client is still usable: the dashboard hero composer runs a labeled in-browser demo (canned replies, `localStorage` only, no model). Real models, providers, agents and the terminal need a server origin — that is what the sign-in screen's server field is for. The landing page offers a Download menu (HacingHub Cloud in the browser, the desktop/Android apps, or clone via terminal) and a hamburger nav on mobile.
+
 Set `VITE_BASE` to override the asset base. For a custom domain, use `VITE_BASE=/app/` when building the Pages client. The branch deployment needs only `contents: write`; enabling Pages itself is a one-time repository setting.
 
 ## Connecting a remote client

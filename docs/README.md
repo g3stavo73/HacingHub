@@ -10,6 +10,9 @@ Start with the root [README](../README.md) for the product overview and quick st
 | [Packaged applications](apps.md) | Desktop, Android, standalone web and GitHub Pages builds |
 | [Providers](providers.md) | Provider setup, connection methods and request/response normalization |
 | [Integrations](integrations.md) | HTTP, MCP, CLI, agent and gateway integrations |
+| [Agent behavior](agent-behavior.md) | Team instructions and the terminal thinking loop (settings + system prompt) |
+| [Conversation storage](conversation-storage.md) | Per-conversation SQL context stores, 1M-token limit and rollover |
+| [Agent IDE](ide.md) | In-app code editor for agents, workspace scoping and approval rules |
 | [Agent terminal](terminal.md) | Command execution boundaries, limits and API |
 | [CLI](cli.md) | `hacinghub` command reference, configuration and scripting |
 | [GitHub App](github-app.md) | Installation-token access, API routes, agent tools and setup |

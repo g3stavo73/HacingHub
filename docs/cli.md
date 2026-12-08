@@ -110,6 +110,8 @@ hacinghub chat export <id> --format markdown --out thread.md
 
 `chat send` streams by default and prints each delta. `--no-stream` waits for the complete message. `--file` reads the prompt from a file, and `--system-file` reads a system prompt; neither can be combined with the inline form. Without `--conversation`, the most recent conversation is continued; `--new` or `--title` creates a new thread. `chat export` writes the platform JSON envelope by default; `--format markdown` writes a readable transcript.
 
+Chat turns sent through the CLI are mirrored into the conversation's per-conversation context store exactly like web chats (best-effort; see [conversation-storage.md](conversation-storage.md)). There is no CLI command to read or append to a context store directly, and no CLI for the IDE — both are web-only in 0.6.0.
+
 ### Comparison
 
 ```bash

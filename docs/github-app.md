@@ -29,9 +29,9 @@ The implementation is complete and tested against a local GitHub API stub that v
 
 The app is private, so its settings page requires a signed-in GitHub account with access. The private key cannot be discovered from the public page; copy it from **Settings → Developer settings → GitHub Apps → HacingHub** or from the app's own settings page. Confirm the app id there as well.
 
-## The GitHub App card (AI Integrations page)
+## The GitHub App card (Agent Tools → Integrations)
 
-The App has its own card at the top of the **AI Integrations** page in the web client, separate from the user-created integrations below it. The card shows:
+The App has its own card at the top of the **Agent Tools → Integrations** section in the web client (`/tools?section=integrations`), separate from the user-created integrations below it. The card shows:
 
 - a status badge — `configured` or `not configured` (or `no server connected` when the static Pages client has no server);
 - the slug, App ID and whether writes are enabled;
@@ -71,7 +71,7 @@ hacinghub github installations
 hacinghub github repos
 ```
 
-Or open the AI Integrations page in the web client and use **Test connection** on the GitHub App card.
+Or open Agent Tools → Integrations in the web client and use **Test connection** on the GitHub App card.
 
 If `installationId` is omitted, the client lists installations through the app JWT and selects the one matching the repository owner. Set `HACINGHUB_GITHUB_APP_INSTALLATION_ID` to pin a single installation.
 

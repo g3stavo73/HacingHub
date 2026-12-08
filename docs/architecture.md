@@ -74,6 +74,8 @@ Request flow:
 
 Tables: `users`, `api_keys`, `settings`, `providers`, `models`, `conversations`, `messages`, `comparisons`, `comparison_responses`, `orchestration_runs`, `orchestration_tasks`, `orchestration_messages`, `orchestration_events`, `agent_systems`, `agent_system_runs`, `agent_steps`, `agent_run_messages`, `tool_invocations`, `approvals`, `usage_records`, `audit_log`.
 
+Conversation context lives outside the main database: each conversation has its own SQLite store file(s) under `<dataDir>/conversations/<userId>/<conversationId>/` (`context-0001.sqlite`, …), 1,000,000 estimated tokens per file with automatic rollover. See [conversation-storage.md](conversation-storage.md).
+
 Migrations are an ordered array in `apps/api/src/db/migrate.ts`; each entry runs inside a transaction and records its version in `_migrations`. Never edit an applied entry. The connection enables WAL, foreign keys and a busy timeout.
 
 JSON is stored as text for provider config, agent graphs, usage and event payloads. That keeps graphs and provider options extensible without schema churn. SQL still owns the fields used for filtering and ownership.
@@ -91,7 +93,7 @@ The API decides which adapter to build from the provider `kind`. An `external` p
 
 ## Chat
 
-`POST /conversations/:id/messages` performs a complete turn. `POST /conversations/:id/messages/stream` writes SSE events (`user`, `delta`, `usage`, `done`, `error`). The thread stores its model, system prompt and parameters. Continuation resends the persisted history. Auto-title uses a clipped prompt after the first exchange.
+`POST /conversations/:id/messages` performs a complete turn. `POST /conversations/:id/messages/stream` writes SSE events (`user`, `delta`, `usage`, `done`, `error`). The thread stores its model, system prompt and parameters. Continuation resends the persisted history. Auto-title uses a clipped prompt after the first exchange. Chat turns are mirrored best-effort into the conversation's per-conversation context store (user message up front, assistant reply on completion; system prompts are never written there) — see [conversation-storage.md](conversation-storage.md).
 
 ## Comparison
 
@@ -107,7 +109,7 @@ Strategies:
 - `collaborative`: agents share a transcript.
 - `review`: producers draft and a reviewer validates.
 
-The engine creates tasks, emits events, records messages, enforces `maxSteps`, token budget, timeout, tool-call budget and retries, and supports cancellation. Runs execute in the API process and are addressed by `/orchestrations/:id`.
+The engine creates tasks, emits events, records messages, enforces `maxSteps`, token budget, timeout, tool-call budget and retries, and supports cancellation. Runs execute in the API process and are addressed by `/orchestrations/:id`. Every run's system prompt carries the user's agent behavior settings — team instructions and, for agents with `terminal_exec`, the terminal thinking loop — injected by `agentSystemPrompt`; see [agent-behavior.md](agent-behavior.md). These are prompt instructions, not runtime enforcement.
 
 ## Custom systems
 
@@ -149,7 +151,7 @@ Direct console invocations are user-authorized and use the full built-in catalog
 The current surface adds two capability layers without splitting the domain API:
 
 - **AI integrations** (`integrations`, `integration_runs`) connect HTTP services, MCP servers, external agents, model gateways and installed CLIs. Each integration belongs to a user, stores encrypted credentials, and exposes named operations. `integration_call` is a high-sensitivity tool that executes one configured operation and records the run.
-- **Agent terminal** (`terminal_sessions`, `terminal_commands`) provides a real restricted subprocess per user workspace. It is shared by the Terminal page, the `terminal_exec` tool and CLI integrations. Execution uses a minimal environment, wall-clock timeout, `prlimit` resource limits on Linux, output caps and a command denylist.
+- **Agent terminal** (`terminal_sessions`, `terminal_commands`) provides a real restricted subprocess per user workspace. It is shared by the Terminal page (under the **More** menu), the `terminal_exec` tool and CLI integrations, and by the IDE (`/ide`), which edits the same workspace in the browser. Execution uses a minimal environment, wall-clock timeout, `prlimit` resource limits on Linux, output caps and a command denylist.
 
 Both layers reuse the existing ownership, audit, approval and tool-policy boundaries. They are not separate services. The provider gateway still handles `external` adapters; direct `huggingface`, `ollama` and `compatible` providers use the OpenAI-compatible adapter inside the API.
 

@@ -49,11 +49,14 @@ hacinghub.db          SQLite database (WAL)
 hacinghub.db-wal      write-ahead log while running
 secrets.json          development-generated secrets (0600)
 workspace/<userId>/   per-user files, terminal sessions and command artifacts
+conversations/<userId>/<conversationId>/context-NNNN.sqlite
+                      per-conversation context stores (WAL), one file per
+                      1,000,000 estimated tokens; see docs/conversation-storage.md
 ```
 
-The workspace is shared by file tools, the terminal and CLI integrations. Back it up with the database when terminal output or generated files matter. Integration credentials live encrypted in the database, not in the workspace.
+The workspace is shared by file tools, the terminal, the IDE and CLI integrations. Back it up with the database when terminal output or generated files matter. Integration credentials live encrypted in the database, not in the workspace.
 
-Back up with SQLite's online backup or by stopping the API and copying the database plus WAL/SHM. Do not copy only the main file while a writer is active. Test restore into a separate data directory before relying on it.
+Back up with SQLite's online backup or by stopping the API and copying the database plus WAL/SHM — and the `conversations/` directory with it, since context stores are separate files. Do not copy only the main file while a writer is active. Test restore into a separate data directory before relying on it.
 
 Retention is a settings value in the UI. The current implementation stores it but does not run a deletion job; implement a scheduled prune before claiming automatic retention. Terminal command history and integration runs grow with use; prune them together with conversations if storage matters.
 
@@ -80,7 +83,7 @@ For horizontal scale, move runs to a queue and workers, replace SQLite with Post
 5. If runs are stuck, inspect `orchestration_events` / `agent_run_messages`; cancel and re-run after fixing the cause.
 6. If terminal commands fail, check `HACINGHUB_TERMINAL_ENABLED`, the shell path, `prlimit` availability and the command status (`denied`, `timeout`, `failed`). The command history keeps the reason.
 7. If integrations fail, run the integration test route, inspect the recorded run, and verify the base URL, operation name and credential state. MCP servers must answer `initialize`.
-8. If disk is full, check SQLite WAL growth, workspace files and logs.
+8. If disk is full, check SQLite WAL growth, workspace files, per-conversation context stores under `conversations/` and logs.
 
 ## Logging
 
