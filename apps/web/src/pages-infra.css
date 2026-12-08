@@ -606,6 +606,41 @@
   color: var(--warn);
 }
 
+/* Default no-key providers: the demo tag and the Ollama status note. */
+.infra-default-note {
+  margin-top: 10px;
+}
+
+.infra-demo-note {
+  border-style: solid;
+  border-color: var(--accent);
+}
+
+.infra-ollama-note {
+  border-style: solid;
+}
+
+.infra-default-tag {
+  line-height: 1.5;
+}
+
+.infra-pull-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.infra-pull-cmd {
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 11px;
+  background: var(--bg-soft);
+  border: 1px solid var(--line-soft);
+  border-radius: 4px;
+  padding: 2px 6px;
+  white-space: nowrap;
+}
+
 /* Expandable sections: model lists, connection details, advanced fields. */
 .infra-details {
   border: 1px solid var(--line-soft);
