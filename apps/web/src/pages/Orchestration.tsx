@@ -280,6 +280,15 @@ export function Orchestration() {
   };
 
   const completedTasks = active?.tasks.filter((task) => task.status === 'succeeded').length ?? 0;
+  const runningTasks = active?.tasks.filter((task) => task.status === 'running').length ?? 0;
+
+  const agentTaskStatus = (agentKey: string): 'done' | 'running' | 'failed' | 'idle' => {
+    const tasks = active?.tasks.filter((task) => task.agentKey === agentKey) ?? [];
+    if (tasks.some((task) => task.status === 'running')) return 'running';
+    if (tasks.some((task) => task.status === 'failed')) return 'failed';
+    if (tasks.length > 0 && tasks.every((task) => task.status === 'succeeded')) return 'done';
+    return 'idle';
+  };
 
   return (
     <>
@@ -545,6 +554,59 @@ export function Orchestration() {
                       );
                     })}
                   </div>
+                  <div className="ws-progress" style={{ marginTop: 12 }}>
+                    <span className="tiny dim" style={{ whiteSpace: 'nowrap' }}>
+                      {completedTasks}/{active.tasks.length} tasks
+                      {runningTasks > 0 ? ` · ${runningTasks} running` : ''}
+                    </span>
+                    <div
+                      className="ws-progress-track"
+                      role="progressbar"
+                      aria-valuenow={active.tasks.length ? Math.round((completedTasks / active.tasks.length) * 100) : 0}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                    >
+                      <div
+                        className="ws-progress-fill"
+                        style={{
+                          width: active.tasks.length ? `${(completedTasks / active.tasks.length) * 100}%` : '0%',
+                        }}
+                      />
+                    </div>
+                  </div>
+                  <div className="ws-flow" style={{ marginTop: 12 }} aria-label="Execution flow">
+                    {active.agents.map((agent, index) => {
+                      const status = agentTaskStatus(agent.key);
+                      const isCoordinator = active.strategy === 'coordinator' && index === 0;
+                      return (
+                        <span key={agent.key} style={{ display: 'flex', alignItems: 'center' }}>
+                          {index > 0 && active.strategy === 'sequential' && (
+                            <span className="ws-flow-arrow">
+                              <ArrowRight size={13} />
+                            </span>
+                          )}
+                          <span
+                            className={`ws-flow-step ${status === 'running' ? 'is-running' : status === 'done' ? 'is-done' : status === 'failed' ? 'is-failed' : ''}`}
+                          >
+                            <span className="dot" />
+                            <span className="truncate">{agent.name}</span>
+                            {isCoordinator && <span className="ws-flow-role">Coordinator</span>}
+                            {active.strategy === 'parallel' && <span className="tiny dim">parallel</span>}
+                          </span>
+                        </span>
+                      );
+                    })}
+                    {active.strategy === 'collaborative' && (
+                      <span className="tiny dim" style={{ alignSelf: 'center', marginLeft: 8 }}>
+                        Agents share one discussion transcript
+                      </span>
+                    )}
+                    {active.strategy === 'review' && (
+                      <span className="tiny dim" style={{ alignSelf: 'center', marginLeft: 8 }}>
+                        Producers draft, the reviewer validates
+                      </span>
+                    )}
+                  </div>
                   {active.result ? (
                     <>
                       <div className="section-title">
@@ -636,6 +698,7 @@ export function Orchestration() {
                                     <div className="tl-title truncate">{task.title}</div>
                                     <div className="tiny dim">
                                       {task.agentName} ({task.agentKey}) · attempt {task.attempts || 1}
+                                      {task.usage ? ` · ${formatNumber(task.usage.totalTokens)} tokens` : ''}
                                     </div>
                                   </div>
                                 </div>
