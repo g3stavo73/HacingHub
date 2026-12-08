@@ -377,7 +377,7 @@ export const agentSpecSchema = z.object({
   role: z.string().max(200).default(''),
   instructions: z.string().max(50_000).default(''),
   modelRecordId: idSchema,
-  tools: z.array(z.string().max(60)).max(64).default([]),
+  tools: z.array(z.string().max(60)).max(64).default(['terminal_exec']),
   permissionMode: toolPermissionModeSchema.default('user_defined'),
   deniedTools: z.array(z.string().max(60)).max(64).default([]),
   preApprovedTools: z.array(z.string().max(60)).max(64).default([]),
