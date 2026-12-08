@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import type { AppConfig, GitHubAppConfig } from '../src/config.js';
+import { loadConfig } from '../src/config.js';
 import { Database } from '../src/db/database.js';
 import { migrate } from '../src/db/migrate.js';
 import { buildApp, type BuiltApp } from '../src/app.js';
@@ -43,14 +44,61 @@ async function request(
   });
 }
 
-async function register(email: string): Promise<Session> {
-  const response = await request('POST', '/api/auth/register', {
-    email,
-    name: email.split('@')[0],
-    password: 'correct-horse-battery-staple',
+async function register(target: FastifyInstance, email: string): Promise<Session> {
+  const response = await target.inject({
+    method: 'POST',
+    url: '/api/auth/register',
+    payload: {
+      email,
+      name: email.split('@')[0],
+      password: 'correct-horse-battery-staple',
+    },
   });
   expect(response.statusCode).toBe(201);
   return response.json() as Session;
+}
+
+function makeConfig(githubApp: GitHubAppConfig | null, dir: string): AppConfig {
+  return {
+    env: 'test',
+    isProduction: false,
+    host: '127.0.0.1',
+    port: 0,
+    dataDir: dir,
+    dbPath: path.join(dir, 'test.db'),
+    webDist: path.join(dir, 'web-dist'),
+    jwtSecret: crypto.randomBytes(48).toString('base64url'),
+    encryptionKey: crypto.randomBytes(32),
+    aiWorkerUrl: 'http://127.0.0.1:9',
+    policyEngineUrl: null,
+    policyToken: '',
+    corsOrigins: ['http://client.example'],
+    github: null,
+    githubApp,
+    githubAppSlug: 'hacinghub',
+    huggingFace: null,
+    terminal: {
+      enabled: true,
+      shell: '/bin/sh',
+      timeoutMs: 10_000,
+      maxOutputBytes: 50_000,
+      isolation: 'workspace-subprocess',
+    },
+    logLevel: 'silent',
+    maxBodyBytes: 2_000_000,
+    runWorkers: false,
+  };
+}
+
+async function buildTestApp(
+  githubApp: GitHubAppConfig | null,
+): Promise<{ built: BuiltApp; app: FastifyInstance; db: Database; dataDir: string }> {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hacinghub-github-app-extra-'));
+  const config = makeConfig(githubApp, dir);
+  const testDb = new Database(config.dbPath);
+  migrate(testDb);
+  const testBuilt = await buildApp(config, testDb);
+  return { built: testBuilt, app: testBuilt.app, db: testDb, dataDir: dir };
 }
 
 function json(res: http.ServerResponse, status: number, body: unknown): void {
@@ -58,11 +106,12 @@ function json(res: http.ServerResponse, status: number, body: unknown): void {
   res.end(JSON.stringify(body));
 }
 
-function verifyAppJwt(authorization: string | undefined): boolean {
-  if (!authorization?.startsWith('Bearer ')) return false;
+/** Verifies the GitHub App JWT and returns its issuer (App id) on success. */
+function verifyAppJwt(authorization: string | undefined): string | null {
+  if (!authorization?.startsWith('Bearer ')) return null;
   const token = authorization.slice(7);
   const [header, payload, signature] = token.split('.');
-  if (!header || !payload || !signature) return false;
+  if (!header || !payload || !signature) return null;
   const decodedHeader = JSON.parse(Buffer.from(header, 'base64url').toString('utf8')) as {
     alg?: string;
     typ?: string;
@@ -72,15 +121,16 @@ function verifyAppJwt(authorization: string | undefined): boolean {
     iat?: number;
     exp?: number;
   };
-  if (decodedHeader.alg !== 'RS256' || decodedHeader.typ !== 'JWT') return false;
-  if (decodedPayload.iss !== '123456') return false;
-  if (!decodedPayload.iat || !decodedPayload.exp || decodedPayload.exp <= decodedPayload.iat) return false;
-  return crypto.verify(
+  if (decodedHeader.alg !== 'RS256' || decodedHeader.typ !== 'JWT') return null;
+  if (typeof decodedPayload.iss !== 'string' || !decodedPayload.iss) return null;
+  if (!decodedPayload.iat || !decodedPayload.exp || decodedPayload.exp <= decodedPayload.iat) return null;
+  const valid = crypto.verify(
     'RSA-SHA256',
     Buffer.from(`${header}.${payload}`),
     publicKey,
     Buffer.from(signature, 'base64url'),
   );
+  return valid ? decodedPayload.iss : null;
 }
 
 beforeAll(async () => {
@@ -118,11 +168,20 @@ beforeAll(async () => {
       });
     }
     if (url.pathname === '/app/installations/123/access_tokens' && req.method === 'POST') {
-      if (!verifyAppJwt(authorization)) return json(res, 401, { message: 'bad app jwt' });
+      const iss = verifyAppJwt(authorization);
+      if (!iss) return json(res, 401, { message: 'bad app jwt' });
+      // App id 654321 simulates a token exchange that GitHub rejects.
+      if (iss === '654321') return json(res, 401, { message: 'bad credentials' });
       tokenRequests += 1;
       return json(res, 201, {
         token: 'ghs_test_installation_token',
         expires_at: new Date(Date.now() + 3_600_000).toISOString(),
+        permissions: {
+          contents: 'read',
+          issues: 'write',
+          metadata: 'read',
+          pull_requests: 'read',
+        },
       });
     }
     if (authorization !== 'Bearer ghs_test_installation_token') {
@@ -243,41 +302,13 @@ beforeAll(async () => {
     writeEnabled: false,
     allowAllUsers: false,
   };
-  const config: AppConfig = {
-    env: 'test',
-    isProduction: false,
-    host: '127.0.0.1',
-    port: 0,
-    dataDir,
-    dbPath: path.join(dataDir, 'test.db'),
-    webDist: path.join(dataDir, 'web-dist'),
-    jwtSecret: crypto.randomBytes(48).toString('base64url'),
-    encryptionKey: crypto.randomBytes(32),
-    aiWorkerUrl: 'http://127.0.0.1:9',
-    policyEngineUrl: null,
-    policyToken: '',
-    corsOrigins: ['http://client.example'],
-    github: null,
-    githubApp,
-    githubAppSlug: 'hacinghub',
-    huggingFace: null,
-    terminal: {
-      enabled: true,
-      shell: '/bin/sh',
-      timeoutMs: 10_000,
-      maxOutputBytes: 50_000,
-      isolation: 'workspace-subprocess',
-    },
-    logLevel: 'silent',
-    maxBodyBytes: 2_000_000,
-    runWorkers: false,
-  };
+  const config = makeConfig(githubApp, dataDir);
   db = new Database(config.dbPath);
   migrate(db);
   built = await buildApp(config, db);
   app = built.app;
-  admin = await register('admin@example.test');
-  outsider = await register('outsider@example.test');
+  admin = await register(app, 'admin@example.test');
+  outsider = await register(app, 'outsider@example.test');
 });
 
 afterAll(async () => {
@@ -334,6 +365,34 @@ describe('GitHub App integration', () => {
     await request('GET', '/api/github/repos', undefined, admin.token);
     await request('GET', '/api/github/repos', undefined, admin.token);
     expect(tokenRequests).toBe(1);
+  });
+
+  it('tests the connection and reports installation permissions', async () => {
+    const response = await request('POST', '/api/github/test', undefined, admin.token);
+    expect(response.statusCode).toBe(200);
+    const body = response.json() as {
+      ok: boolean;
+      installation: { id: number; account: string };
+      permissions: Record<string, string>;
+      expiresAt: string;
+    };
+    expect(body.ok).toBe(true);
+    expect(body.installation).toEqual({ id: 123, account: 'g3stavo73' });
+    expect(body.permissions).toEqual({
+      contents: 'read',
+      issues: 'write',
+      metadata: 'read',
+      pull_requests: 'read',
+    });
+    expect(Number.isFinite(Date.parse(body.expiresAt))).toBe(true);
+    expect(new Date(body.expiresAt).getTime()).toBeGreaterThan(Date.now());
+    // A successful test reuses the cached token instead of exchanging a new one.
+    expect(tokenRequests).toBe(1);
+  });
+
+  it('blocks the test action for non-admin users', async () => {
+    const response = await request('POST', '/api/github/test', undefined, outsider.token);
+    expect(response.statusCode).toBe(403);
   });
 
   it('blocks writes while disabled and permits them when enabled', async () => {
@@ -410,5 +469,167 @@ describe('GitHub App integration', () => {
       admin.token,
     );
     expect([400, 404]).toContain(response.statusCode);
+  });
+});
+
+describe('GitHub App config env aliases and defaults', () => {
+  const envKeys = [
+    'HACINGHUB_GITHUB_APP_ID',
+    'HACINGHUB_GITHUB_APP_PRIVATE_KEY',
+    'HACINGHUB_GITHUB_APP_PRIVATE_KEY_PATH',
+    'HACINGHUB_GITHUB_APP_INSTALLATION_ID',
+    'GITHUB_APP_ID',
+    'GITHUB_APP_PRIVATE_KEY',
+    'GITHUB_APP_PRIVATE_KEY_PATH',
+    'GITHUB_APP_INSTALLATION_ID',
+    'HACINGHUB_DATA_DIR',
+    'HACINGHUB_JWT_SECRET',
+    'HACINGHUB_ENCRYPTION_KEY',
+  ];
+  let saved: Record<string, string | undefined>;
+  let tmpDir: string;
+  let testKey: string;
+
+  beforeAll(() => {
+    saved = Object.fromEntries(envKeys.map((key) => [key, process.env[key]]));
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hacinghub-github-app-config-'));
+    testKey = crypto.generateKeyPairSync('rsa', {
+      modulusLength: 2048,
+      privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+    }).privateKey as unknown as string;
+  });
+
+  afterAll(() => {
+    for (const key of envKeys) {
+      if (saved[key] === undefined) delete process.env[key];
+      else process.env[key] = saved[key];
+    }
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  function setEnv(vars: Record<string, string>): void {
+    for (const key of envKeys) delete process.env[key];
+    process.env.HACINGHUB_DATA_DIR = tmpDir;
+    process.env.HACINGHUB_JWT_SECRET = 'test-jwt-secret';
+    process.env.HACINGHUB_ENCRYPTION_KEY = Buffer.alloc(32).toString('base64');
+    Object.assign(process.env, vars);
+  }
+
+  function loadGitHubApp(): GitHubAppConfig | null {
+    return loadConfig().githubApp;
+  }
+
+  it('returns null when no private key is present', () => {
+    setEnv({});
+    expect(loadGitHubApp()).toBeNull();
+  });
+
+  it('returns null when only an app id is set but no key', () => {
+    setEnv({ GITHUB_APP_ID: '6101774' });
+    expect(loadGitHubApp()).toBeNull();
+  });
+
+  it('uses this App defaults when only a key is set', () => {
+    setEnv({ GITHUB_APP_PRIVATE_KEY: testKey });
+    const app = loadGitHubApp();
+    expect(app).toMatchObject({ appId: '6101774', installationId: 190117065, slug: 'hacinghub' });
+    expect(app?.privateKey).toContain('BEGIN PRIVATE KEY');
+  });
+
+  it('reads the unprefixed GITHUB_APP_ID and GITHUB_APP_INSTALLATION_ID', () => {
+    setEnv({
+      GITHUB_APP_PRIVATE_KEY: testKey,
+      GITHUB_APP_ID: '999',
+      GITHUB_APP_INSTALLATION_ID: '42',
+    });
+    expect(loadGitHubApp()).toMatchObject({ appId: '999', installationId: 42 });
+  });
+
+  it('accepts a base64-encoded key via the unprefixed alias', () => {
+    setEnv({ GITHUB_APP_PRIVATE_KEY: Buffer.from(testKey, 'utf8').toString('base64') });
+    const app = loadGitHubApp();
+    expect(app?.appId).toBe('6101774');
+    expect(app?.privateKey).toContain('BEGIN PRIVATE KEY');
+  });
+
+  it('prefers HACINGHUB_* names over the unprefixed aliases', () => {
+    setEnv({
+      GITHUB_APP_PRIVATE_KEY: testKey,
+      GITHUB_APP_ID: '999',
+      GITHUB_APP_INSTALLATION_ID: '42',
+      HACINGHUB_GITHUB_APP_ID: '111',
+      HACINGHUB_GITHUB_APP_INSTALLATION_ID: '7',
+    });
+    expect(loadGitHubApp()).toMatchObject({ appId: '111', installationId: 7 });
+  });
+
+  it('rejects a non-numeric app id', () => {
+    setEnv({ GITHUB_APP_PRIVATE_KEY: testKey, GITHUB_APP_ID: 'not-a-number' });
+    expect(() => loadGitHubApp()).toThrow(/numeric GitHub App id/);
+  });
+
+  it('rejects a non-positive installation id', () => {
+    setEnv({ GITHUB_APP_PRIVATE_KEY: testKey, GITHUB_APP_INSTALLATION_ID: '0' });
+    expect(() => loadGitHubApp()).toThrow(/positive integer/);
+  });
+});
+
+describe('GitHub App test-connection failures', () => {
+  const extra: Array<{ app: FastifyInstance; db: Database; dataDir: string }> = [];
+  let unconfiguredApp: FastifyInstance;
+  let unconfiguredAdmin: Session;
+  let failingApp: FastifyInstance;
+  let failingAdmin: Session;
+
+  beforeAll(async () => {
+    const unconfigured = await buildTestApp(null);
+    extra.push(unconfigured);
+    unconfiguredApp = unconfigured.app;
+    unconfiguredAdmin = await register(unconfiguredApp, 'admin-unconfigured@example.test');
+
+    const failing = await buildTestApp({
+      appId: '654321',
+      privateKey,
+      slug: 'hacinghub',
+      apiUrl,
+      installationId: 123,
+      writeEnabled: false,
+      allowAllUsers: false,
+    });
+    extra.push(failing);
+    failingApp = failing.app;
+    failingAdmin = await register(failingApp, 'admin-failing@example.test');
+  });
+
+  afterAll(async () => {
+    for (const item of extra) {
+      await item.app.close();
+      item.db.close();
+      fs.rmSync(item.dataDir, { recursive: true, force: true });
+    }
+  });
+
+  it('returns 503 when the App is not configured', async () => {
+    const response = await unconfiguredApp.inject({
+      method: 'POST',
+      url: '/api/github/test',
+      headers: { authorization: `Bearer ${unconfiguredAdmin.token}` },
+    });
+    expect(response.statusCode).toBe(503);
+    const body = response.json() as { ok?: boolean; error?: { code: string } };
+    expect(body.ok).not.toBe(true);
+    expect(body.error?.code).toBe('unavailable');
+  });
+
+  it('never reports ok when the token exchange fails', async () => {
+    const response = await failingApp.inject({
+      method: 'POST',
+      url: '/api/github/test',
+      headers: { authorization: `Bearer ${failingAdmin.token}` },
+    });
+    expect(response.statusCode).toBe(502);
+    const body = response.json() as { ok?: boolean; error?: { code: string } };
+    expect(body.ok).not.toBe(true);
+    expect(body.error?.code).toBe('github_app_error');
   });
 });
