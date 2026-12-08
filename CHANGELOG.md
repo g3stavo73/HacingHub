@@ -4,6 +4,28 @@ All notable changes to HacingHub are recorded here. The format follows [Keep a C
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-08
+
+The simplification release: the interface is reorganized around a small primary nav and a Mode picker, Agent Tools absorbs Integrations, agents get team rules and a terminal thinking loop, every conversation gets its own context store, the IDE edits the agent workspace, and the web client works as a labeled demo with no server.
+
+### Added
+
+- "More" menu in the primary nav: Arena, Orchestration, Agent Systems, Terminal, IDE and Usage move behind **More**; the primary nav is Chat, Providers, Agent Tools and Settings.
+- Dashboard composer Mode picker (Chat / Compare / Collaborate) replacing the separate Chat, Compare and Collaborate tabs; Compare and Collaborate are modes of the one composer.
+- Agent Tools restructured into three sections — Skills (Habilidades, the tool catalog), MCP and Integrations — deep-linkable at `/tools?section=skills|mcp|integrations`. The standalone Integrations page is deleted; the GitHub App card now lives in Agent Tools → Integrations.
+- IDE at `/ide`: file tree (6 levels, 2000 entries, hidden files excluded) and text editor over the per-user workspace (`<dataDir>/workspace/<userId>`), with `GET /api/ide/tree`, `GET /api/ide/file` and `PUT /api/ide/file` (text files, 1 MB max). The signed-in user's own edits need no approval; agents can never reach the IDE endpoints and write only through the approval-gated `file_write` tool.
+- Agent behavior settings (Settings → Agent behavior), persisted per user and injected into every orchestration and agent-system run's system prompt: `teamInstructions` (editable team rules; empty restores the built-in defaults) and `terminalThinking` (think → terminal → think loop with an investigate-first rule, on by default). See `docs/agent-behavior.md`.
+- Per-conversation SQLite context stores: each conversation gets its own store file(s) under `<dataDir>/conversations/<userId>/<conversationId>/` (`context-0001.sqlite`, …), 1,000,000 estimated tokens per file (characters / 4, an estimate, not a tokenizer count) with automatic rollover to a new file. Context is lazy-loaded only through `GET /conversations/:id/context` (and `/stats`); chat turns are mirrored into the store best-effort. See `docs/conversation-storage.md`.
+- Client-side demo mode: with no server connected, the dashboard hero composer answers with labeled canned demo replies in the browser only (thread in `localStorage`, never sent anywhere). Real models, providers, agents and the terminal still need a connected HacingHub server. The Web is the Cloud; the CLI is a client of the API, not a requirement for the Cloud to run.
+- Landing page: hamburger nav on mobile and a Download menu (HacingHub Cloud in the browser, the desktop/Android apps, or clone via terminal).
+- New docs: `docs/agent-behavior.md`, `docs/conversation-storage.md`, `docs/ide.md`, `docs/release-notes-0.6.0.md`.
+
+### Changed
+
+- Pure black/white themes across the app and landing: light is pure white (`#ffffff`) surfaces with black (`#000000`) text, dark is pure black surfaces with white text; depth comes from hairlines, not gray-tinted surfaces. The logo now has transparent corners and a rim so it reads on both.
+- The 0.5.0 screenshots (`docs/assets/overview.png`, `docs/assets/comparison.png`) were removed from the README: they predate the 0.6.0 redesign and no longer match the interface. They will be recaptured from the 0.6.0 UI; the files are still in `docs/assets/` but unreferenced.
+- Version bumped to 0.6.0 across the API, CLI, web, shared, desktop, Python worker, PHP gateway, .NET policy engine and documentation. The version test now also asserts the CHANGELOG entry, the landing eyebrow and the README artifact names.
+
 ## [0.5.0] - 2026-12-07
 
 The control-room release: the GitHub App is wired into the workspace, every account starts with models that need no API key, agents can use the terminal, and the interface goes light-first with real settings.
