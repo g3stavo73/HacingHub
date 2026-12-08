@@ -13,6 +13,8 @@ import {
   ShieldAlert,
   ShieldCheck,
   Terminal,
+  UserCog,
+  Users,
   Wrench,
   X,
 } from 'lucide-react';
@@ -69,6 +71,8 @@ export function Tools() {
   const [result, setResult] = useState<ToolInvocationView | null>(null);
   const [detail, setDetail] = useState<ToolInvocationView | null>(null);
   const [loadingHistory, setLoadingHistory] = useState(false);
+  const [query, setQuery] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState('all');
 
   const loadHistory = useCallback(async () => {
     setLoadingHistory(true);
@@ -99,6 +103,21 @@ export function Tools() {
     }
     return Array.from(map.entries());
   }, [tools]);
+
+  const categories = useMemo(() => grouped.map(([category]) => category), [grouped]);
+
+  const visibleGrouped = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    return grouped
+      .map(([category, list]) => {
+        if (categoryFilter !== 'all' && category !== categoryFilter) return [category, []] as [string, ToolView[]];
+        const filtered = needle
+          ? list.filter((tool) => `${tool.name} ${tool.slug} ${tool.description}`.toLowerCase().includes(needle))
+          : list;
+        return [category, filtered] as [string, ToolView[]];
+      })
+      .filter(([, list]) => list.length > 0);
+  }, [grouped, query, categoryFilter]);
 
   const toggle = async (tool: ToolView) => {
     try {
@@ -168,7 +187,7 @@ export function Tools() {
   return (
     <>
       <PageHead
-        eyebrow="3 · Agent tools"
+        eyebrow="Infrastructure · Agent tools"
         title="Tool ecosystem"
         description="Tools are capabilities agents can invoke under explicit permission modes. Every call is policy-checked, approval-gated when sensitive, budgeted and recorded."
         actions={
@@ -214,6 +233,38 @@ export function Tools() {
         </div>
       </div>
 
+      {/* Permission modes, as implemented in agent specs. */}
+      <div className="infra-section">
+        <div className="infra-section-title">
+          <ShieldCheck size={13} /> How agents get tool access
+        </div>
+        <div className="infra-perm-grid">
+          <div className="infra-perm-card">
+            <h4>
+              <UserCog size={14} style={{ color: 'var(--accent)' }} /> User Defined
+            </h4>
+            <p>You explicitly choose the tools available to each agent. The agent can only use that list — nothing else.</p>
+          </div>
+          <div className="infra-perm-card">
+            <h4>
+              <Wrench size={14} style={{ color: 'var(--accent)' }} /> Agent Decides
+            </h4>
+            <p>The agent may select from tools you have already authorized for it. Authorization still comes from you.</p>
+          </div>
+          <div className="infra-perm-card">
+            <h4>
+              <Users size={14} style={{ color: 'var(--accent)' }} /> Hybrid
+            </h4>
+            <p>You define required tools, restrictions and boundaries; the agent picks other tools only inside those boundaries.</p>
+          </div>
+        </div>
+        <div className="infra-note">
+          Permission modes are set per agent in Orchestration and Customized agent systems. An agent can{' '}
+          <strong>never grant itself new permissions</strong> or bypass your restrictions, and sensitive
+          calls wait for a human decision in the Approvals tab below.
+        </div>
+      </div>
+
       <div className="tabs">
         <button className={`tab ${tab === 'catalog' ? 'active' : ''}`} onClick={() => setTab('catalog')}>
           Catalog
@@ -227,52 +278,94 @@ export function Tools() {
       </div>
 
       {tab === 'catalog' && (
-        <div className="col" style={{ gap: 22 }}>
-          {grouped.map(([category, list]) => (
-            <div key={category}>
-              <div className="section-title">
-                {category}
-                <Badge>{list.length}</Badge>
-              </div>
-              <div className="grid grid-auto">
-                {list.map((tool) => (
-                  <div className="tool-card" key={tool.slug}>
-                    <div className="row-between">
-                      <div className="tool-icon">{categoryIcon(tool.category)}</div>
-                      <div className="row" style={{ gap: 5 }}>
-                        <Badge tone={sensitivityTone(tool.sensitivity)}>{tool.sensitivity}</Badge>
-                        {tool.requiresApproval && <Badge tone="warn">approval</Badge>}
-                      </div>
-                    </div>
-                    <div>
-                      <div className="row" style={{ gap: 6 }}>
-                        <span className="small" style={{ fontWeight: 650 }}>
-                          {tool.name}
-                        </span>
-                        <span className="tiny dim mono">{tool.slug}</span>
-                      </div>
-                      <p className="tiny muted mt-8">{tool.description}</p>
-                    </div>
-                    <div className="row-between" style={{ marginTop: 'auto' }}>
-                      <Badge tone="blue">{sentenceCase(tool.execution)}</Badge>
-                      <div className="row" style={{ gap: 6 }}>
-                        <Toggle on={tool.enabled} onChange={() => void toggle(tool)} label={`Toggle ${tool.name}`} />
-                        <button className="btn btn-sm" onClick={() => openInvoke(tool)} disabled={!tool.enabled}>
-                          <Play size={12} /> Invoke
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
+        <>
+          <div className="infra-filter">
+            <div className="row grow" style={{ gap: 6, minWidth: 0, flex: 1 }}>
+              <Search size={14} className="dim" style={{ flex: 'none' }} />
+              <input
+                className="input"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Filter tools by name or description…"
+                aria-label="Filter tools"
+              />
             </div>
-          ))}
-          {tools.length === 0 && (
-            <div className="card">
-              <EmptyState icon={<Wrench />} title="No tools registered" description="The tool runtime returned an empty catalog." />
-            </div>
-          )}
-        </div>
+          </div>
+          <div className="infra-chips" style={{ marginBottom: 16 }} role="group" aria-label="Filter by category">
+            <button
+              type="button"
+              className={`infra-chip ${categoryFilter === 'all' ? 'active' : ''}`}
+              onClick={() => setCategoryFilter('all')}
+            >
+              All categories ({tools.length})
+            </button>
+            {categories.map((category) => (
+              <button
+                key={category}
+                type="button"
+                className={`infra-chip ${categoryFilter === category ? 'active' : ''}`}
+                onClick={() => setCategoryFilter(category)}
+              >
+                {category} ({grouped.find(([name]) => name === category)?.[1].length ?? 0})
+              </button>
+            ))}
+          </div>
+
+          <div className="col" style={{ gap: 22 }}>
+            {visibleGrouped.map(([category, list]) => (
+              <div key={category}>
+                <div className="section-title">
+                  {category}
+                  <Badge>{list.length}</Badge>
+                </div>
+                <div className="grid grid-auto">
+                  {list.map((tool) => (
+                    <div className="tool-card" key={tool.slug}>
+                      <div className="row-between">
+                        <div className="tool-icon">{categoryIcon(tool.category)}</div>
+                        <div className="row" style={{ gap: 5 }}>
+                          <Badge tone={sensitivityTone(tool.sensitivity)}>{tool.sensitivity}</Badge>
+                          {tool.requiresApproval && <Badge tone="warn">approval</Badge>}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="row" style={{ gap: 6 }}>
+                          <span className="small" style={{ fontWeight: 650 }}>
+                            {tool.name}
+                          </span>
+                          <span className="tiny dim mono">{tool.slug}</span>
+                        </div>
+                        <p className="tiny muted mt-8">{tool.description}</p>
+                      </div>
+                      <div className="row-between" style={{ marginTop: 'auto' }}>
+                        <Badge tone="blue">{sentenceCase(tool.execution)}</Badge>
+                        <div className="row" style={{ gap: 6 }}>
+                          <Toggle on={tool.enabled} onChange={() => void toggle(tool)} label={`Toggle ${tool.name}`} />
+                          <button className="btn btn-sm" onClick={() => openInvoke(tool)} disabled={!tool.enabled}>
+                            <Play size={12} /> Invoke
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
+            {visibleGrouped.length === 0 && (
+              <div className="card">
+                <EmptyState
+                  icon={<Wrench />}
+                  title={tools.length ? 'No tools match' : 'No tools registered'}
+                  description={
+                    tools.length
+                      ? 'Adjust the search or category filter.'
+                      : 'The tool runtime returned an empty catalog.'
+                  }
+                />
+              </div>
+            )}
+          </div>
+        </>
       )}
 
       {tab === 'invocations' && (
@@ -292,6 +385,7 @@ export function Tools() {
                   <tr>
                     <th>Time</th>
                     <th>Tool</th>
+                    <th>Called by</th>
                     <th>Status</th>
                     <th>Duration</th>
                     <th>Decision</th>
@@ -306,6 +400,7 @@ export function Tools() {
                       <tr key={invocation.id} className="clickable" onClick={() => setDetail(invocation)}>
                         <td className="num nowrap">{clockTime(invocation.createdAt)}</td>
                         <td className="mono small">{invocation.tool}</td>
+                        <td className="small">{invocation.agentKey ?? 'direct call'}</td>
                         <td>
                           <StatusBadge status={invocation.status} />
                         </td>
@@ -337,6 +432,10 @@ export function Tools() {
 
       {tab === 'approvals' && (
         <div className="col" style={{ gap: 10 }}>
+          <div className="infra-note">
+            Only a human can approve or deny a sensitive tool call. Agents cannot approve their own
+            requests, and an approved direct invocation executes with the exact arguments shown.
+          </div>
           {approvals.length ? (
             approvals.map((approval) => (
               <div className="card card-pad" key={approval.id}>
@@ -471,6 +570,10 @@ export function Tools() {
               <StatusBadge status={detail.status} />
               <Badge tone="violet">{(detail.decision as { engine?: string } | null)?.engine ?? 'n/a'}</Badge>
               <span className="tiny dim">{formatMs(detail.durationMs)}</span>
+            </div>
+            <div>
+              <div className="stat-label">Called by</div>
+              <div className="small">{detail.agentKey ?? 'direct call (user)'}</div>
             </div>
             <div>
               <div className="stat-label">Arguments</div>
