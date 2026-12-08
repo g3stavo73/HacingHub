@@ -885,3 +885,24 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Wide screens: the hero composer was capped for ~1440px widths; at
+   ≥1600px let it breathe a little instead of leaving wide gutters.
+   (No ≥1600px rule existed before — this is the first one.) */
+@media (min-width: 1600px) {
+  .ws-hero {
+    max-width: 960px;
+  }
+
+  .ws-hero-sub {
+    max-width: 700px;
+  }
+
+  .ws-hero-composer {
+    max-width: 880px;
+  }
+
+  .ws-hero-error {
+    max-width: 880px;
+  }
+}

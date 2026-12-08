@@ -1065,8 +1065,14 @@ pre,
   border-bottom: 1px dashed var(--line-soft);
 }
 .kv:last-child { border-bottom: 0; }
-.kv span:first-child { color: var(--muted); }
-.kv span:last-child { color: var(--text); font-variant-numeric: tabular-nums; }
+.kv span:first-child { color: var(--muted); flex: none; }
+.kv span:last-child {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-align: right;
+}
 
 /* Markdown ------------------------------------------------------------- */
 
@@ -1888,22 +1894,16 @@ textarea:focus-visible {
   .chat-side { display: none; }
   .builder-layout { grid-template-columns: minmax(0, 1fr); }
   .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* Terminal bottom cards: 3 → 2 columns in the 901–1180px band, then
+     1 column ≤900px via the grid-3 rule below. */
+  .terminal-foot-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 900px) {
   .app-shell { grid-template-columns: 1fr; }
-  .sidebar {
-    position: fixed;
-    left: 0;
-    top: 0;
-    z-index: 90;
-    width: min(280px, 86vw);
-    transform: translateX(-102%);
-    transition: transform 0.22s ease;
-    box-shadow: var(--shadow);
-  }
-  .sidebar.open { transform: none; }
-  .mobile-only { display: inline-flex; }
+  /* The mobile drawer lives in redesign.css only (canonical ≤900px
+     definition there); this sheet used to duplicate it with different
+     width/transform/z-index values and no scrim. Do not re-add it here. */
   .content { padding: 18px; }
   .topbar { padding: 0 16px; }
   .page-head { flex-direction: column; align-items: flex-start; }
