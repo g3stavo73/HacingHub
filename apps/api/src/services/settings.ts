@@ -1,8 +1,11 @@
-import type { SettingsView } from '@hacinghub/shared';
+import type { SettingsView, TerminalThinkingSettings } from '@hacinghub/shared';
+import { DEFAULT_TEAM_INSTRUCTIONS } from '@hacinghub/shared';
 import type { AppContext } from '../context.js';
 import type { Database } from '../db/database.js';
 import { parseJson } from '../db/database.js';
 import { now } from '../lib/util.js';
+
+export { DEFAULT_TEAM_INSTRUCTIONS };
 
 export interface StoredSettings {
   theme: 'dark' | 'light' | 'system';
@@ -16,6 +19,10 @@ export interface StoredSettings {
   };
   disabledTools: string[];
   retentionDays: number;
+  /** Team-working rules; empty means the built-in defaults apply. */
+  teamInstructions: string;
+  /** Terminal thinking loop (think → terminal → reflect) and investigate-first. */
+  terminalThinking: TerminalThinkingSettings;
 }
 
 const DEFAULTS: StoredSettings = {
@@ -25,17 +32,40 @@ const DEFAULTS: StoredSettings = {
   webSearch: { kind: 'none', url: '', apiKeyEncrypted: null },
   disabledTools: [],
   retentionDays: 90,
+  teamInstructions: '',
+  terminalThinking: { enabled: true, requireInvestigation: true },
 };
+
+/**
+ * The team rules that actually reach the agent system prompt: the user's own
+ * text when they wrote one, otherwise the built-in defaults.
+ */
+export function effectiveTeamInstructions(settings: StoredSettings): string {
+  const custom = settings.teamInstructions.trim();
+  return custom ? custom : DEFAULT_TEAM_INSTRUCTIONS;
+}
 
 export function getStoredSettings(db: Database, userId: string): StoredSettings {
   const row = db.get<{ data: string }>('SELECT data FROM settings WHERE user_id = ?', userId);
-  if (!row) return { ...DEFAULTS };
+  if (!row) return { ...DEFAULTS, terminalThinking: { ...DEFAULTS.terminalThinking } };
   const parsed = parseJson<Partial<StoredSettings>>(row.data, {});
+  const storedThinking = parsed.terminalThinking;
   return {
     ...DEFAULTS,
     ...parsed,
     webSearch: { ...DEFAULTS.webSearch, ...(parsed.webSearch ?? {}) },
     disabledTools: Array.isArray(parsed.disabledTools) ? parsed.disabledTools : [],
+    teamInstructions: typeof parsed.teamInstructions === 'string' ? parsed.teamInstructions : '',
+    terminalThinking: {
+      enabled:
+        typeof storedThinking?.enabled === 'boolean'
+          ? storedThinking.enabled
+          : DEFAULTS.terminalThinking.enabled,
+      requireInvestigation:
+        typeof storedThinking?.requireInvestigation === 'boolean'
+          ? storedThinking.requireInvestigation
+          : DEFAULTS.terminalThinking.requireInvestigation,
+    },
   };
 }
 
@@ -77,6 +107,8 @@ export function getSettingsView(ctx: AppContext, userId: string): SettingsView {
       hasKey: Boolean(settings.webSearch.apiKeyEncrypted),
     },
     retentionDays: settings.retentionDays,
+    teamInstructions: settings.teamInstructions,
+    terminalThinking: { ...settings.terminalThinking },
   };
 }
 
@@ -88,6 +120,8 @@ export function saveSettings(
     defaultModelRecordId?: string | null;
     webSearch?: { kind: 'none' | 'tavily' | 'searxng'; url?: string; apiKey?: string };
     retentionDays?: number;
+    teamInstructions?: string;
+    terminalThinking?: { enabled?: boolean; requireInvestigation?: boolean };
   },
 ): SettingsView {
   const current = getStoredSettings(ctx.db, userId);
@@ -109,6 +143,12 @@ export function saveSettings(
     webSearch,
     disabledTools: current.disabledTools,
     retentionDays: patch.retentionDays ?? current.retentionDays,
+    teamInstructions: patch.teamInstructions ?? current.teamInstructions,
+    terminalThinking: {
+      enabled: patch.terminalThinking?.enabled ?? current.terminalThinking.enabled,
+      requireInvestigation:
+        patch.terminalThinking?.requireInvestigation ?? current.terminalThinking.requireInvestigation,
+    },
   };
   ctx.db.run(
     `INSERT INTO settings (user_id, data, updated_at) VALUES (?, ?, ?)

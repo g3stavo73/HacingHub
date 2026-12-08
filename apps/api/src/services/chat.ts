@@ -16,6 +16,7 @@ import { adapterFor, adapterContextFor } from '../providers/index.js';
 import type { AdapterResult } from '../providers/types.js';
 import { costForModel, getModelForUser } from './models.js';
 import { recordUsage } from './usage.js';
+import { ConversationContextStore } from './conversationContext.js';
 
 export function toMessageView(row: MessageRow): MessageView {
   return {
@@ -177,12 +178,92 @@ function persistAssistant(
   };
 }
 
+/**
+ * Best-effort mirror of one chat message into the conversation's
+ * per-conversation context store (`ConversationContextStore`).
+ *
+ * Never throws and never delays the chat response: a store failure (unknown
+ * or foreign conversation, unwritable data dir, corrupt file, ...) is
+ * swallowed so the chat itself always succeeds. Only user and assistant
+ * messages are mirrored — system prompts are never written to the store.
+ * A missing/empty user id or conversation id is skipped silently.
+ */
+export function mirrorMessageToContext(
+  ctx: AppContext,
+  userId: string,
+  conversationId: string,
+  role: 'user' | 'assistant',
+  content: string,
+): void {
+  if (!userId || !conversationId || typeof content !== 'string') return;
+  try {
+    const store = new ConversationContextStore(ctx.db, { dataDir: ctx.config.dataDir });
+    store.append(userId, conversationId, role, content);
+  } catch {
+    // Best effort only: the chat response must never fail because the
+    // context store is unavailable.
+  }
+}
+
+/**
+ * Mirror the conversation's latest saved user message into its context
+ * store, unless it is already there.
+ *
+ * The send-message routes persist the user message and then call
+ * `completeAssistant`/`streamAssistant`, so the latest user row is the one
+ * that was just saved. The regenerate route calls `streamAssistant` without
+ * saving a new user message — there the latest user message is already the
+ * store's most recent user entry, and mirroring it again would duplicate
+ * it, so it is skipped. (A user re-sending byte-identical text is skipped
+ * the same way; the assistant reply is still mirrored.) Best effort only:
+ * never throws.
+ */
+export function mirrorLatestUserMessage(
+  ctx: AppContext,
+  userId: string,
+  conversation: ConversationRow,
+): void {
+  if (!userId || !conversation?.id) return;
+  try {
+    const latest = ctx.db.get<MessageRow>(
+      "SELECT * FROM messages WHERE conversation_id = ? AND role = 'user' ORDER BY rowid DESC LIMIT 1",
+      conversation.id,
+    );
+    if (!latest) return;
+    const store = new ConversationContextStore(ctx.db, { dataDir: ctx.config.dataDir });
+    const firstPage = store.read(userId, conversation.id, { limit: 500, offset: 0 });
+    let entries = firstPage.entries;
+    if (firstPage.totalEntries > entries.length) {
+      // Long store: the most recent user entry lives in the tail, not the
+      // first page. (The store caps reads at 500 entries per call.)
+      entries = store.read(userId, conversation.id, {
+        limit: 500,
+        offset: firstPage.totalEntries - 500,
+      }).entries;
+    }
+    for (let i = entries.length - 1; i >= 0; i--) {
+      if (entries[i]!.role === 'user') {
+        if (entries[i]!.content === latest.content) return; // Already mirrored.
+        break;
+      }
+    }
+    store.append(userId, conversation.id, 'user', latest.content);
+  } catch {
+    // Best effort only — see mirrorMessageToContext.
+  }
+}
+
 export async function* streamAssistant(
   ctx: AppContext,
   userId: string,
   conversation: ConversationRow,
   options: { modelRecordId?: string; params?: ChatParams; signal: AbortSignal },
 ): AsyncGenerator<ChatStreamEvent, void, unknown> {
+  // The send-message routes persist the user message just before calling
+  // this, so mirror it into the conversation's context store up front: the
+  // user turn is context even if the provider call then fails. Best effort
+  // only — a store failure never fails the chat.
+  mirrorLatestUserMessage(ctx, userId, conversation);
   const { model, provider } = resolveChatTarget(ctx.db, userId, conversation, options.modelRecordId);
   const params = mergedParams(conversation, options.params);
   const messages = buildHistory(ctx.db, conversation, model, params);
@@ -264,6 +345,9 @@ export async function* streamAssistant(
       latencyMs,
       error: null,
     });
+    // Mirror the completed assistant reply into the conversation's context
+    // store. Best effort only — it never changes the streamed events.
+    mirrorMessageToContext(ctx, userId, conversation.id, 'assistant', content);
     recordUsage(ctx.db, {
       userId,
       providerId: provider.id,
@@ -297,6 +381,9 @@ export async function* streamAssistant(
       latencyMs,
       error: aborted ? 'Request cancelled' : truncate(message, 1000),
     });
+    // A failed/aborted stream may still have produced partial content; that
+    // partial reply is real context, so mirror it when there is any.
+    if (content) mirrorMessageToContext(ctx, userId, conversation.id, 'assistant', content);
     yield {
       event: 'error',
       data: { message: aborted ? 'Request cancelled' : message, code: aborted ? 'cancelled' : 'provider_error' },
@@ -311,6 +398,9 @@ export async function completeAssistant(
   conversation: ConversationRow,
   options: { modelRecordId?: string; params?: ChatParams; signal: AbortSignal },
 ): Promise<MessageView> {
+  // See streamAssistant: mirror the just-saved user message up front, so
+  // the user turn is recorded even if the provider call then fails.
+  mirrorLatestUserMessage(ctx, userId, conversation);
   const { model, provider } = resolveChatTarget(ctx.db, userId, conversation, options.modelRecordId);
   const params = mergedParams(conversation, options.params);
   const messages = buildHistory(ctx.db, conversation, model, params);
@@ -351,6 +441,9 @@ export async function completeAssistant(
     latencyMs,
     error: null,
   });
+  // Mirror the completed assistant reply into the conversation's context
+  // store. Best effort only — it never changes the returned message.
+  mirrorMessageToContext(ctx, userId, conversation.id, 'assistant', result.content);
   recordUsage(ctx.db, {
     userId,
     providerId: provider.id,
