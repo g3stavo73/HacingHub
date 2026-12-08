@@ -58,6 +58,11 @@ export function registerTerminalRoutes(app: FastifyInstance, ctx: AppContext): v
     return listCommands(ctx, request.user!.id, id, limit);
   });
 
+  // Boundary: this route runs commands typed by the signed-in user in their
+  // own Terminal page — the user's own commands, not agent commands. Agents
+  // must NEVER reach the terminal except through executeTool (approval +
+  // policy checks in apps/api/src/tools/runtime.ts); there is no agent path
+  // to this route or to executeTerminalCommand that bypasses it.
   app.post(
     '/terminal/sessions/:id/exec',
     { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } },
