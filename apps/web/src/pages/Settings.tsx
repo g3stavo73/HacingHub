@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
+  ArrowLeft,
   BrainCircuit,
   Cpu,
   Github,
@@ -7,17 +9,19 @@ import {
   KeyRound,
   Link2Off,
   Lock,
+  LogOut,
   Palette,
   Plus,
   Server,
   ShieldCheck,
+  SlidersHorizontal,
   Trash2,
   UserRound,
 } from 'lucide-react';
 import type { ApiKeyView, AuthProvidersView, SettingsView } from '@hacinghub/shared';
-import { api } from '../api';
+import { api, getApiBase } from '../api';
 import { useAuth, usePlatform, useToast } from '../store';
-import { Badge, CopyButton, EmptyState, ErrorBanner, Field, Modal, PageHead, Spinner } from '../components/ui';
+import { Badge, CopyButton, EmptyState, ErrorBanner, Field, Modal, PageHead, Spinner, UserAvatar } from '../components/ui';
 import { ServerConnect } from '../components/ServerConnect';
 import { applyTheme, type ThemeChoice } from '../lib/theme';
 import { timeAgo } from '../lib/format';
@@ -32,10 +36,20 @@ interface SettingsForm {
   retentionDays: string;
 }
 
+const CATEGORIES = [
+  { id: 'general', label: 'General', icon: SlidersHorizontal },
+  { id: 'websearch', label: 'Web search', icon: Globe },
+  { id: 'runtime', label: 'Runtime services', icon: Server },
+  { id: 'apikeys', label: 'API access', icon: KeyRound },
+  { id: 'security', label: 'Security & architecture', icon: ShieldCheck },
+] as const;
+
 export function Settings() {
-  const { user, refresh, serverConnected } = useAuth();
+  const { user, refresh, serverConnected, socialProfile, logout } = useAuth();
   const { models, services } = usePlatform();
   const { push } = useToast();
+  const location = useLocation();
+  const navigate = useNavigate();
   const [form, setForm] = useState<SettingsForm | null>(null);
   const [keys, setKeys] = useState<ApiKeyView[]>([]);
   const [loading, setLoading] = useState(true);
@@ -48,6 +62,11 @@ export function Settings() {
   const [githubEnabled, setGithubEnabled] = useState(false);
   const [linkingGithub, setLinkingGithub] = useState(false);
   const [unlinkingGithub, setUnlinkingGithub] = useState(false);
+  const [activeCategory, setActiveCategory] = useState<string>('general');
+
+  // Hash-driven sections (spec 6.12): /settings#account and
+  // /settings#workspace open dedicated views; no hash = categories.
+  const section = location.hash === '#account' ? 'account' : location.hash === '#workspace' ? 'workspace' : 'settings';
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -181,13 +200,18 @@ export function Settings() {
     }
   };
 
+  const scrollToCategory = (id: string) => {
+    setActiveCategory(id);
+    document.getElementById(`settings-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
   // Without a server there is no settings API to load; offer the connect
   // step here too instead of spinning forever on a form that cannot load.
   if (!serverConnected) {
     return (
       <>
         <PageHead
-          eyebrow="Platform · Settings"
+          eyebrow="Management · Settings"
           title="Workspace settings"
           description="Conecte um servidor HacingHub para ver e alterar as configurações desta instalação."
         />
@@ -204,17 +228,388 @@ export function Settings() {
     );
   }
 
+  const saveButton = (
+    <button className="btn btn-primary" onClick={() => void save()} disabled={saving}>
+      {saving ? <span className="spinner" /> : 'Save settings'}
+    </button>
+  );
+
+  const accountCard = (
+    <div className="card">
+      <div className="card-head">
+        <h3>
+          <UserRound size={14} style={{ verticalAlign: -2, marginRight: 6 }} /> Profile
+        </h3>
+        <Badge tone="violet">{user?.role ?? 'user'}</Badge>
+      </div>
+      <div className="card-body col" style={{ gap: 8 }}>
+        <div className="row" style={{ gap: 10, alignItems: 'center', marginBottom: 4 }}>
+          <UserAvatar name={user?.name ?? 'HH'} photoUrl={socialProfile?.photoUrl} size={40} />
+          <div>
+            <div className="small" style={{ fontWeight: 650 }}>{user?.name}</div>
+            <div className="tiny dim mono">{user?.email}</div>
+          </div>
+        </div>
+        <div className="kv">
+          <span>User ID</span>
+          <span className="mono tiny">{user?.id}</span>
+        </div>
+        <div className="kv">
+          <span>Member since</span>
+          <span>{user ? timeAgo(user.createdAt) : '—'}</span>
+        </div>
+        <div className="kv">
+          <span>Signed in with</span>
+          <span>{socialProfile ? socialProfile.providerLabel : 'email and password'}</span>
+        </div>
+        <div className="kv">
+          <span>Hugging Face</span>
+          <span>
+            {user?.huggingFaceLogin ? (
+              <span className="row" style={{ gap: 6, justifyContent: 'flex-end' }}>
+                <BrainCircuit size={13} /> @{user.huggingFaceLogin}
+              </span>
+            ) : (
+              <span className="tiny dim">not connected</span>
+            )}
+          </span>
+        </div>
+        <div className="kv">
+          <span>GitHub</span>
+          <span>
+            {user?.githubLogin ? (
+              <span className="row" style={{ gap: 6, justifyContent: 'flex-end' }}>
+                <Github size={13} /> @{user.githubLogin}
+                <button
+                  className="btn btn-sm btn-ghost"
+                  onClick={() => void disconnectGithub()}
+                  disabled={unlinkingGithub}
+                  title="Disconnect GitHub"
+                >
+                  {unlinkingGithub ? <span className="spinner" /> : <Link2Off size={12} />}
+                </button>
+              </span>
+            ) : githubEnabled ? (
+              <button
+                className="btn btn-sm"
+                onClick={() => void connectGithub()}
+                disabled={linkingGithub}
+              >
+                {linkingGithub ? <span className="spinner" /> : <Github size={12} />} Connect
+              </button>
+            ) : (
+              <span className="tiny dim">not configured</span>
+            )}
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+
+  const apiKeysCard = (
+    <div className="card" id="settings-apikeys">
+      <div className="card-head">
+        <h3>
+          <KeyRound size={14} style={{ verticalAlign: -2, marginRight: 6 }} /> API keys
+        </h3>
+        <button className="btn btn-sm" onClick={() => setKeyModal(true)}>
+          <Plus size={12} /> Create key
+        </button>
+      </div>
+      <div className="card-body col" style={{ gap: 8 }}>
+        {keys.length ? (
+          keys.map((key) => (
+            <div className="row-between" key={key.id}>
+              <div style={{ minWidth: 0 }}>
+                <div className="small truncate" style={{ fontWeight: 600 }}>
+                  {key.name}
+                  {key.revokedAt && <Badge tone="danger"> revoked</Badge>}
+                </div>
+                <div className="tiny dim mono">
+                  {key.prefix}… · created {timeAgo(key.createdAt)}
+                  {key.lastUsedAt ? ` · used ${timeAgo(key.lastUsedAt)}` : ''}
+                </div>
+              </div>
+              {!key.revokedAt && (
+                <button className="icon-btn" onClick={() => void revokeKey(key)} title="Revoke">
+                  <Trash2 />
+                </button>
+              )}
+            </div>
+          ))
+        ) : (
+          <EmptyState
+            icon={<KeyRound />}
+            title="No API keys"
+            description="Create a key for scripts or external automations that call the HacingHub API."
+          />
+        )}
+      </div>
+    </div>
+  );
+
+  const runtimeCard = (
+    <div className="card" id="settings-runtime">
+      <div className="card-head">
+        <h3>
+          <Server size={14} style={{ verticalAlign: -2, marginRight: 6 }} /> Runtime services
+        </h3>
+        <Badge tone="ok" dot>
+          live
+        </Badge>
+      </div>
+      <div className="card-body col" style={{ gap: 9 }}>
+        {services
+          ? Object.entries(services.services).map(([name, status]) => (
+              <div className="row-between" key={name}>
+                <div>
+                  <div className="small" style={{ fontWeight: 600 }}>
+                    {name}
+                  </div>
+                  <div className="tiny dim">{status.role ?? status.detail}</div>
+                </div>
+                <Badge tone={status.ok ? 'ok' : 'danger'} dot>
+                  {status.ok ? 'online' : 'offline'}
+                </Badge>
+              </div>
+            ))
+          : null}
+      </div>
+    </div>
+  );
+
+  const architectureCard = (
+    <div className="card" id="settings-security">
+      <div className="card-head">
+        <h3>
+          <Cpu size={14} style={{ verticalAlign: -2, marginRight: 6 }} /> Architecture & security
+        </h3>
+        <Badge tone="accent">polyglot</Badge>
+      </div>
+      <div className="card-body col" style={{ gap: 9 }}>
+        {[
+          ['React 19.3.1', 'JavaScript web client for all five product experiences'],
+          ['TypeScript', 'Fastify API, provider adapters and orchestration engine'],
+          ['Python', 'Evaluation, tokenization, analytics and sandboxed execution worker'],
+          ['PHP', 'Provider gateway for Ollama and OpenAI-compatible adapters'],
+          ['.NET 8 / ASP.NET Core', 'Web host, static delivery, API proxy, tool policy and graph validation'],
+        ].map(([language, role]) => (
+          <div key={language} className="row-between">
+            <span className="small" style={{ fontWeight: 600 }}>
+              {language}
+            </span>
+            <span className="tiny dim" style={{ textAlign: 'right', maxWidth: 280 }}>
+              {role}
+            </span>
+          </div>
+        ))}
+        <div className="divider" />
+        <div className="row" style={{ gap: 6 }}>
+          <Lock size={12} style={{ color: 'var(--muted)' }} />
+          <span className="tiny dim">
+            API keys are hashed. Provider credentials are AES-256-GCM encrypted.
+          </span>
+        </div>
+        <div className="row" style={{ gap: 6 }}>
+          <ShieldCheck size={12} style={{ color: 'var(--ok)' }} />
+          <span className="tiny muted">
+            Sessions use signed bearer tokens. Provider keys are encrypted at rest and only decrypted
+            inside the API process when a request is made.
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+
+  /* ------------------------- Account section ------------------------- */
+  if (section === 'account') {
+    return (
+      <>
+        <PageHead
+          eyebrow="Management · Account"
+          title="Your account"
+          description="Profile, sign-in state and linked accounts. Account security follows the server: sessions are signed bearer tokens and provider credentials are never returned to the browser."
+        />
+        <Link to="/settings" className="infra-back-link">
+          <ArrowLeft size={13} /> Back to settings
+        </Link>
+        {error && (
+          <div style={{ marginBottom: 14 }}>
+            <ErrorBanner error={error} onRetry={() => void load()} />
+          </div>
+        )}
+        <div className="grid grid-2">
+          <div className="col" style={{ gap: 16 }}>
+            {accountCard}
+            <div className="card card-pad">
+              <div className="row" style={{ gap: 8 }}>
+                <ShieldCheck size={15} style={{ color: 'var(--ok)' }} />
+                <span className="strong small">Sessions</span>
+              </div>
+              <p className="tiny muted mt-8">
+                This server does not expose a session list, so active sessions cannot be shown or revoked
+                individually here. Signing out ends this browser&apos;s session immediately.
+              </p>
+              <button className="btn mt-8" onClick={() => logout()}>
+                <LogOut size={13} /> Sign out
+              </button>
+            </div>
+          </div>
+          <div className="col" style={{ gap: 16 }}>
+            {apiKeysCard}
+            <div className="infra-note">
+              API keys authenticate scripts and automations against this server. A key is shown only once,
+              at creation; afterwards only its prefix and last use are visible. Revoking a key takes effect
+              immediately.
+            </div>
+          </div>
+        </div>
+
+        <Modal
+          open={keyModal}
+          onClose={() => setKeyModal(false)}
+          title="Create API key"
+          footer={
+            <>
+              <button className="btn" onClick={() => setKeyModal(false)}>
+                Cancel
+              </button>
+              <button className="btn btn-primary" onClick={() => void createKey()} disabled={creatingKey}>
+                {creatingKey ? <span className="spinner" /> : 'Create key'}
+              </button>
+            </>
+          }
+        >
+          <Field label="Key name" hint="for your own reference">
+            <input className="input" value={keyName} onChange={(event) => setKeyName(event.target.value)} maxLength={80} />
+          </Field>
+        </Modal>
+
+        <Modal
+          open={Boolean(createdKey)}
+          onClose={() => setCreatedKey(null)}
+          title="API key created"
+          footer={
+            <button className="btn btn-primary" onClick={() => setCreatedKey(null)}>
+              I stored the key
+            </button>
+          }
+        >
+          <p className="small muted">
+            Copy this key now. HacingHub stores only its hash and cannot show it again.
+          </p>
+          <div className="card card-pad mt-12" style={{ background: 'var(--bg-soft)' }}>
+            <div className="row-between" style={{ gap: 8 }}>
+              <code className="mono tiny" style={{ wordBreak: 'break-all' }}>
+                {createdKey}
+              </code>
+              {createdKey && <CopyButton text={createdKey} />}
+            </div>
+          </div>
+        </Modal>
+      </>
+    );
+  }
+
+  /* ------------------------ Workspace section ------------------------ */
+  if (section === 'workspace') {
+    return (
+      <>
+        <PageHead
+          eyebrow="Management · Workspace"
+          title="Workspace management"
+          description="Identity, preferences and runtime of this HacingHub installation. The workspace is per server: changing the server below points this browser at a different installation."
+          actions={saveButton}
+        />
+        <Link to="/settings" className="infra-back-link">
+          <ArrowLeft size={13} /> Back to settings
+        </Link>
+        {error && (
+          <div style={{ marginBottom: 14 }}>
+            <ErrorBanner error={error} onRetry={() => void load()} />
+          </div>
+        )}
+        <div className="grid grid-2">
+          <div className="col" style={{ gap: 16 }}>
+            <div className="card">
+              <div className="card-head">
+                <h3>
+                  <Server size={14} style={{ verticalAlign: -2, marginRight: 6 }} /> Workspace identity
+                </h3>
+                <Badge tone="ok" dot>connected</Badge>
+              </div>
+              <div className="card-body col" style={{ gap: 8 }}>
+                <div className="kv">
+                  <span>Server</span>
+                  <span className="mono tiny">{getApiBase() || 'built-in (same origin)'}</span>
+                </div>
+                <div className="kv">
+                  <span>Account</span>
+                  <span>{user?.email}</span>
+                </div>
+                <div className="kv">
+                  <span>Role</span>
+                  <span>{user?.role ?? 'user'}</span>
+                </div>
+              </div>
+            </div>
+            <ServerConnect />
+            <div className="card">
+              <div className="card-head">
+                <h3>
+                  <SlidersHorizontal size={14} style={{ verticalAlign: -2, marginRight: 6 }} /> Workspace preferences
+                </h3>
+              </div>
+              <div className="card-body col" style={{ gap: 13 }}>
+                <Field label="Default model" hint="used for new conversations without an explicit model">
+                  <select
+                    className="select"
+                    value={form.defaultModelRecordId}
+                    onChange={(event) => setForm({ ...form, defaultModelRecordId: event.target.value })}
+                  >
+                    <option value="">First enabled model</option>
+                    {models.map((model) => (
+                      <option key={model.id} value={model.id}>
+                        {model.providerName} / {model.displayName}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="Retention (days)" hint="1 – 3650 · how long usage and history data is kept">
+                  <input
+                    className="input"
+                    type="number"
+                    min={1}
+                    max={3650}
+                    value={form.retentionDays}
+                    onChange={(event) => setForm({ ...form, retentionDays: event.target.value })}
+                  />
+                </Field>
+              </div>
+            </div>
+          </div>
+          <div className="col" style={{ gap: 16 }}>
+            {runtimeCard}
+            {architectureCard}
+            <div className="infra-note">
+              <strong>Members and roles.</strong> This server does not expose member or role management,
+              so no member list is shown here. Access is governed by the server&apos;s own accounts; there
+              is no shared-workspace invitation flow in this deployment.
+            </div>
+          </div>
+        </div>
+      </>
+    );
+  }
+
+  /* --------------------------- Settings ------------------------------ */
   return (
     <>
       <PageHead
-        eyebrow="Platform · Settings"
+        eyebrow="Management · Settings"
         title="Workspace settings"
         description="Appearance, default model, web search integration, retention and API access. Provider credentials are encrypted with the instance key and never returned to the browser."
-        actions={
-          <button className="btn btn-primary" onClick={() => void save()} disabled={saving}>
-            {saving ? <span className="spinner" /> : 'Save settings'}
-          </button>
-        }
+        actions={saveButton}
       />
 
       {error && (
@@ -223,9 +618,30 @@ export function Settings() {
         </div>
       )}
 
-      <div className="grid grid-2">
+      <div className="infra-settings">
+        <nav className="infra-settings-nav" aria-label="Settings categories">
+          <span className="infra-nav-label">Settings</span>
+          {CATEGORIES.map(({ id, label, icon: Icon }) => (
+            <button
+              key={id}
+              type="button"
+              className={activeCategory === id ? 'active' : ''}
+              onClick={() => scrollToCategory(id)}
+            >
+              <Icon size={14} /> {label}
+            </button>
+          ))}
+          <span className="infra-nav-label">Management</span>
+          <button type="button" onClick={() => navigate('/settings#account')}>
+            <UserRound size={14} /> Account
+          </button>
+          <button type="button" onClick={() => navigate('/settings#workspace')}>
+            <Server size={14} /> Workspace
+          </button>
+        </nav>
+
         <div className="col" style={{ gap: 16 }}>
-          <div className="card">
+          <div className="card" id="settings-general">
             <div className="card-head">
               <h3>
                 <Palette size={14} style={{ verticalAlign: -2, marginRight: 6 }} /> Appearance
@@ -275,7 +691,7 @@ export function Settings() {
             </div>
           </div>
 
-          <div className="card">
+          <div className="card" id="settings-websearch">
             <div className="card-head">
               <h3>
                 <Globe size={14} style={{ verticalAlign: -2, marginRight: 6 }} /> Web search
@@ -325,185 +741,9 @@ export function Settings() {
             </div>
           </div>
 
-          <div className="card">
-            <div className="card-head">
-              <h3>
-                <Server size={14} style={{ verticalAlign: -2, marginRight: 6 }} /> Runtime services
-              </h3>
-              <Badge tone="ok" dot>
-                live
-              </Badge>
-            </div>
-            <div className="card-body col" style={{ gap: 9 }}>
-              {services
-                ? Object.entries(services.services).map(([name, status]) => (
-                    <div className="row-between" key={name}>
-                      <div>
-                        <div className="small" style={{ fontWeight: 600 }}>
-                          {name}
-                        </div>
-                        <div className="tiny dim">{status.role ?? status.detail}</div>
-                      </div>
-                      <Badge tone={status.ok ? 'ok' : 'danger'} dot>
-                        {status.ok ? 'online' : 'offline'}
-                      </Badge>
-                    </div>
-                  ))
-                : null}
-            </div>
-          </div>
-        </div>
-
-        <div className="col" style={{ gap: 16 }}>
-          <div className="card">
-            <div className="card-head">
-              <h3>
-                <UserRound size={14} style={{ verticalAlign: -2, marginRight: 6 }} /> Account
-              </h3>
-              <Badge tone="violet">{user?.role ?? 'user'}</Badge>
-            </div>
-            <div className="card-body col" style={{ gap: 8 }}>
-              <div className="kv">
-                <span>Name</span>
-                <span>{user?.name}</span>
-              </div>
-              <div className="kv">
-                <span>Email</span>
-                <span className="mono tiny">{user?.email}</span>
-              </div>
-              <div className="kv">
-                <span>User ID</span>
-                <span className="mono tiny">{user?.id}</span>
-              </div>
-              <div className="kv">
-                <span>Member since</span>
-                <span>{user ? timeAgo(user.createdAt) : '—'}</span>
-              </div>
-              <div className="kv">
-                <span>Hugging Face</span>
-                <span>
-                  {user?.huggingFaceLogin ? (
-                    <span className="row" style={{ gap: 6, justifyContent: 'flex-end' }}>
-                      <BrainCircuit size={13} /> @{user.huggingFaceLogin}
-                    </span>
-                  ) : (
-                    <span className="tiny dim">not connected</span>
-                  )}
-                </span>
-              </div>
-              <div className="kv">
-                <span>GitHub</span>
-                <span>
-                  {user?.githubLogin ? (
-                    <span className="row" style={{ gap: 6, justifyContent: 'flex-end' }}>
-                      <Github size={13} /> @{user.githubLogin}
-                      <button
-                        className="btn btn-sm btn-ghost"
-                        onClick={() => void disconnectGithub()}
-                        disabled={unlinkingGithub}
-                        title="Disconnect GitHub"
-                      >
-                        {unlinkingGithub ? <span className="spinner" /> : <Link2Off size={12} />}
-                      </button>
-                    </span>
-                  ) : githubEnabled ? (
-                    <button
-                      className="btn btn-sm"
-                      onClick={() => void connectGithub()}
-                      disabled={linkingGithub}
-                    >
-                      {linkingGithub ? <span className="spinner" /> : <Github size={12} />} Connect
-                    </button>
-                  ) : (
-                    <span className="tiny dim">not configured</span>
-                  )}
-                </span>
-              </div>
-              <div className="card card-pad mt-8" style={{ background: 'var(--bg-soft)' }}>
-                <div className="row" style={{ gap: 7 }}>
-                  <ShieldCheck size={14} style={{ color: 'var(--ok)' }} />
-                  <span className="tiny muted">
-                    Sessions use signed bearer tokens. Provider keys are encrypted at rest and only decrypted
-                    inside the API process when a request is made.
-                  </span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div className="card">
-            <div className="card-head">
-              <h3>
-                <KeyRound size={14} style={{ verticalAlign: -2, marginRight: 6 }} /> API keys
-              </h3>
-              <button className="btn btn-sm" onClick={() => setKeyModal(true)}>
-                <Plus size={12} /> Create key
-              </button>
-            </div>
-            <div className="card-body col" style={{ gap: 8 }}>
-              {keys.length ? (
-                keys.map((key) => (
-                  <div className="row-between" key={key.id}>
-                    <div style={{ minWidth: 0 }}>
-                      <div className="small truncate" style={{ fontWeight: 600 }}>
-                        {key.name}
-                        {key.revokedAt && <Badge tone="danger"> revoked</Badge>}
-                      </div>
-                      <div className="tiny dim mono">
-                        {key.prefix}… · created {timeAgo(key.createdAt)}
-                        {key.lastUsedAt ? ` · used ${timeAgo(key.lastUsedAt)}` : ''}
-                      </div>
-                    </div>
-                    {!key.revokedAt && (
-                      <button className="icon-btn" onClick={() => void revokeKey(key)} title="Revoke">
-                        <Trash2 />
-                      </button>
-                    )}
-                  </div>
-                ))
-              ) : (
-                <EmptyState
-                  icon={<KeyRound />}
-                  title="No API keys"
-                  description="Create a key for scripts or external automations that call the HacingHub API."
-                />
-              )}
-            </div>
-          </div>
-
-          <div className="card">
-            <div className="card-head">
-              <h3>
-                <Cpu size={14} style={{ verticalAlign: -2, marginRight: 6 }} /> Architecture
-              </h3>
-              <Badge tone="accent">polyglot</Badge>
-            </div>
-            <div className="card-body col" style={{ gap: 9 }}>
-              {[
-                ['React 19.3.1', 'JavaScript web client for all five product experiences'],
-                ['TypeScript', 'Fastify API, provider adapters and orchestration engine'],
-                ['Python', 'Evaluation, tokenization, analytics and sandboxed execution worker'],
-                ['PHP', 'Provider gateway for Ollama and OpenAI-compatible adapters'],
-                ['.NET 8 / ASP.NET Core', 'Web host, static delivery, API proxy, tool policy and graph validation'],
-              ].map(([language, role]) => (
-                <div key={language} className="row-between">
-                  <span className="small" style={{ fontWeight: 600 }}>
-                    {language}
-                  </span>
-                  <span className="tiny dim" style={{ textAlign: 'right', maxWidth: 280 }}>
-                    {role}
-                  </span>
-                </div>
-              ))}
-              <div className="divider" />
-              <div className="row" style={{ gap: 6 }}>
-                <Lock size={12} style={{ color: 'var(--muted)' }} />
-                <span className="tiny dim">
-                  API keys are hashed. Provider credentials are AES-256-GCM encrypted.
-                </span>
-              </div>
-            </div>
-          </div>
+          {runtimeCard}
+          {apiKeysCard}
+          {architectureCard}
         </div>
       </div>
 
