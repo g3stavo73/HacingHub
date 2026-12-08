@@ -82,18 +82,10 @@ export function AgentEditor({
         const open = expanded === agent.key;
         const model = enabledModels.find((entry) => entry.id === agent.modelRecordId);
         return (
-          <div className="card" key={agent.key} style={{ background: 'var(--bg-soft)' }}>
+          <div className="ws-agent-card" key={agent.key}>
             <button
               type="button"
-              className="row-between"
-              style={{
-                width: '100%',
-                background: 'transparent',
-                border: 0,
-                padding: '11px 13px',
-                cursor: 'pointer',
-                textAlign: 'left',
-              }}
+              className="ws-agent-head"
               onClick={() => setExpanded(open ? null : agent.key)}
             >
               <span className="row" style={{ gap: 9, minWidth: 0 }}>
@@ -123,8 +115,10 @@ export function AgentEditor({
               </span>
             </button>
             {open && (
-              <div className="card-body" style={{ paddingTop: 4 }}>
-                <div className="form-grid">
+              <div className="ws-agent-body">
+                <div className="ws-agent-section">
+                  <h5>Identity &amp; model</h5>
+                  <div className="form-grid">
                   <div className="field">
                     <label>Name</label>
                     <input
@@ -203,13 +197,15 @@ export function AgentEditor({
                       maxLength={50_000}
                     />
                   </div>
+                  </div>
                 </div>
 
-                <div className="mt-12">
+                <div className="ws-agent-section">
+                  <h5>Authorized tools</h5>
                   <div className="row-between" style={{ marginBottom: 7 }}>
                     <span className="small" style={{ fontWeight: 620 }}>
                       <Wrench size={13} style={{ verticalAlign: -2, marginRight: 5 }} />
-                      Authorized tools
+                      Tools this agent may call
                     </span>
                     <span className="tiny dim">{agent.tools.length} selected</span>
                   </div>
@@ -234,7 +230,9 @@ export function AgentEditor({
                   </div>
                 </div>
 
-                <div className="form-grid mt-12">
+                <div className="ws-agent-section">
+                  <h5>Limits &amp; approvals</h5>
+                  <div className="form-grid">
                   <div className="field">
                     <label>Max tool calls</label>
                     <input
@@ -279,6 +277,7 @@ export function AgentEditor({
                       }
                       placeholder="Sensitive tools that skip the approval prompt for this agent"
                     />
+                  </div>
                   </div>
                 </div>
 
