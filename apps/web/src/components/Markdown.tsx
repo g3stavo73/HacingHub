@@ -1,8 +1,8 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 
 function inline(text: string, keyPrefix: string): ReactNode[] {
   const nodes: ReactNode[] = [];
-  const pattern = /(\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*|\[[^\]]+\]\([^)]+\))/g;
+  const pattern = /(\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*|~~[^~]+~~|\[[^\]]+\]\([^)]+\))/g;
   let last = 0;
   let match: RegExpExecArray | null;
   let index = 0;
@@ -13,6 +13,7 @@ function inline(text: string, keyPrefix: string): ReactNode[] {
     if (token.startsWith('**')) nodes.push(<strong key={key}>{token.slice(2, -2)}</strong>);
     else if (token.startsWith('`')) nodes.push(<code key={key}>{token.slice(1, -1)}</code>);
     else if (token.startsWith('*')) nodes.push(<em key={key}>{token.slice(1, -1)}</em>);
+    else if (token.startsWith('~~')) nodes.push(<del key={key}>{token.slice(2, -2)}</del>);
     else {
       const link = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(token);
       if (link) {
@@ -34,9 +35,53 @@ function inline(text: string, keyPrefix: string): ReactNode[] {
   return nodes;
 }
 
+function CodeBlock({ language, code }: { language: string; code: string }) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1600);
+    } catch {
+      /* clipboard unavailable — the code itself stays readable */
+    }
+  };
+  return (
+    <div className="ws-code-block">
+      <div className="ws-code-head">
+        <span className="ws-code-lang">{language || 'code'}</span>
+        <button type="button" className="ws-code-copy" onClick={() => void copy()}>
+          {copied ? 'Copied' : 'Copy'}
+        </button>
+      </div>
+      <pre>
+        <code data-language={language}>{code}</code>
+      </pre>
+    </div>
+  );
+}
+
+function splitTableRow(line: string): string[] {
+  const trimmed = line.trim().replace(/^\||\|$/g, '');
+  return trimmed.split('|').map((cell) => cell.trim());
+}
+
+function isTableDivider(line: string): boolean {
+  const cells = splitTableRow(line);
+  return cells.length > 0 && cells.every((cell) => /^:?-+:?$/.test(cell));
+}
+
+function isTableRow(line: string): boolean {
+  return line.trim().startsWith('|') && line.trim().endsWith('|') && line.includes('|', 1);
+}
+
 /**
  * Deliberately small Markdown subset rendered as React nodes. Agent output is
  * untrusted, so nothing is inserted with dangerouslySetInnerHTML.
+ *
+ * Supported: headings, bold/italic/strikethrough, inline code, links,
+ * fenced code blocks (with copy), unordered/ordered lists, blockquotes,
+ * horizontal rules and GFM pipe tables.
  */
 export function Markdown({ content }: { content: string }) {
   const lines = content.replace(/\r\n/g, '\n').split('\n');
@@ -54,10 +99,41 @@ export function Markdown({ content }: { content: string }) {
         index += 1;
       }
       index += 1;
+      blocks.push(<CodeBlock key={`code-${key++}`} language={language} code={code.join('\n')} />);
+      continue;
+    }
+    if (/^(\s*)(---|\*\*\*|___)\s*$/.test(line)) {
+      blocks.push(<hr key={`hr-${key++}`} />);
+      index += 1;
+      continue;
+    }
+    if (isTableRow(line) && index + 1 < lines.length && isTableDivider(lines[index + 1] ?? '')) {
+      const header = splitTableRow(line);
+      const rows: string[][] = [];
+      index += 2;
+      while (index < lines.length && isTableRow(lines[index] ?? '')) {
+        rows.push(splitTableRow(lines[index] ?? ''));
+        index += 1;
+      }
       blocks.push(
-        <pre key={`code-${key++}`}>
-          <code data-language={language}>{code.join('\n')}</code>
-        </pre>,
+        <table key={`table-${key++}`}>
+          <thead>
+            <tr>
+              {header.map((cell, cellIndex) => (
+                <th key={cellIndex}>{inline(cell, `th-${key}-${cellIndex}`)}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row, rowIndex) => (
+              <tr key={rowIndex}>
+                {row.map((cell, cellIndex) => (
+                  <td key={cellIndex}>{inline(cell, `td-${key}-${rowIndex}-${cellIndex}`)}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>,
       );
       continue;
     }
@@ -125,7 +201,9 @@ export function Markdown({ content }: { content: string }) {
       !/^\s*([-*+]|\d+\.)\s+/.test(lines[index] ?? '') &&
       !(lines[index] ?? '').trim().startsWith('```') &&
       !/^(#{1,4})\s+/.test(lines[index] ?? '') &&
-      !(lines[index] ?? '').trim().startsWith('>')
+      !(lines[index] ?? '').trim().startsWith('>') &&
+      !/^(\s*)(---|\*\*\*|___)\s*$/.test(lines[index] ?? '') &&
+      !isTableRow(lines[index] ?? '')
     ) {
       paragraph.push((lines[index] ?? '').trim());
       index += 1;
