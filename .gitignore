@@ -6,6 +6,8 @@ data/
 .env
 .env.*
 !.env.example
+# Local key material (e.g. GitHub App private keys)
+*.pem
 coverage/
 __pycache__/
 *.pyc
