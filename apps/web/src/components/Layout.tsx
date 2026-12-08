@@ -18,7 +18,6 @@ import {
   Plus,
   Search,
   Settings,
-  Sparkles,
   Sun,
   Swords,
   TerminalSquare,
@@ -149,7 +148,6 @@ function isEditableTarget(target: EventTarget | null): boolean {
 }
 
 const SIDEBAR_COLLAPSED_KEY = 'hh-sidebar-collapsed';
-const PROMO_HIDDEN_KEY = 'hh-agents-promo-hidden';
 /** Conversations newer than this count as "Recent"; older ones go under "Older". */
 const RECENT_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -159,9 +157,6 @@ export function Layout() {
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(
     () => window.localStorage?.getItem(SIDEBAR_COLLAPSED_KEY) === '1',
-  );
-  const [promoHidden, setPromoHidden] = useState(
-    () => window.localStorage?.getItem(PROMO_HIDDEN_KEY) === '1',
   );
   // Resolved theme shown by the sidebar toggle. It tracks the applied
   // theme (not just this component's clicks): a MutationObserver picks up
@@ -218,11 +213,6 @@ export function Layout() {
       window.localStorage?.setItem(SIDEBAR_COLLAPSED_KEY, next ? '1' : '0');
       return next;
     });
-  };
-
-  const hidePromo = () => {
-    window.localStorage?.setItem(PROMO_HIDDEN_KEY, '1');
-    setPromoHidden(true);
   };
 
   const renderRecentItem = (conversation: { id: string; title: string; updated_at: string }) => (
@@ -324,22 +314,6 @@ export function Layout() {
           )}
         </nav>
 
-        {!promoHidden && (
-          <div className="sidebar-promo">
-            <div className="row" style={{ gap: 8 }}>
-              <Sparkles size={15} className="accent-text" aria-hidden="true" />
-              <h3>Do more with agents</h3>
-            </div>
-            <p>Let agents plan, compare and run work for you — set up an orchestration and watch it go.</p>
-            <NavLink to="/orchestrate" className="btn btn-primary btn-sm">
-              Try it now
-            </NavLink>
-            <button type="button" className="sidebar-promo-hide" onClick={hidePromo}>
-              Hide this
-            </button>
-          </div>
-        )}
-
         <div className="sidebar-foot">
           <button
             type="button"
@@ -351,6 +325,10 @@ export function Layout() {
             {resolvedTheme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
             <span>Tema: {resolvedTheme === 'dark' ? 'Escuro' : 'Claro'}</span>
           </button>
+          {/* Version only: live service status lives in the topbar
+              (compact dots, every page) and in detail on Settings →
+              Runtime services. Duplicating the service list here made
+              three status surfaces saying the same thing. */}
           <div className="runtime-card">
             <div className="row-between">
               <span className="runtime-title">Runtime</span>
@@ -363,19 +341,6 @@ export function Layout() {
               >
                 v{services?.version ?? __HACINGHUB_VERSION__}
               </a>
-            </div>
-            <div className="runtime-services">
-              {(services ? Object.entries(services.services) : []).map(([name, status]) => (
-                <span
-                  key={name}
-                  className={`service-dot ${status.ok ? 'ok' : 'down'}`}
-                  title={`${name}: ${status.detail}`}
-                >
-                  <span className="dot" />
-                  {name.replace(/([A-Z])/g, ' $1').toLowerCase()}
-                </span>
-              ))}
-              {!services && <span className="tiny dim">Connecting to services…</span>}
             </div>
           </div>
           <div className="divider" style={{ margin: '2px 0' }} />
