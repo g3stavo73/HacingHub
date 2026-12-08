@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="en" data-theme="dark">
+<html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="color-scheme" content="dark" />
-    <meta name="theme-color" content="#0b0e14" />
+    <meta name="color-scheme" content="light" />
+    <meta name="theme-color" content="#ffffff" />
     <title>HacingHub — Multi-model AI control room</title>
     <meta
       name="description"
@@ -18,51 +18,79 @@
     <div class="orb orb-b"></div>
     <header class="nav">
       <a class="brand" href="./">
-        <span class="brand-mark">HH</span>
+        <img class="brand-icon" src="./assets/icon.png" alt="HacingHub logo" width="38" height="38" />
         <span>HacingHub<small>Multi-model AI control room</small></span>
       </a>
       <nav>
-        <a href="#experiences">Experiences</a>
-        <a href="#platform">Platform</a>
-        <a href="#downloads">Downloads</a>
-        <a href="https://github.com/g3stavo73/HacingHub">GitHub</a>
+        <a href="#features">Features</a>
+        <a href="#compare">Compare models</a>
+        <a href="#resources">Resources</a>
+        <a href="#company">Company</a>
+        <a href="#pricing">Pricing</a>
       </nav>
+      <div class="auth-actions">
+        <a class="btn btn-ghost" href="./app/#/login">Sign in</a>
+        <a class="btn btn-primary" href="./app/#/login">Sign up</a>
+      </div>
     </header>
 
     <main>
       <section class="hero">
-        <div class="hero-copy">
-          <div class="eyebrow">Connect · Compare · Coordinate · Compose</div>
-          <h1>
-            Every model.<br />
-            Every provider.<br />
-            <span>Every agent.</span>
-          </h1>
-          <p class="lede">
-            One operating surface for independent conversations, side-by-side model
-            evaluation, multi-agent orchestration, provider integrations and fully
-            custom agent architectures.
-          </p>
-          <div class="actions">
-            <a class="btn btn-primary" href="./app/">Launch web app</a>
-            <a class="btn" href="#downloads">Download apps</a>
-            <a class="btn btn-ghost" href="https://github.com/g3stavo73/HacingHub">View source</a>
+        <div class="eyebrow">Connect · Compare · Coordinate · Compose</div>
+        <h1>
+          Every model.<br />
+          Every provider.<br />
+          <span>Every agent.</span>
+        </h1>
+        <p class="lede">
+          One operating surface for independent conversations, side-by-side model
+          evaluation, multi-agent orchestration, provider integrations and fully
+          custom agent architectures.
+        </p>
+
+        <!-- Static visual of the in-app composer: tabs, model pill, chips. -->
+        <div class="composer" role="img" aria-label="HacingHub composer with Chat, Compare and Collaborate tabs and a model selector">
+          <div class="composer-tabs">
+            <span class="composer-tab active">Chat</span>
+            <span class="composer-tab">Compare</span>
+            <span class="composer-tab">Collaborate</span>
           </div>
-          <div class="status">
-            <span class="dot"></span>
-            Static client · connect it to a HacingHub server you control
+          <div class="composer-input">Ask anything — or send one prompt to many models at once…</div>
+          <div class="composer-foot">
+            <span class="composer-plus" aria-hidden="true">+</span>
+            <span class="composer-model" aria-hidden="true">
+              <span class="composer-model-dot"></span>
+              Choose a model
+              <span class="composer-caret">⌄</span>
+            </span>
+            <span class="composer-spacer"></span>
+            <span class="composer-mic" aria-hidden="true"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M12 17v4"/></svg></span>
+            <span class="composer-send" aria-hidden="true">↑</span>
           </div>
         </div>
-        <a class="hero-shot" href="./app/" aria-label="Open the HacingHub web app">
-          <img
-            src="./assets/overview.png"
-            alt="HacingHub control room showing service mesh, workspace state, usage and recent conversations"
-          />
-          <span class="shot-label">Open control room →</span>
-        </a>
+
+        <div class="actions">
+          <a class="btn btn-primary" href="./app/">Open the control room →</a>
+          <a class="btn" href="#downloads">Download apps</a>
+          <a class="btn btn-ghost" href="https://github.com/g3stavo73/HacingHub">View source</a>
+        </div>
+
+        <div class="chips">
+          <a class="chip" href="./app/#/chat">Multi-chat</a>
+          <a class="chip" href="./app/#/compare">Model comparison</a>
+          <a class="chip" href="./app/#/orchestrate">Orchestration</a>
+          <a class="chip" href="./app/#/systems">Agent graphs</a>
+          <a class="chip" href="./app/#/providers">Providers</a>
+          <a class="chip" href="./app/#/tools">Tools</a>
+        </div>
+
+        <div class="status">
+          <span class="dot"></span>
+          Static client · connect it to a HacingHub server you control
+        </div>
       </section>
 
-      <section id="experiences" class="section">
+      <section id="features" class="section">
         <div class="section-head">
           <div>
             <div class="eyebrow">Five product experiences</div>
@@ -104,6 +132,28 @@
         </div>
       </section>
 
+      <section id="compare" class="section split">
+        <div>
+          <div class="eyebrow">Compare models</div>
+          <h2>One prompt, every answer side by side.</h2>
+          <p>
+            Send a single request to several models at once and compare what actually
+            comes back: measured latency, tokens and cost, errors, and your own ratings
+            — no claimed scores, only what the run produced.
+          </p>
+          <div class="actions">
+            <a class="btn btn-primary" href="./app/#/compare">Open comparison →</a>
+          </div>
+        </div>
+        <figure class="figure">
+          <img
+            src="./assets/comparison.png"
+            alt="HacingHub model comparison workspace with measured latency, tokens and cost"
+          />
+          <figcaption>Comparison workspace: measured latency, tokens, cost and response metrics.</figcaption>
+        </figure>
+      </section>
+
       <section id="platform" class="section split">
         <div>
           <div class="eyebrow">Polyglot runtime</div>
@@ -123,11 +173,25 @@
         </div>
         <figure class="figure">
           <img
-            src="./assets/comparison.png"
-            alt="HacingHub model comparison workspace with measured latency, tokens and cost"
+            src="./assets/overview.png"
+            alt="HacingHub control room showing service mesh, workspace state, usage and recent conversations"
           />
-          <figcaption>Comparison workspace: measured latency, tokens, cost and response metrics.</figcaption>
+          <figcaption>Overview: workspace state, usage and recent conversations.</figcaption>
         </figure>
+      </section>
+
+      <section id="pricing" class="section pricing">
+        <div class="eyebrow">Pricing</div>
+        <h2>Free and open source.</h2>
+        <p>
+          HacingHub is released under the Apache-2.0 license. There is no subscription
+          and no hosted plan to buy — download it, run it on hardware you control, and
+          connect your own provider credentials. You pay your AI providers directly for
+          the inference you use, at their prices.
+        </p>
+        <div class="actions">
+          <a class="btn btn-primary" href="https://github.com/g3stavo73/HacingHub/releases/latest">Get the latest release →</a>
+        </div>
       </section>
 
       <section id="downloads" class="section downloads">
@@ -165,6 +229,46 @@
           with the release. Real model traffic needs provider credentials or a reachable
           HacingHub server; the built-in mock provider exercises the full pipeline locally.
         </p>
+      </section>
+
+      <section id="resources" class="section">
+        <div class="section-head">
+          <div>
+            <div class="eyebrow">Resources</div>
+            <h2>Read the docs, check the code.</h2>
+          </div>
+          <p>Everything about the project lives in the public repository.</p>
+        </div>
+        <div class="cards">
+          <a class="card link-card" href="https://github.com/g3stavo73/HacingHub#documentation">
+            <div class="icon">▤</div>
+            <h3>Documentation</h3>
+            <p>Setup, architecture, provider configuration and the full feature list in the repository README.</p>
+          </a>
+          <a class="card link-card" href="https://github.com/g3stavo73/HacingHub/releases">
+            <div class="icon">↓</div>
+            <h3>Releases</h3>
+            <p>Versioned desktop, Android and web builds with release notes and checksums.</p>
+          </a>
+          <a class="card link-card" href="https://github.com/g3stavo73/HacingHub">
+            <div class="icon">&lt;/&gt;</div>
+            <h3>Source code</h3>
+            <p>The whole platform — web client, API, worker, gateway and policy engine — under Apache-2.0.</p>
+          </a>
+        </div>
+      </section>
+
+      <section id="company" class="section company">
+        <div class="eyebrow">Company</div>
+        <h2>Developed in the open.</h2>
+        <p>
+          HacingHub is an open-source project, built and maintained in public on GitHub
+          under the Apache-2.0 license. There is no company storefront and no sales
+          channel — the repository is where the project lives.
+        </p>
+        <div class="actions">
+          <a class="btn" href="https://github.com/g3stavo73/HacingHub">Visit the repository →</a>
+        </div>
       </section>
     </main>
 
