@@ -12,6 +12,166 @@
     />
     <link rel="icon" type="image/webp" href="./assets/hacinghub-logo.webp" />
     <link rel="stylesheet" href="./styles.css" />
+    <style>
+      /* 0.6.0 overrides (styles.css itself is owned by another agent, so
+         the landing's new rules live here, after the stylesheet, and win
+         on equal specificity).
+         Theme: pure white background + black text in light, pure black
+         background + white text in dark — no gray-tinted backgrounds. */
+      :root {
+        --bg: #ffffff;
+        --bg-soft: #ffffff;
+        --panel: #ffffff;
+        --line: #e5e5e5;
+        --line-soft: #eeeeee;
+        --line-strong: #cccccc;
+        --text: #000000;
+        --muted: #333333;
+        --dim: #666666;
+      }
+      [data-theme="dark"] {
+        --bg: #000000;
+        --bg-soft: #000000;
+        --panel: #000000;
+        --line: #333333;
+        --line-soft: #222222;
+        --line-strong: #444444;
+        --text: #ffffff;
+        --muted: #dddddd;
+        --dim: #aaaaaa;
+      }
+      /* Download menu in the top nav: a <details> dropdown, no JS needed. */
+      .download-menu {
+        position: relative;
+      }
+      .download-menu summary {
+        cursor: pointer;
+        list-style: none;
+        color: var(--muted);
+      }
+      .download-menu summary::-webkit-details-marker {
+        display: none;
+      }
+      .download-menu summary:hover {
+        color: var(--text);
+      }
+      .download-menu-panel {
+        position: absolute;
+        top: calc(100% + 10px);
+        left: 0;
+        min-width: 260px;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        padding: 8px;
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        box-shadow: var(--shadow);
+        z-index: 20;
+      }
+      .download-menu-panel a {
+        display: block;
+        padding: 8px 10px;
+        border-radius: 8px;
+        font-size: 13px;
+        color: var(--text);
+        white-space: normal;
+      }
+      .download-menu-panel a:hover {
+        text-decoration: underline;
+      }
+      .download-menu-panel a small {
+        display: block;
+        color: var(--dim);
+        font-size: 11px;
+      }
+      /* "Download via terminal" block in the downloads section. */
+      .terminal-download {
+        margin-top: 20px;
+        padding: 20px;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: var(--panel);
+      }
+      .terminal-download h3 {
+        margin: 0 0 6px;
+        font-size: 15px;
+      }
+      .terminal-download p {
+        margin: 0;
+        color: var(--muted);
+        font-size: 13px;
+      }
+      .terminal-download pre {
+        margin: 12px 0 0;
+        padding: 12px 14px;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: var(--bg);
+        overflow-x: auto;
+        font-size: 13px;
+      }
+      .terminal-download code {
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      }
+      .terminal-download a {
+        text-decoration: underline;
+      }
+      /* Mobile nav: hamburger instead of the overflowing link row. */
+      .nav-menu-btn {
+        display: none;
+      }
+      @media (max-width: 900px) {
+        .nav-menu-btn {
+          display: grid;
+          place-items: center;
+          width: 38px;
+          height: 38px;
+          flex: none;
+          border-radius: 10px;
+          border: 1px solid var(--line-strong);
+          background: var(--panel);
+          color: var(--text);
+          font-size: 17px;
+          line-height: 1;
+          cursor: pointer;
+        }
+        header.nav nav {
+          display: none;
+          order: 3;
+          width: 100%;
+          overflow: visible;
+          padding-bottom: 0;
+          flex-direction: column;
+          align-items: flex-start;
+          gap: 4px;
+        }
+        header.nav nav.open {
+          display: flex;
+        }
+        header.nav nav a,
+        header.nav nav .download-menu {
+          padding: 8px 2px;
+        }
+        .download-menu-panel {
+          position: static;
+          box-shadow: none;
+          border: 0;
+          padding: 2px 0 2px 12px;
+          min-width: 0;
+        }
+      }
+      @media (max-width: 600px) {
+        .brand small {
+          display: none;
+        }
+        .auth-actions .btn {
+          padding: 0 10px;
+          min-height: 36px;
+        }
+      }
+    </style>
     <script>
       /* Apply the landing theme before first paint: a stored choice wins,
          otherwise follow the OS preference; light is the fallback. The
@@ -28,7 +188,7 @@
                 : 'light';
           document.documentElement.setAttribute('data-theme', theme);
           var meta = document.getElementById('theme-color-meta');
-          if (meta) meta.setAttribute('content', theme === 'dark' ? '#0a0f1a' : '#ffffff');
+          if (meta) meta.setAttribute('content', theme === 'dark' ? '#000000' : '#ffffff');
         } catch (e) {
           /* Storage or matchMedia unavailable: stay on the light default. */
         }
@@ -43,11 +203,37 @@
         <img class="brand-icon" src="./assets/hacinghub-logo.webp" alt="HacingHub logo" width="38" height="38" />
         <span>HacingHub<small>Multi-model AI control room</small></span>
       </a>
-      <nav>
+      <button
+        id="nav-menu-btn"
+        class="nav-menu-btn"
+        type="button"
+        aria-expanded="false"
+        aria-controls="site-nav"
+        aria-label="Open menu"
+      >
+        ☰
+      </button>
+      <nav id="site-nav">
         <a href="#features">Features</a>
         <a href="#compare">Compare models</a>
+        <details class="download-menu">
+          <summary>Download</summary>
+          <div class="download-menu-panel">
+            <a href="./app/">
+              HacingHub Cloud
+              <small>Use it in the browser — nothing to install</small>
+            </a>
+            <a href="#downloads">
+              Download the app
+              <small>Windows, Linux, macOS and Android</small>
+            </a>
+            <a href="#downloads-terminal">
+              Download via terminal
+              <small>Clone the repository from GitHub</small>
+            </a>
+          </div>
+        </details>
         <a href="#resources">Resources</a>
-        <a href="#company">Company</a>
         <a href="#pricing">Pricing</a>
       </nav>
       <div class="auth-actions">
@@ -118,7 +304,7 @@
 
         <div class="status">
           <span class="dot"></span>
-          Static client · connect it to a HacingHub server you control
+          HacingHub Cloud · runs in your browser — no server setup needed
         </div>
       </section>
 
@@ -177,13 +363,6 @@
             <a class="btn btn-primary" href="./app/#/compare">Open comparison →</a>
           </div>
         </div>
-        <figure class="figure">
-          <img
-            src="./assets/comparison.png"
-            alt="HacingHub model comparison workspace with measured latency, tokens and cost"
-          />
-          <figcaption>Comparison workspace: measured latency, tokens, cost and response metrics.</figcaption>
-        </figure>
       </section>
 
       <section id="platform" class="section split">
@@ -200,16 +379,9 @@
             <div><strong>5</strong><span>experiences</span></div>
             <div><strong>4</strong><span>languages</span></div>
             <div><strong>6</strong><span>services</span></div>
-            <div><strong>109</strong><span>automated checks</span></div>
+            <div><strong>205</strong><span>automated checks</span></div>
           </div>
         </div>
-        <figure class="figure">
-          <img
-            src="./assets/overview.png"
-            alt="HacingHub control room showing service mesh, workspace state, usage and recent conversations"
-          />
-          <figcaption>Overview: workspace state, usage and recent conversations.</figcaption>
-        </figure>
       </section>
 
       <section id="pricing" class="section pricing">
@@ -229,12 +401,17 @@
       <section id="downloads" class="section downloads">
         <div class="section-head">
           <div>
-            <div class="eyebrow">Release 0.5.0</div>
+            <div class="eyebrow">Release 0.6.0</div>
             <h2>Run it where you work.</h2>
           </div>
-          <p>Desktop packages bundle a local server. The Android app and static web client connect to a HacingHub instance you control.</p>
+          <p>HacingHub Cloud runs in your browser — nothing to install. Desktop packages bundle a local server for self-hosted use; the Android app connects to HacingHub Cloud or a server you control.</p>
         </div>
         <div class="download-grid">
+          <a class="download" href="./app/">
+            <span class="platform">Web</span>
+            <strong>HacingHub Cloud</strong>
+            <span>Runs in the browser · nothing to install</span>
+          </a>
           <a class="download" href="https://github.com/g3stavo73/HacingHub/releases/latest">
             <span class="platform">Windows</span>
             <strong>HacingHub for Windows x64</strong>
@@ -258,9 +435,19 @@
         </div>
         <p class="note">
           All packages are unsigned development builds. Verify the SHA256SUMS file published
-          with the release. Real model traffic needs provider credentials or a reachable
-          HacingHub server; the built-in mock provider exercises the full pipeline locally.
+          with the release. Real model traffic needs provider credentials; the built-in mock
+          provider exercises the full pipeline locally. Desktop builds run their own local
+          server — no separate setup.
         </p>
+        <div class="terminal-download" id="downloads-terminal">
+          <h3>Prefer the terminal?</h3>
+          <p>Clone the repository and follow the README — same release, same checksums.</p>
+          <pre><code>git clone https://github.com/g3stavo73/HacingHub.git</code></pre>
+          <p class="note">
+            Desktop, Android and web builds live on the
+            <a href="https://github.com/g3stavo73/HacingHub/releases/latest">releases page</a>.
+          </p>
+        </div>
       </section>
 
       <section id="resources" class="section">
@@ -336,7 +523,7 @@
           glyph.textContent = dark ? '☀' : '☾';
           toggle.setAttribute('aria-label', dark ? 'Switch to light theme' : 'Switch to dark theme');
           toggle.setAttribute('aria-pressed', dark ? 'true' : 'false');
-          if (meta) meta.setAttribute('content', dark ? '#0a0f1a' : '#ffffff');
+          if (meta) meta.setAttribute('content', dark ? '#000000' : '#ffffff');
         }
         render(document.documentElement.getAttribute('data-theme') || 'light');
         toggle.addEventListener('click', function () {
@@ -348,6 +535,26 @@
             /* Private mode or blocked storage: theme still switches for this visit. */
           }
           render(next);
+        });
+      })();
+
+      /* Mobile nav (≤900px): hamburger toggles the link list instead of
+         letting it overflow off-screen. Tapping a link closes it again. */
+      (function () {
+        var btn = document.getElementById('nav-menu-btn');
+        var nav = document.getElementById('site-nav');
+        if (!btn || !nav) return;
+        btn.addEventListener('click', function () {
+          var open = nav.classList.toggle('open');
+          btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+          btn.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
+        });
+        nav.addEventListener('click', function (event) {
+          if (event.target.closest('a')) {
+            nav.classList.remove('open');
+            btn.setAttribute('aria-expanded', 'false');
+            btn.setAttribute('aria-label', 'Open menu');
+          }
         });
       })();
     </script>
