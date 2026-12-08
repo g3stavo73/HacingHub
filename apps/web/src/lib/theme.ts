@@ -8,5 +8,9 @@ export function resolveTheme(theme: ThemeChoice): 'dark' | 'light' {
 }
 
 export function applyTheme(theme: ThemeChoice): void {
-  document.documentElement.dataset.theme = resolveTheme(theme);
+  const resolved = resolveTheme(theme);
+  document.documentElement.dataset.theme = resolved;
+  // Keeps native controls (scrollbars, form widgets, date pickers) on the
+  // same side of the theme as the app's own tokens.
+  document.documentElement.style.colorScheme = resolved;
 }
