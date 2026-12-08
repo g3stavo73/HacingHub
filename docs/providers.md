@@ -48,6 +48,8 @@ The **Providers** page groups providers by status so the next step is always obv
 
 Provider health checks and connection tests are real requests to the configured endpoint and need a connected HacingHub server: the static Pages site alone cannot test a provider, and a provider that was never tested is shown as such and must not be treated as working. A health check reports latency and a normalized detail; it does not spend tokens.
 
+That "needs a server" rule is only about providers. With no server connected, the dashboard hero composer still works as a labeled in-browser demo — canned replies in this browser only, no model runs — so the composer can be tried before any provider is configured. Real models always need a server connection.
+
 ## Connection methods
 
 `authMethod` is stored per provider:

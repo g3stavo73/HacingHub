@@ -1,6 +1,8 @@
 # Agent terminal
 
-HacingHub includes a real command execution surface. It is used by the **Terminal** page, by the `terminal_exec` tool and by CLI integrations.
+HacingHub includes a real command execution surface. It is used by the **Terminal** page (under the **More** menu), by the `terminal_exec` tool and by CLI integrations.
+
+Agents can also be steered to investigate through the terminal before writing code: the **terminal thinking loop** setting (Settings → Agent behavior) adds a think → terminal → think section to the agent system prompt. It is a prompt instruction, not enforcement — see [agent-behavior.md](agent-behavior.md).
 
 The terminal is a restricted subprocess inside a per-user workspace. It is not a virtual machine and not a hardened container. The platform blocks privileged operations and removes credentials from the child environment, but the operating system remains the final boundary.
 
@@ -10,7 +12,7 @@ Each user gets `<HACINGHUB_DATA_DIR>/workspace/<userId>` with mode `0700`. A ses
 
 Commands themselves are not filesystem-confined. They run as the same operating-system user as the API, so an absolute path can still reach files that user can read. The denylist and minimal environment reduce accidents; they do not create a security boundary.
 
-The terminal shares this workspace with `file_read`, `file_write` and `file_search`, so files created by an agent are visible in the terminal and vice versa.
+The terminal shares this workspace with `file_read`, `file_write` and `file_search`, so files created by an agent are visible in the terminal and vice versa. The IDE (`/ide`) edits the same workspace in the browser — see [ide.md](ide.md).
 
 ## Limits
 
