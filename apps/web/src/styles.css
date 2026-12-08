@@ -433,7 +433,6 @@ pre,
 .mt-8 { margin-top: 8px; }
 .mt-12 { margin-top: 12px; }
 .mt-16 { margin-top: 16px; }
-.mt-24 { margin-top: 24px; }
 .nowrap { white-space: nowrap; }
 
 .grid {
@@ -473,51 +472,6 @@ pre,
 
 .card-body {
   padding: 18px;
-}
-
-.hero {
-  position: relative;
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  background:
-    radial-gradient(circle at 85% 15%, rgba(129, 140, 248, 0.22), transparent 45%),
-    radial-gradient(circle at 10% 5%, rgba(94, 234, 212, 0.18), transparent 42%),
-    linear-gradient(135deg, var(--panel-2), var(--bg-soft));
-  padding: 30px;
-  margin-bottom: 20px;
-}
-
-.hero::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background-image: linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
-  background-size: 42px 42px;
-  mask-image: radial-gradient(circle at 80% 20%, black, transparent 75%);
-  pointer-events: none;
-}
-
-.hero h1 {
-  font-size: 30px;
-  font-weight: 760;
-  letter-spacing: -0.045em;
-  max-width: 720px;
-  line-height: 1.15;
-}
-
-.hero p {
-  color: var(--muted);
-  margin-top: 10px;
-  max-width: 680px;
-}
-
-.hero-actions {
-  display: flex;
-  gap: 10px;
-  margin-top: 20px;
-  flex-wrap: wrap;
 }
 
 .stat {
@@ -1874,20 +1828,6 @@ textarea:focus-visible {
   border-color: rgba(94, 234, 212, 0.35);
 }
 
-.account-card {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  margin-bottom: 20px;
-  flex-wrap: wrap;
-}
-
-.account-name {
-  font-size: 17px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-}
-
 .user-avatar-img {
   object-fit: cover;
   border: 1px solid var(--line);
@@ -1910,21 +1850,6 @@ textarea:focus-visible {
   flex: 1;
   height: 1px;
   background: var(--line-soft);
-}
-
-.login-switch {
-  text-align: center;
-  font-size: 12px;
-  color: var(--dim);
-  margin-top: 16px;
-}
-
-.login-switch button {
-  background: none;
-  border: 0;
-  color: var(--accent);
-  cursor: pointer;
-  font-weight: 600;
 }
 
 /* Misc ----------------------------------------------------------------- */
@@ -1955,12 +1880,6 @@ textarea:focus-visible {
 
 .clickable { cursor: pointer; }
 .clickable:hover { color: var(--text); }
-
-.glow-line {
-  height: 1px;
-  background: linear-gradient(90deg, transparent, rgba(94, 234, 212, 0.4), transparent);
-  margin: 18px 0;
-}
 
 .mobile-only { display: none; }
 
