@@ -759,7 +759,7 @@ export function Providers() {
                       className="card card-pad mt-12"
                       style={{
                         background: 'var(--bg-soft)',
-                        borderColor: selectedTest.ok ? 'rgba(74,222,128,0.35)' : 'rgba(255,125,143,0.35)',
+                        borderColor: selectedTest.ok ? 'var(--ok)' : 'var(--danger)',
                       }}
                     >
                       <div className="row-between">
@@ -904,8 +904,8 @@ export function Providers() {
                 cursor: 'pointer',
                 textAlign: 'left',
                 color: 'inherit',
-                borderColor: form.kind === kind.kind ? 'rgba(94,234,212,0.5)' : undefined,
-                background: form.kind === kind.kind ? 'rgba(94,234,212,0.06)' : 'var(--bg-soft)',
+                borderColor: form.kind === kind.kind ? 'var(--accent)' : undefined,
+                background: form.kind === kind.kind ? 'var(--accent-soft)' : 'var(--bg-soft)',
               }}
             >
               <div className="row" style={{ gap: 8, alignItems: 'center' }}>
