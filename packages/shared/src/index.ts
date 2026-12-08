@@ -747,7 +747,32 @@ export interface SettingsView {
     hasKey: boolean;
   };
   retentionDays: number;
+  /** Stored team-working rules; empty means the built-in rules apply. */
+  teamInstructions: string;
+  terminalThinking: TerminalThinkingSettings;
 }
+
+/**
+ * Built-in rules for agents working as a team. Applied whenever the stored
+ * teamInstructions are empty; the web settings editor shows this text so
+ * the user can edit it rather than starting from a blank box.
+ */
+export const DEFAULT_TEAM_INSTRUCTIONS = [
+  'When you work as part of a team of agents, follow these rules:',
+  '- Respect role boundaries: do only the work assigned to you; do not take over a teammate\u2019s subtask.',
+  '- Take turns: build on what teammates already produced instead of starting over.',
+  '- Do not correct a teammate\u2019s work unless it is wrong in a way that blocks your own task. If you spot a possible mistake, flag it and explain why instead of silently fixing it.',
+  '- Do not redo or overwrite a teammate\u2019s output without cause. If you must change it, say what you changed and why.',
+  '- Respect ownership: the agent assigned to a subtask owns its result. Ask or delegate back instead of silently overwriting it.',
+  '- If you disagree with a teammate, say so with reasons and let the coordinator (or the user) decide. Do not fight over the same file or answer across turns.',
+].join('\n');
+
+/** Terminal thinking loop: reason first, run the terminal, then reason again. */
+export const terminalThinkingSchema = z.object({
+  enabled: z.boolean().default(true),
+  requireInvestigation: z.boolean().default(true),
+});
+export type TerminalThinkingSettings = z.infer<typeof terminalThinkingSchema>;
 
 export const settingsPatchSchema = z.object({
   theme: z.enum(['dark', 'light', 'system']).optional(),
@@ -760,6 +785,8 @@ export const settingsPatchSchema = z.object({
     })
     .optional(),
   retentionDays: z.number().int().min(1).max(3650).optional(),
+  teamInstructions: z.string().max(50_000).optional(),
+  terminalThinking: terminalThinkingSchema.partial().optional(),
 });
 export type SettingsPatch = z.infer<typeof settingsPatchSchema>;
 
