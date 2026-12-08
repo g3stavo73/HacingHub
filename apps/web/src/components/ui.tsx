@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react';
 import { AlertTriangle, Inbox, X } from 'lucide-react';
 import { initials, statusTone, sentenceCase } from '../lib/format';
 
@@ -61,10 +61,10 @@ export function StatusBadge({ status }: { status: string }) {
   );
 }
 
-export function Spinner({ label }: { label?: string }) {
+export function Spinner({ label, size = 15 }: { label?: string; size?: number }) {
   return (
     <span className="row" style={{ gap: 8 }}>
-      <span className="spinner" />
+      <span className="spinner" style={{ width: size, height: size }} />
       {label && <span className="muted small">{label}</span>}
     </span>
   );
@@ -267,6 +267,300 @@ export function LoadingBlock({ lines = 3 }: { lines?: number }) {
           style={{ height: 12, width: `${100 - index * 12}%`, opacity: 1 - index * 0.12 }}
         />
       ))}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Extended primitives (redesign system)                               */
+/* ------------------------------------------------------------------ */
+
+export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'outline';
+export type ButtonSize = 'sm' | 'md' | 'lg';
+
+/**
+ * Button primitive. Maps onto the `.btn` classes so pages that use raw
+ * buttons and pages that use this component render identically.
+ */
+export function Button({
+  variant = 'secondary',
+  size = 'md',
+  loading = false,
+  icon,
+  children,
+  className = '',
+  disabled,
+  ...props
+}: ButtonHTMLAttributes<HTMLButtonElement> & {
+  variant?: ButtonVariant;
+  size?: ButtonSize;
+  loading?: boolean;
+  icon?: ReactNode;
+}) {
+  const variantClass =
+    variant === 'primary'
+      ? 'btn-primary'
+      : variant === 'ghost'
+        ? 'btn-ghost'
+        : variant === 'danger'
+          ? 'btn-danger'
+          : variant === 'outline'
+            ? 'btn-outline'
+            : '';
+  const sizeClass = size === 'sm' ? 'btn-sm' : size === 'lg' ? 'btn-lg' : '';
+  return (
+    <button
+      className={`btn ${variantClass} ${sizeClass} ${className}`.trim()}
+      disabled={disabled || loading}
+      aria-busy={loading || undefined}
+      {...props}
+    >
+      {loading ? <span className="spinner" aria-hidden="true" /> : icon}
+      {children}
+    </button>
+  );
+}
+
+/**
+ * Text input with an optional leading icon and an inline error message.
+ * The plain `.input` class keeps working for pages that build their own
+ * fields; this wrapper just adds the icon/error affordances.
+ */
+export function Input({
+  icon,
+  error,
+  className = '',
+  ...props
+}: InputHTMLAttributes<HTMLInputElement> & { icon?: ReactNode; error?: string }) {
+  return (
+    <span className="input-wrap">
+      {icon && (
+        <span className="input-icon" aria-hidden="true">
+          {icon}
+        </span>
+      )}
+      <input
+        className={`input ${icon ? 'has-icon' : ''} ${error ? 'input-error' : ''} ${className}`.trim()}
+        aria-invalid={error ? true : undefined}
+        {...props}
+      />
+      {error && <span className="error-text input-error-text">{error}</span>}
+    </span>
+  );
+}
+
+/** Styled native select driven by an options list. */
+export function Select({
+  options,
+  placeholder,
+  className = '',
+  ...props
+}: SelectHTMLAttributes<HTMLSelectElement> & {
+  options: Array<{ value: string; label: string; disabled?: boolean }>;
+  placeholder?: string;
+}) {
+  return (
+    <select className={`select ${className}`.trim()} {...props}>
+      {placeholder && (
+        <option value="" disabled>
+          {placeholder}
+        </option>
+      )}
+      {options.map((option) => (
+        <option key={option.value} value={option.value} disabled={option.disabled}>
+          {option.label}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+/**
+ * CSS-only tooltip: the label shows on hover/focus via `[data-tip]`.
+ * Keep labels short; for anything longer use a Dialog instead.
+ */
+export function Tooltip({
+  label,
+  children,
+  position = 'top',
+}: {
+  label: string;
+  children: ReactNode;
+  position?: 'top' | 'bottom';
+}) {
+  return (
+    <span className={`tooltip tooltip-${position}`} data-tip={label} tabIndex={0}>
+      {children}
+    </span>
+  );
+}
+
+/** Segmented control / underline tabs sharing one API. */
+export function Tabs<T extends string>({
+  options,
+  value,
+  onChange,
+  variant = 'segmented',
+  ariaLabel,
+}: {
+  options: Array<{ value: T; label: string; icon?: ReactNode; count?: number }>;
+  value: T;
+  onChange: (next: T) => void;
+  variant?: 'segmented' | 'underline';
+  ariaLabel?: string;
+}) {
+  if (variant === 'underline') {
+    return (
+      <div className="tabs" role="tablist" aria-label={ariaLabel}>
+        {options.map((option) => (
+          <button
+            key={option.value}
+            type="button"
+            role="tab"
+            aria-selected={value === option.value}
+            className={`tab ${value === option.value ? 'active' : ''}`}
+            onClick={() => onChange(option.value)}
+          >
+            {option.icon}
+            {option.label}
+            {typeof option.count === 'number' && <span className="tab-count">{option.count}</span>}
+          </button>
+        ))}
+      </div>
+    );
+  }
+  return (
+    <div className="segmented" role="tablist" aria-label={ariaLabel}>
+      {options.map((option) => (
+        <button
+          key={option.value}
+          type="button"
+          role="tab"
+          aria-selected={value === option.value}
+          className={value === option.value ? 'active' : ''}
+          onClick={() => onChange(option.value)}
+        >
+          {option.icon}
+          {option.label}
+          {typeof option.count === 'number' && <span className="tab-count">{option.count}</span>}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Full-width error state (distinct from the inline ErrorBanner). */
+export function ErrorState({
+  title = 'Something went wrong',
+  description,
+  onRetry,
+  retryLabel = 'Try again',
+}: {
+  title?: string;
+  description?: string;
+  onRetry?: () => void;
+  retryLabel?: string;
+}) {
+  return (
+    <div className="empty" role="alert">
+      <AlertTriangle />
+      <h3>{title}</h3>
+      {description && <p>{description}</p>}
+      {onRetry && (
+        <div className="mt-8">
+          <button className="btn" onClick={onRetry}>
+            {retryLabel}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const AVATAR_TONES = ['tone-mint', 'tone-blue', 'tone-violet', 'tone-amber'] as const;
+
+/** Initials avatar with a deterministic tone derived from the name. */
+export function Avatar({ name, size = 28 }: { name: string; size?: number }) {
+  const code = Array.from(name || 'HH').reduce((sum, char) => sum + char.charCodeAt(0), 0);
+  const tone = AVATAR_TONES[code % AVATAR_TONES.length];
+  return (
+    <div
+      className={`avatar ${tone}`}
+      style={{ width: size, height: size, fontSize: Math.max(9, Math.round(size * 0.36)) }}
+      aria-hidden="true"
+    >
+      {initials(name || 'HH')}
+    </div>
+  );
+}
+
+export interface DropdownItem {
+  label: string;
+  icon?: ReactNode;
+  danger?: boolean;
+  disabled?: boolean;
+  onSelect: () => void;
+}
+
+/**
+ * Small contextual menu: trigger + absolutely positioned item list.
+ * Closes on outside click, Escape, or selection.
+ */
+export function Dropdown({
+  trigger,
+  items,
+  align = 'right',
+  label,
+}: {
+  trigger: ReactNode;
+  items: DropdownItem[];
+  align?: 'left' | 'right';
+  label?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: MouseEvent) => {
+      if (ref.current && !ref.current.contains(event.target as Node)) setOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open ]);
+
+  return (
+    <div className="dropdown" ref={ref}>
+      <span onClick={() => setOpen((current) => !current)} aria-haspopup="menu" aria-expanded={open}>
+        {trigger}
+      </span>
+      {open && (
+        <div className={`menu menu-${align}`} role="menu" aria-label={label ?? 'Menu'}>
+          {items.map((item) => (
+            <button
+              key={item.label}
+              type="button"
+              role="menuitem"
+              className={`menu-item ${item.danger ? 'menu-item-danger' : ''}`}
+              disabled={item.disabled}
+              onClick={() => {
+                setOpen(false);
+                item.onSelect();
+              }}
+            >
+              {item.icon}
+              <span>{item.label}</span>
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
