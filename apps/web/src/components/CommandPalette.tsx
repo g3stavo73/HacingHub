@@ -13,6 +13,7 @@ import {
   Search,
   Settings,
   Sparkles,
+  Swords,
   TerminalSquare,
   Workflow,
   Wrench,
@@ -33,14 +34,14 @@ interface PaletteAction {
 const ACTIONS: PaletteAction[] = [
   { label: 'Overview', hint: 'Workspace command center', to: '/', icon: LayoutDashboard, group: 'Go to' },
   { label: 'Multi-chat', hint: 'Independent model conversations', to: '/chat', icon: MessagesSquare, group: 'Go to' },
-  { label: 'Comparison', hint: 'One prompt, many models', to: '/compare', icon: Columns3, group: 'Go to' },
+  { label: 'Arena', hint: 'One prompt, many models', to: '/compare', icon: Swords, group: 'Go to' },
   { label: 'Orchestration', hint: 'Coordinate a multi-agent run', to: '/orchestrate', icon: Workflow, group: 'Go to' },
-  { label: 'Customized systems', hint: 'Design agent architectures', to: '/systems', icon: Boxes, group: 'Go to' },
+  { label: 'Customized', hint: 'Design agent architectures', to: '/systems', icon: Boxes, group: 'Go to' },
   { label: 'Agent tools', hint: 'Catalog, approvals and execution', to: '/tools', icon: Wrench, group: 'Go to' },
   { label: 'Providers', hint: 'Models and connection methods', to: '/providers', icon: Plug, group: 'Go to' },
-  { label: 'AI integrations', hint: 'HTTP, MCP, CLI and agent services', to: '/integrations', icon: Sparkles, group: 'Go to' },
+  { label: 'AI Integrations', hint: 'HTTP, MCP, CLI and agent services', to: '/integrations', icon: Sparkles, group: 'Go to' },
   { label: 'Agent terminal', hint: 'Real workspace command execution', to: '/terminal', icon: TerminalSquare, group: 'Go to' },
-  { label: 'Usage & cost', hint: 'Tokens, requests and spend', to: '/usage', icon: LayoutDashboard, group: 'Go to' },
+  { label: 'Usage and Analytics', hint: 'Tokens, requests and spend', to: '/usage', icon: LayoutDashboard, group: 'Go to' },
   { label: 'Settings', hint: 'Account, theme and search', to: '/settings', icon: Settings, group: 'Go to' },
   {
     label: 'New conversation',
@@ -190,7 +191,7 @@ export function CommandPalette({
           />
           <kbd>esc</kbd>
         </div>
-        <div className="palette-body">
+        <div className="palette-body" role="listbox" aria-label="Commands">
           {groups.map((group) => (
             <div key={group} className="palette-group">
               <div className="palette-label">{group}</div>
@@ -203,6 +204,8 @@ export function CommandPalette({
                     <button
                       key={`${action.group}-${action.label}`}
                       className={`palette-item ${index === selected ? 'active' : ''}`}
+                      role="option"
+                      aria-selected={index === selected}
                       onMouseEnter={() => setSelected(index)}
                       onClick={() => {
                         onClose();
