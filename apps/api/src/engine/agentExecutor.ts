@@ -8,6 +8,7 @@ import { ProviderError } from '../providers/types.js';
 import { costForModel, getModelForUser } from '../services/models.js';
 import { recordUsage } from '../services/usage.js';
 import { executeTool } from '../tools/runtime.js';
+import { TOOL_MAP } from '../tools/builtin.js';
 import { metrics } from '../metrics.js';
 
 export interface Budget {
@@ -151,7 +152,42 @@ export function parseAgentProtocol(text: string): ParsedProtocol {
   return { toolCalls, delegations, clean: clean.trim() };
 }
 
-function agentSystemPrompt(input: AgentCallInput): string {
+function describeToolInput(schema: Record<string, unknown>): string {
+  const properties = schema.properties as
+    | Record<string, { type?: unknown; description?: unknown }>
+    | undefined;
+  if (!properties || typeof properties !== 'object') return '';
+  const required = new Set(
+    Array.isArray(schema.required)
+      ? (schema.required as unknown[]).filter((entry): entry is string => typeof entry === 'string')
+      : [],
+  );
+  const parts = Object.entries(properties).map(([name, def]) => {
+    const type = typeof def?.type === 'string' ? def.type : 'value';
+    const description =
+      typeof def?.description === 'string' && def.description
+        ? `: ${def.description.slice(0, 80)}`
+        : '';
+    return `${name} (${type}${required.has(name) ? ', required' : ''}${description})`;
+  });
+  return parts.length ? ` Args: ${parts.join('; ')}.` : '';
+}
+
+/**
+ * The model's view of its own allowlist: one line per allowed tool with its
+ * slug, description and input-schema summary. Unknown slugs (not in the
+ * builtin catalog) are omitted so the model is never told to call a tool
+ * that does not exist.
+ */
+export function allowedToolLines(agent: AgentSpec): string[] {
+  return agent.tools.flatMap((slug) => {
+    const tool = TOOL_MAP.get(slug);
+    if (!tool) return [];
+    return [`- ${tool.slug}: ${tool.description}${describeToolInput(tool.inputSchema)}`];
+  });
+}
+
+export function agentSystemPrompt(input: AgentCallInput): string {
   const { agent } = input;
   const parts: string[] = [];
   parts.push(`You are ${agent.name}, acting as ${agent.role || 'a specialist agent'} inside HacingHub.`);
@@ -159,16 +195,27 @@ function agentSystemPrompt(input: AgentCallInput): string {
   parts.push(`Overall objective:\n${input.objective}`);
   if (input.context.trim()) parts.push(`Shared context from the run so far:\n${truncate(input.context, 12_000)}`);
   parts.push(`Your assigned task:\n${input.task}`);
-  parts.push(
-    [
-      'Work only on your assigned task. Be concrete and concise.',
-      'You may use tools by replying with a fenced JSON block:',
-      '```json',
-      '{"toolCalls":[{"tool":"calculator","args":{"expression":"2+2"}}]}',
-      '```',
-      'Tool results will be supplied to you. When you are ready, answer normally without a tool block.',
-    ].join('\n'),
-  );
+  const toolLines = allowedToolLines(agent);
+  if (toolLines.length > 0) {
+    const exampleTool = agent.tools.includes('calculator') ? 'calculator' : agent.tools[0]!;
+    const exampleArgs = exampleTool === 'calculator' ? '{"expression":"2+2"}' : '{}';
+    parts.push(
+      [
+        'You have these tools available. Use only these tools, by slug:',
+        ...toolLines,
+        'High-sensitivity tools require user approval before they run; if a call reports that approval is required, continue without that result.',
+        'You may use tools by replying with a fenced JSON block:',
+        '```json',
+        `{"toolCalls":[{"tool":"${exampleTool}","args":${exampleArgs}}]}`,
+        '```',
+        'Tool results will be supplied to you. When you are ready, answer normally without a tool block.',
+      ].join('\n'),
+    );
+  } else {
+    parts.push(
+      'You have no tools available for this task. Work from the task and context alone and answer normally.',
+    );
+  }
   if (input.allowDelegation && input.availableAgents?.length) {
     parts.push(
       [
@@ -280,6 +327,10 @@ export async function runAgent(input: AgentCallInput): Promise<AgentCallResult> 
         resultLines.push(`Tool ${call.tool} skipped: run tool budget exhausted.`);
         break;
       }
+      // Count the call before it runs, but hand executeTool the count of calls
+      // already used (excluding this one): passing the incremented value made
+      // the first call consume 2 of the budget in the decision math.
+      const toolCallsUsed = budget.toolCalls;
       budget.toolCalls += 1;
       const outcome = await executeTool({
         ctx: input.ctx,
@@ -289,7 +340,7 @@ export async function runAgent(input: AgentCallInput): Promise<AgentCallResult> 
         agent,
         tool: call.tool,
         args: call.args,
-        toolCallsUsed: budget.toolCalls,
+        toolCallsUsed,
         maxToolCalls: budget.limits.maxToolCalls,
       });
       toolCalls.push(call.tool);
