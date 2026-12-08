@@ -12,14 +12,19 @@ import {
   Columns3,
   Cpu,
   Github,
+  Link2,
+  Lock,
+  Mail,
   MessagesSquare,
   Plug,
   ShieldCheck,
   Sparkles,
+  User,
   Workflow,
 } from 'lucide-react';
 import type { AuthProvidersView } from '@hacinghub/shared';
 import { useAuth, useToast } from '../store';
+import { Input, Tabs } from '../components/ui';
 import { ApiError, api, getApiBase, hasServer, setApiBase } from '../api';
 import { getGithubBinding } from '../lib/github';
 import {
@@ -397,6 +402,21 @@ export function Login() {
               ? `Continue com ${hfEnabled ? 'Google, Microsoft, GitHub ou Hugging Face' : 'Google, Microsoft ou GitHub'} — o login social não precisa de servidor — ou use a conta de e-mail e senha desta instalação.`
               : `Suas contas e seus dados ficam dentro desta instalação do HacingHub. Use uma senha com pelo menos 10 caracteres, ou continue com ${hfEnabled ? 'Google, Microsoft, GitHub ou Hugging Face' : 'Google, Microsoft ou GitHub'}.`}
           </p>
+          <div className="login-tabs">
+            <Tabs
+              ariaLabel="Entrar ou criar conta"
+              value={mode}
+              onChange={(next) => {
+                setMode(next);
+                setError(null);
+                setStatus(null);
+              }}
+              options={[
+                { value: 'login', label: 'Entrar' },
+                { value: 'register', label: 'Criar conta' },
+              ]}
+            />
+          </div>
           <div className="col" style={{ gap: 9 }} role="group" aria-label="Entrar com uma conta social">
             {SOCIAL_PROVIDERS.map(({ id, label, busyLabel, provider, icon }) => (
               <button
@@ -462,9 +482,9 @@ export function Login() {
                 <summary>Avançado — trocar servidor</summary>
                 <div className="field" style={{ marginTop: 10 }}>
                   <label htmlFor="login-server">Servidor HacingHub</label>
-                  <input
+                  <Input
                     id="login-server"
-                    className="input"
+                    icon={<Link2 size={14} />}
                     type="url"
                     value={server}
                     onChange={(event) => setServer(event.target.value)}
@@ -483,9 +503,9 @@ export function Login() {
             {mode === 'register' && (
               <div className="field">
                 <label htmlFor="login-name">Nome</label>
-                <input
+                <Input
                   id="login-name"
-                  className="input"
+                  icon={<User size={14} />}
                   value={name}
                   onChange={(event) => setName(event.target.value)}
                   placeholder="Ada Lovelace"
@@ -497,22 +517,23 @@ export function Login() {
             )}
             <div className="field">
               <label htmlFor="login-email">E-mail</label>
-              <input
+              <Input
                 id="login-email"
-                className="input"
+                icon={<Mail size={14} />}
                 type="email"
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
                 placeholder="voce@exemplo.com"
                 required
                 autoComplete="email"
+                aria-invalid={error ? true : undefined}
               />
             </div>
             <div className="field">
               <label htmlFor="login-password">Senha</label>
-              <input
+              <Input
                 id="login-password"
-                className="input"
+                icon={<Lock size={14} />}
                 type="password"
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
@@ -520,6 +541,7 @@ export function Login() {
                 required
                 minLength={mode === 'register' ? 10 : 1}
                 autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                aria-invalid={error ? true : undefined}
               />
             </div>
             <button className="btn btn-primary btn-lg" type="submit" disabled={busy}>
@@ -529,19 +551,6 @@ export function Login() {
               {mode === 'login' ? 'Entrar' : 'Criar conta'}
             </button>
           </form>
-          <div className="login-switch">
-            {mode === 'login' ? 'Novo por aqui?' : 'Já tem uma conta?'}{' '}
-            <button
-              type="button"
-              onClick={() => {
-                setMode(mode === 'login' ? 'register' : 'login');
-                setError(null);
-                setStatus(null);
-              }}
-            >
-              {mode === 'login' ? 'Criar uma conta' : 'Entrar'}
-            </button>
-          </div>
           <p className="login-note">
             O login social usa o Firebase Authentication (projeto hacinghub). Quando o OAuth do
             Hugging Face está configurado, ele também pode criar a sessão e conectar o provedor.
