@@ -27,6 +27,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth, usePlatform, useToast } from '../store';
+import type { PlatformServices } from '../store';
 import { applyThemeChoice, getStoredAccent, getStoredTheme, resolveTheme } from '../lib/theme';
 import { initials, timeAgo } from '../lib/format';
 import { CommandPalette } from './CommandPalette';
@@ -111,21 +112,31 @@ function isNavActive(item: NavItemDef, pathname: string, hash: string): boolean 
   return pathname === item.to || pathname.startsWith(`${item.to}/`);
 }
 
+type ServiceEntry = readonly [label: string, status: { ok: boolean; detail: string }];
+
+/** The four services the topbar cluster tracks. (PlatformServices also
+    carries eventBus; the cluster has never shown it, so the badge matches
+    the cluster rather than disagreeing with it.) */
+function serviceEntries(services: PlatformServices | null): ServiceEntry[] | null {
+  if (!services) return null;
+  return [
+    ['API', services.services.api],
+    ['DB', services.services.database],
+    ['Worker', services.services.aiWorker],
+    ['Policy', services.services.policyEngine],
+  ];
+}
+
 function ServiceCluster() {
   const { services } = usePlatform();
-  if (!services) {
+  const entries = serviceEntries(services);
+  if (!entries) {
     return (
       <span className="badge badge-warn" title="Service status unavailable">
         <span className="dot" /> status unknown
       </span>
     );
   }
-  const entries = [
-    ['API', services.services.api],
-    ['DB', services.services.database],
-    ['Worker', services.services.aiWorker],
-    ['Policy', services.services.policyEngine],
-  ] as const;
   return (
     <div className="service-cluster">
       {entries.map(([label, status]) => (
@@ -139,6 +150,37 @@ function ServiceCluster() {
         </span>
       ))}
     </div>
+  );
+}
+
+/** Compact worst-status badge for narrow screens (≤1040px). The full
+    cluster is hidden there, so this single dot keeps service status
+    visible in the topbar and links to Settings → Runtime services.
+    Note: Settings does not scroll to the Runtime card from the #runtime
+    hash yet — the link lands on Settings, where the "Runtime services"
+    category button is one tap away. */
+function ServiceStatusBadge() {
+  const { services } = usePlatform();
+  const entries = serviceEntries(services);
+  const down = entries?.filter(([, status]) => !status.ok) ?? [];
+  const tone = !entries ? 'unknown' : down.length > 0 ? 'down' : 'ok';
+  const label = !entries
+    ? 'Service status unknown'
+    : down.length > 0
+      ? `${down.map(([name]) => name).join(', ')} down`
+      : 'All services live';
+  const title = entries
+    ? `${entries.map(([name, status]) => `${name}: ${status.detail}`).join('\n')}\nOpen Runtime services in Settings`
+    : 'Service status unavailable — open Runtime services in Settings';
+  return (
+    <NavLink
+      to={{ pathname: '/settings', hash: '#runtime' }}
+      className={`service-status-compact ${tone}`}
+      title={title}
+      aria-label={`${label} — open Runtime services in Settings`}
+    >
+      <span className="dot" aria-hidden="true" />
+    </NavLink>
   );
 }
 
@@ -410,6 +452,7 @@ export function Layout() {
               <kbd>⌘K</kbd>
             </button>
             <ServiceCluster />
+            <ServiceStatusBadge />
             <button
               className="icon-btn"
               title="Keyboard shortcuts (?)"
