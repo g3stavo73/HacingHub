@@ -1,5 +1,55 @@
 :root {
-  /* Color — dark-first identity: deep ink surfaces, mint/teal accent. */
+  /* Color — light-first identity: near-white surfaces, mint/teal accent. */
+  --bg: #f7f8fa;
+  --bg-soft: #eef1f5;
+  --panel: #ffffff;
+  --panel-2: #f7f9fb;
+  --panel-3: #edf1f6;
+  --line: #dbe2ec;
+  --line-soft: #e7ecf2;
+  --line-strong: #c2cedd;
+  --text: #0f1b2d;
+  --muted: #52637e;
+  --dim: #7d8ca3;
+  --accent: #0f9f8f;
+  --accent-strong: #0d8578;
+  --accent-2: #5b63d3;
+  --accent-3: #a338c4;
+  --accent-soft: rgba(15, 159, 143, 0.09);
+  --accent-ink: #ffffff;
+  --ok: #0f9d6b;
+  --warn: #b7791f;
+  --danger: #d9485f;
+  --blue: #2563eb;
+  /* Shape */
+  --radius-xs: 6px;
+  --radius-sm: 10px;
+  --radius: 16px;
+  --radius-lg: 24px;
+  /* Depth */
+  --shadow-sm: 0 2px 8px -2px rgba(15, 35, 65, 0.14);
+  --shadow: 0 24px 60px -32px rgba(15, 35, 65, 0.25);
+  --shadow-lg: 0 32px 80px -32px rgba(15, 35, 65, 0.3);
+  /* Focus */
+  --focus-ring: 0 0 0 3px rgba(15, 159, 143, 0.16);
+  /* Type */
+  --font: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-serif: Georgia, 'Times New Roman', serif;
+  --mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
+  /* Spacing scale */
+  --space-xs: 4px;
+  --space-sm: 8px;
+  --space-md: 12px;
+  --space-lg: 16px;
+  --space-xl: 24px;
+  --space-2xl: 32px;
+  /* Shell */
+  --sidebar: 248px;
+  --sidebar-collapsed: 64px;
+  --topbar: 62px;
+}
+
+[data-theme='dark'] {
   --bg: #070a10;
   --bg-soft: #0a0f18;
   --panel: #0e1522;
@@ -21,59 +71,10 @@
   --warn: #fbbf24;
   --danger: #fb7185;
   --blue: #60a5fa;
-  /* Shape */
-  --radius-xs: 6px;
-  --radius-sm: 10px;
-  --radius: 16px;
-  --radius-lg: 24px;
-  /* Depth */
   --shadow-sm: 0 2px 8px -2px rgba(0, 0, 0, 0.5);
   --shadow: 0 24px 60px -24px rgba(0, 0, 0, 0.8);
   --shadow-lg: 0 32px 80px -28px rgba(0, 0, 0, 0.9);
-  /* Focus */
   --focus-ring: 0 0 0 3px rgba(94, 234, 212, 0.14);
-  /* Type */
-  --font: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
-  /* Spacing scale */
-  --space-xs: 4px;
-  --space-sm: 8px;
-  --space-md: 12px;
-  --space-lg: 16px;
-  --space-xl: 24px;
-  --space-2xl: 32px;
-  /* Shell */
-  --sidebar: 248px;
-  --sidebar-collapsed: 64px;
-  --topbar: 62px;
-}
-
-[data-theme='light'] {
-  --bg: #f3f6fb;
-  --bg-soft: #eef3fa;
-  --panel: #ffffff;
-  --panel-2: #f7faff;
-  --panel-3: #eef4fd;
-  --line: #d8e2f1;
-  --line-soft: #e6edf7;
-  --line-strong: #c3d0e4;
-  --text: #0f1b2d;
-  --muted: #52637e;
-  --dim: #7d8ca3;
-  --accent: #0f9f8f;
-  --accent-strong: #0d8578;
-  --accent-2: #5b63d3;
-  --accent-3: #a338c4;
-  --accent-soft: rgba(15, 159, 143, 0.09);
-  --accent-ink: #ffffff;
-  --ok: #0f9d6b;
-  --warn: #b7791f;
-  --danger: #d9485f;
-  --blue: #2563eb;
-  --shadow-sm: 0 2px 8px -2px rgba(15, 35, 65, 0.14);
-  --shadow: 0 24px 60px -32px rgba(15, 35, 65, 0.25);
-  --shadow-lg: 0 32px 80px -32px rgba(15, 35, 65, 0.3);
-  --focus-ring: 0 0 0 3px rgba(15, 159, 143, 0.16);
 }
 
 * {
@@ -102,17 +103,16 @@ body::before {
   position: fixed;
   inset: 0;
   pointer-events: none;
+  /* Light theme: no glow, just a whisper of mint at the top. */
+  background: radial-gradient(ellipse 70% 40% at 50% -15%, rgba(15, 159, 143, 0.05), transparent 70%);
+  z-index: 0;
+}
+
+[data-theme='dark'] body::before {
   background:
     radial-gradient(circle at 12% -10%, rgba(94, 234, 212, 0.12), transparent 38%),
     radial-gradient(circle at 90% 0%, rgba(129, 140, 248, 0.12), transparent 42%),
     radial-gradient(circle at 60% 110%, rgba(240, 171, 252, 0.07), transparent 45%);
-  z-index: 0;
-}
-
-[data-theme='light'] body::before {
-  background:
-    radial-gradient(circle at 8% -10%, rgba(15, 159, 143, 0.12), transparent 38%),
-    radial-gradient(circle at 92% 0%, rgba(91, 99, 211, 0.1), transparent 42%);
 }
 
 a {
@@ -189,9 +189,8 @@ pre,
   overflow-y: auto;
 }
 
-[data-theme='light'] .sidebar {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.94), rgba(243, 246, 251, 0.94));
-}
+/* The sidebar is always dark (Arena manner); its dark tokens are scoped
+   onto .sidebar in redesign.css, so there is no light variant here. */
 
 .brand {
   display: flex;
@@ -312,12 +311,12 @@ pre,
   gap: 16px;
   padding: 0 28px;
   border-bottom: 1px solid var(--line-soft);
-  background: rgba(7, 10, 16, 0.72);
+  background: rgba(255, 255, 255, 0.85);
   backdrop-filter: blur(18px);
 }
 
-[data-theme='light'] .topbar {
-  background: rgba(243, 246, 251, 0.8);
+[data-theme='dark'] .topbar {
+  background: rgba(7, 10, 16, 0.72);
 }
 
 .crumbs {
@@ -573,7 +572,7 @@ pre,
 
 .btn:hover {
   background: var(--panel-3);
-  border-color: #2a3a55;
+  border-color: #c8d3e2;
 }
 
 .btn:active {
@@ -876,7 +875,11 @@ pre,
 }
 
 .table tr:hover td {
-  background: rgba(255, 255, 255, 0.015);
+  background: rgba(15, 27, 45, 0.035);
+}
+
+[data-theme='dark'] .table tr:hover td {
+  background: rgba(255, 255, 255, 0.03);
 }
 
 .num {
@@ -1990,8 +1993,8 @@ textarea:focus-visible {
   display: inline-grid;
   place-items: center;
   flex: none;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(15, 27, 45, 0.14);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3);
   overflow: hidden;
   line-height: 1;
   user-select: none;
@@ -2022,9 +2025,9 @@ textarea:focus-visible {
   margin-left: 0;
 }
 
-[data-theme='light'] .provider-logo {
-  border-color: rgba(15, 27, 45, 0.14);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3);
+[data-theme='dark'] .provider-logo {
+  border-color: rgba(255, 255, 255, 0.16);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
 }
 
 .model-pick-check {
