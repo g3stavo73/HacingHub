@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Activity,
@@ -13,12 +14,14 @@ import {
   ShieldAlert,
   Sparkles,
   TerminalSquare,
-  Wrench,
   Workflow,
+  Wrench,
   Zap,
 } from 'lucide-react';
+import type { ComparisonView, OrchestrationRunView } from '@hacinghub/shared';
+import { api } from '../api';
 import { useAuth, usePlatform } from '../store';
-import { Badge, Stat, UserAvatar } from '../components/ui';
+import { Badge, Stat, StatusBadge, UserAvatar } from '../components/ui';
 import { ServerConnect } from '../components/ServerConnect';
 import { formatCost, formatNumber, timeAgo } from '../lib/format';
 
@@ -34,7 +37,7 @@ const EXPERIENCES = [
   {
     to: '/compare',
     icon: Columns3,
-    title: 'Comparison',
+    title: 'Arena',
     description: 'Run one prompt across models and compare latency, tokens, cost and deterministic metrics.',
     tone: 'blue',
     action: 'Compare models',
@@ -82,6 +85,8 @@ export function Dashboard() {
   const { stats, services, models, providers } = usePlatform();
   const { user, socialProfile, serverConnected, logout } = useAuth();
   const navigate = useNavigate();
+  const [recentComparisons, setRecentComparisons] = useState<ComparisonView[]>([]);
+  const [recentRuns, setRecentRuns] = useState<OrchestrationRunView[]>([]);
   const credentialedProviders = providers.filter((provider) => provider.hasCredential).length;
   const counts = stats?.counts;
   const enabledModels = models.filter((model) => model.enabled);
@@ -100,16 +105,35 @@ export function Dashboard() {
   const accountEmail = user?.email ?? socialProfile?.email ?? '';
   const providerLabel = socialProfile?.providerLabel ?? (user?.huggingFaceLogin ? 'Hugging Face' : null);
   const showAccount = Boolean(user || socialProfile);
+  const firstName = accountName.split(' ')[0] ?? accountName;
+
+  useEffect(() => {
+    if (!serverConnected) return;
+    let cancelled = false;
+    void api<ComparisonView[]>('/comparisons?limit=5')
+      .then((list) => {
+        if (!cancelled) setRecentComparisons(list);
+      })
+      .catch(() => undefined);
+    void api<OrchestrationRunView[]>('/orchestrations?limit=5')
+      .then((list) => {
+        if (!cancelled) setRecentRuns(list);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [serverConnected]);
 
   return (
     <>
       <div className="page-head page-head-command">
         <div>
-          <div className="eyebrow">Command center</div>
-          <h1>Run the whole AI stack from one surface.</h1>
+          <div className="eyebrow">Overview</div>
+          <h1>{showAccount ? `Welcome back, ${firstName}.` : 'Your AI workspace.'}</h1>
           <p>
             {serverConnected
-              ? 'Connect providers and integrations, compare models, coordinate agents and give them a real execution environment. Every number below comes from the running platform.'
+              ? 'Providers, models, conversations, comparisons and agent runs — everything below comes from the running platform.'
               : 'Connect a HacingHub server to load platform data, providers, conversations and agent execution.'}
           </p>
         </div>
@@ -117,6 +141,9 @@ export function Dashboard() {
           <div className="row wrap">
             <Link className="btn btn-primary" to="/chat">
               <MessagesSquare size={14} /> New conversation
+            </Link>
+            <Link className="btn" to="/compare">
+              <Columns3 size={14} /> Compare models
             </Link>
             <Link className="btn" to="/orchestrate">
               <Workflow size={14} /> Launch orchestration
@@ -192,72 +219,93 @@ export function Dashboard() {
 
       {serverConnected && (
         <>
-          <section className="command-hero">
-            <div className="command-hero-main">
-              <div className="hero-kicker">
-                <span className="pulse-dot" /> Platform online
-              </div>
-              <h2>Models are only the beginning.</h2>
-              <p>
-                HacingHub composes models, providers, integrations and tools into one operating surface.
-                Move from a single conversation to a heterogeneous agent system without changing platforms.
-              </p>
-              <div className="hero-actions">
-                <Link className="btn btn-primary" to="/compare">
-                  <Columns3 size={14} /> Compare models <ArrowRight size={13} />
-                </Link>
-                <Link className="btn" to="/systems/new">
-                  <Boxes size={14} /> Design an agent system
-                </Link>
-              </div>
-              <div className="hero-tags">
-                <span>API keys</span>
-                <span>OAuth accounts</span>
-                <span>Local models</span>
-                <span>MCP</span>
-                <span>CLI agents</span>
-                <span>Real terminal</span>
-              </div>
-            </div>
-            <div className="command-hero-side">
-              <div className="signal-head">
-                <span className="signal-label">Runtime signal</span>
+          <div className="ws-status">
+            <section className="card">
+              <div className="card-head">
+                <h3>
+                  <Activity size={14} className="accent-text" /> Runtime
+                </h3>
                 <Badge tone={online === totalServices && totalServices > 0 ? 'ok' : 'warn'} dot>
                   {totalServices ? `${online}/${totalServices} online` : 'connecting'}
                 </Badge>
               </div>
-              <div className="signal-list">
+              <div className="card-body">
                 {services ? (
-                  Object.entries(services.services).map(([name, status]) => (
-                    <div className="signal-row" key={name}>
-                      <span className={`signal-dot ${status.ok ? 'ok' : 'down'}`} />
-                      <div className="grow" style={{ minWidth: 0 }}>
-                        <div className="small strong">
-                          {name.replace(/([A-Z])/g, ' $1').replace(/^./, (character) => character.toUpperCase())}
-                        </div>
-                        <div className="tiny dim truncate">{status.role ?? status.detail}</div>
-                      </div>
-                      <span className={`tiny ${status.ok ? 'ok-text' : 'danger-text'}`}>
-                        {status.ok ? 'online' : 'offline'}
+                  <div className="ws-service-chips">
+                    {Object.entries(services.services).map(([name, status]) => (
+                      <span className={`ws-service-chip ${status.ok ? '' : 'down'}`} key={name} title={status.detail}>
+                        <span className="dot" />
+                        {name.replace(/([A-Z])/g, ' $1').replace(/^./, (character) => character.toUpperCase())}
+                        <span className="dim">{status.ok ? 'online' : 'offline'}</span>
                       </span>
-                    </div>
-                  ))
+                    ))}
+                  </div>
                 ) : (
                   <div className="tiny dim">Fetching service status…</div>
                 )}
+                <p className="tiny muted" style={{ marginTop: 12 }}>
+                  {services ? `Platform ${services.version} · checked ${timeAgo(services.time)}` : ''}
+                  {enabledModels.length
+                    ? ` ${enabledModels.length} model${enabledModels.length === 1 ? '' : 's'} ready across ${providers.length} provider${providers.length === 1 ? '' : 's'}.`
+                    : ' No models enabled yet — connect a provider to start working.'}
+                </p>
               </div>
-              <div className="signal-foot">
-                <span className="tiny dim">Active models</span>
-                <span className="mono">{enabledModels.length}</span>
-                <span className="tiny dim">Providers</span>
-                <span className="mono">{providers.length}</span>
-                <span className="tiny dim">Pending approvals</span>
-                <span className="mono">{counts?.pending_approvals ?? 0}</span>
-              </div>
-            </div>
-          </section>
+            </section>
 
-          <div className="metric-strip">
+            <section className="card">
+              <div className="card-head">
+                <h3><Gauge size={14} className="accent-text" /> Workspace readiness</h3>
+                <Badge tone={enabledModels.length ? 'ok' : 'warn'} dot>
+                  {enabledModels.length ? 'ready' : 'setup'}
+                </Badge>
+              </div>
+              <div className="card-body col" style={{ gap: 11 }}>
+                <div className="readiness-row">
+                  <span>Provider credentials</span>
+                  <span className="mono">
+                    {credentialedProviders
+                      ? `${credentialedProviders} connected`
+                      : providers.length
+                        ? 'local / mock only'
+                        : 'none'}
+                  </span>
+                </div>
+                <div className="readiness-row">
+                  <span>Enabled models</span>
+                  <span className="mono">{enabledModels.length}</span>
+                </div>
+                <div className="readiness-row">
+                  <span>Integrations</span>
+                  <span className="mono">{counts?.integrations ?? 0}</span>
+                </div>
+                <div className="readiness-row">
+                  <span>Tool approvals</span>
+                  <span className="mono">{counts?.pending_approvals ?? 0}</span>
+                </div>
+                <div className="divider" />
+                {enabledModels.length ? (
+                  <div className="row" style={{ gap: 8 }}>
+                    <Zap size={14} className="accent-text" />
+                    <span className="tiny muted">
+                      {enabledModels.length} model{enabledModels.length === 1 ? '' : 's'} ready across{' '}
+                      {providers.length} provider{providers.length === 1 ? '' : 's'}.
+                    </span>
+                  </div>
+                ) : (
+                  <div>
+                    <div className="tiny muted" style={{ marginBottom: 8 }}>
+                      Add a provider and register at least one model to unlock chats, comparisons and agents.
+                    </div>
+                    <Link className="btn btn-sm btn-primary" to="/providers">
+                      <Plug size={12} /> Connect a provider
+                    </Link>
+                  </div>
+                )}
+              </div>
+            </section>
+          </div>
+
+          <div className="metric-strip" style={{ marginTop: 14 }}>
             <Stat
               label="Conversations"
               value={formatNumber(counts?.conversations ?? 0)}
@@ -309,32 +357,10 @@ export function Dashboard() {
             })}
           </div>
 
-          <div className="dashboard-split">
+          <div className="ws-grid-2 ws-section">
             <section className="card">
               <div className="card-head">
-                <h3><Sparkles size={14} className="accent-text" /> Connect a capability</h3>
-                <Badge tone="blue">Extensible</Badge>
-              </div>
-              <div className="card-body col" style={{ gap: 8 }}>
-                {CONNECTIONS.map((connection) => {
-                  const Icon = connection.icon;
-                  return (
-                    <Link key={connection.to} to={connection.to} className="capability-row">
-                      <span className="capability-icon"><Icon size={16} /></span>
-                      <span className="grow" style={{ minWidth: 0 }}>
-                        <span className="small strong">{connection.title}</span>
-                        <span className="tiny dim capability-desc">{connection.description}</span>
-                      </span>
-                      <ArrowRight size={13} className="dim" />
-                    </Link>
-                  );
-                })}
-              </div>
-            </section>
-
-            <section className="card">
-              <div className="card-head">
-                <h3><Activity size={14} className="accent-text" /> Recent conversations</h3>
+                <h3><MessagesSquare size={14} className="accent-text" /> Recent conversations</h3>
                 <Link className="btn btn-sm btn-ghost" to="/chat">
                   View all <ArrowRight size={12} />
                 </Link>
@@ -361,51 +387,152 @@ export function Dashboard() {
 
             <section className="card">
               <div className="card-head">
-                <h3><Gauge size={14} className="accent-text" /> Workspace readiness</h3>
-                <Badge tone={enabledModels.length ? 'ok' : 'warn'} dot>
-                  {enabledModels.length ? 'ready' : 'setup'}
-                </Badge>
+                <h3><Columns3 size={14} className="accent-text" /> Recent comparisons</h3>
+                <Link className="btn btn-sm btn-ghost" to="/compare">
+                  Open Arena <ArrowRight size={12} />
+                </Link>
               </div>
-              <div className="card-body col" style={{ gap: 11 }}>
-                <div className="readiness-row">
-                  <span>Provider credentials</span>
-                  <span className="mono">
-                    {credentialedProviders
-                      ? `${credentialedProviders} connected`
-                      : providers.length
-                        ? 'local / mock only'
-                        : 'none'}
-                  </span>
-                </div>
-                <div className="readiness-row">
-                  <span>Enabled models</span>
-                  <span className="mono">{enabledModels.length}</span>
-                </div>
-                <div className="readiness-row">
-                  <span>Integrations</span>
-                  <span className="mono">{counts?.integrations ?? 0}</span>
-                </div>
-                <div className="readiness-row">
-                  <span>Tool approvals</span>
-                  <span className="mono">{counts?.pending_approvals ?? 0}</span>
-                </div>
-                <div className="divider" />
+              <div className="card-body col" style={{ gap: 2 }}>
+                {recentComparisons.length ? (
+                  recentComparisons.map((comparison) => (
+                    <Link key={comparison.id} to="/compare" className="recent-row">
+                      <span className="recent-icon"><Columns3 size={14} /></span>
+                      <span className="grow" style={{ minWidth: 0 }}>
+                        <span className="small strong truncate">{comparison.title}</span>
+                        <span className="tiny dim">
+                          {comparison.responses.length} models · {timeAgo(comparison.createdAt)}
+                        </span>
+                      </span>
+                      <StatusBadge status={comparison.status} />
+                    </Link>
+                  ))
+                ) : (
+                  <div className="empty-compact">
+                    No comparisons yet. <Link to="/compare">Run the first one.</Link>
+                  </div>
+                )}
+              </div>
+            </section>
+          </div>
+
+          <div className="ws-grid-2 ws-section">
+            <section className="card">
+              <div className="card-head">
+                <h3><Workflow size={14} className="accent-text" /> Recent agent runs</h3>
+                <Link className="btn btn-sm btn-ghost" to="/orchestrate">
+                  Open Orchestration <ArrowRight size={12} />
+                </Link>
+              </div>
+              <div className="card-body col" style={{ gap: 2 }}>
+                {recentRuns.length ? (
+                  recentRuns.map((run) => (
+                    <Link key={run.id} to="/orchestrate" className="recent-row">
+                      <span className="recent-icon"><Workflow size={14} /></span>
+                      <span className="grow" style={{ minWidth: 0 }}>
+                        <span className="small strong truncate">{run.objective}</span>
+                        <span className="tiny dim">
+                          {run.strategy} · {run.agents.length} agents · {timeAgo(run.createdAt)}
+                        </span>
+                      </span>
+                      <StatusBadge status={run.status} />
+                    </Link>
+                  ))
+                ) : (
+                  <div className="empty-compact">
+                    No orchestration runs yet. <Link to="/orchestrate">Launch the first team.</Link>
+                  </div>
+                )}
+              </div>
+            </section>
+
+            <section className="card">
+              <div className="card-head">
+                <h3><Sparkles size={14} className="accent-text" /> Connect a capability</h3>
+                <Badge tone="blue">Extensible</Badge>
+              </div>
+              <div className="card-body col" style={{ gap: 8 }}>
+                {CONNECTIONS.map((connection) => {
+                  const Icon = connection.icon;
+                  return (
+                    <Link key={connection.to} to={connection.to} className="capability-row">
+                      <span className="capability-icon"><Icon size={16} /></span>
+                      <span className="grow" style={{ minWidth: 0 }}>
+                        <span className="small strong">{connection.title}</span>
+                        <span className="tiny dim capability-desc">{connection.description}</span>
+                      </span>
+                      <ArrowRight size={13} className="dim" />
+                    </Link>
+                  );
+                })}
+              </div>
+            </section>
+          </div>
+
+          <div className="ws-grid-2 ws-section">
+            <section className="card">
+              <div className="card-head">
+                <h3><Plug size={14} className="accent-text" /> Connected providers</h3>
+                <Link className="btn btn-sm btn-ghost" to="/providers">
+                  Manage <ArrowRight size={12} />
+                </Link>
+              </div>
+              <div className="card-body">
+                {providers.length ? (
+                  providers.map((provider) => (
+                    <div className="ws-provider-row" key={provider.id}>
+                      <span className="recent-icon"><Plug size={14} /></span>
+                      <span className="grow" style={{ minWidth: 0 }}>
+                        <span className="small strong truncate" style={{ display: 'block' }}>
+                          {provider.name}
+                        </span>
+                        <span className="tiny dim">
+                          {provider.kind}
+                          {provider.accountLabel ? ` · ${provider.accountLabel}` : ''} ·{' '}
+                          {provider.modelCount} model{provider.modelCount === 1 ? '' : 's'}
+                        </span>
+                      </span>
+                      <Badge tone={provider.hasCredential ? 'ok' : 'warn'} dot>
+                        {provider.hasCredential ? 'connected' : 'no credential'}
+                      </Badge>
+                    </div>
+                  ))
+                ) : (
+                  <div className="empty-compact">
+                    No providers yet. <Link to="/providers">Connect the first one.</Link>
+                  </div>
+                )}
+              </div>
+            </section>
+
+            <section className="card">
+              <div className="card-head">
+                <h3><Cpu size={14} className="accent-text" /> Available models</h3>
+                <Badge>{enabledModels.length} enabled</Badge>
+              </div>
+              <div className="card-body">
                 {enabledModels.length ? (
-                  <div className="row" style={{ gap: 8 }}>
-                    <Zap size={14} className="accent-text" />
-                    <span className="tiny muted">
-                      {enabledModels.length} model{enabledModels.length === 1 ? '' : 's'} ready across{' '}
-                      {providers.length} provider{providers.length === 1 ? '' : 's'}.
-                    </span>
+                  <div className="ws-model-list">
+                    {enabledModels.slice(0, 8).map((model) => (
+                      <div className="ws-model-row" key={model.id}>
+                        <span className="grow truncate" style={{ minWidth: 0 }}>
+                          <span className="small strong">{model.displayName}</span>
+                          <span className="tiny dim"> · {model.providerName}</span>
+                        </span>
+                        {model.contextWindow > 0 && (
+                          <span className="tiny dim mono">{formatNumber(model.contextWindow)} ctx</span>
+                        )}
+                        <span className="tiny dim">{model.capabilities.length} cap.</span>
+                      </div>
+                    ))}
+                    {enabledModels.length > 8 && (
+                      <div className="tiny dim" style={{ padding: '4px 8px' }}>
+                        +{enabledModels.length - 8} more enabled models
+                      </div>
+                    )}
                   </div>
                 ) : (
-                  <div>
-                    <div className="tiny muted" style={{ marginBottom: 8 }}>
-                      Add a provider and register at least one model to unlock chats, comparisons and agents.
-                    </div>
-                    <Link className="btn btn-sm btn-primary" to="/providers">
-                      <Plug size={12} /> Connect a provider
-                    </Link>
+                  <div className="empty-compact">
+                    No models enabled. <Link to="/providers">Add a provider to register models.</Link>
                   </div>
                 )}
               </div>
