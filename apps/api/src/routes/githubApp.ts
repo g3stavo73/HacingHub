@@ -105,6 +105,20 @@ export function registerGitHubAppRoutes(app: FastifyInstance, ctx: AppContext): 
     return call(() => github.listInstallations());
   });
 
+  app.post('/github/test', async (request) => {
+    const github = requireApp(ctx, request);
+    return call(async () => {
+      const installation = await github.resolveInstallation();
+      const details = await github.installationTokenDetails(installation.id);
+      return {
+        ok: true,
+        installation: { id: installation.id, account: installation.account },
+        permissions: details.permissions,
+        expiresAt: details.expiresAt,
+      };
+    });
+  });
+
   app.get('/github/repos', async (request) => {
     const github = requireApp(ctx, request);
     const owner = (request.query as { owner?: string }).owner;
