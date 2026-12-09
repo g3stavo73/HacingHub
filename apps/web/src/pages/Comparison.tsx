@@ -207,7 +207,7 @@ export function Comparison() {
     return (
       <>
         <PageHead
-          eyebrow="Arena · Model comparison"
+          eyebrow="Workspace · Arena"
           title="Arena"
           description="Compare models side by side once a server is connected."
         />
@@ -222,7 +222,7 @@ export function Comparison() {
   return (
     <>
       <PageHead
-        eyebrow="Arena · Model comparison"
+        eyebrow="Workspace · Arena"
         title="Arena"
         description="Send one prompt to several models at once and compare their answers side by side. Latency, token counts and cost below are recorded from the actual provider call — nothing is estimated unless marked."
         actions={

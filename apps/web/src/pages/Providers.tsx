@@ -818,7 +818,7 @@ export function Providers() {
   return (
     <>
       <PageHead
-        eyebrow="Infrastructure · Providers"
+        eyebrow="Build · Providers & models"
         title="Provider and model registry"
         description="Providers supply models and inference. Register a provider, verify connectivity, discover models and control exactly which models are available to chats, comparisons and agents."
         actions={

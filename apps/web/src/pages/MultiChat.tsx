@@ -3,9 +3,8 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Archive,
   ArchiveRestore,
-  ArrowDown,
+  ArrowLeft,
   Bot,
-  Copy,
   FolderCog,
   MessageSquarePlus,
   MessagesSquare,
@@ -28,14 +27,14 @@ import type {
 } from '@hacinghub/shared';
 import { api, downloadFile, streamSse } from '../api';
 import { useAuth, usePlatform, useToast } from '../store';
-import { Badge, CopyButton, EmptyState, ErrorBanner, Field, Modal, PageHead, Spinner, StatusBadge } from '../components/ui';
+import { Badge, CopyButton, EmptyState, ErrorBanner, Field, Modal, Spinner, StatusBadge } from '../components/ui';
 import { Markdown } from '../components/Markdown';
 import { ProviderLogo } from '../components/ProviderLogo';
 import { ReasoningBlock } from '../components/ReasoningBlock';
 import { WorkspacePanel } from '../components/WorkspacePanel';
 import { ChatTerminal } from '../components/ChatTerminal';
 import { ServerRequired } from '../components/ServerRequired';
-import { formatCost, formatMs, formatNumber, initials, timeAgo } from '../lib/format';
+import { formatCost, formatMs, formatNumber, timeAgo } from '../lib/format';
 
 interface NewConversationForm {
   title: string;
@@ -63,6 +62,7 @@ export function MultiChat() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const selectedId = searchParams.get('c');
+  const newRequested = searchParams.get('new') === '1';
   const [conversations, setConversations] = useState<ConversationView[]>([]);
   const [detail, setDetail] = useState<ConversationDetail | null>(null);
   const [search, setSearch] = useState('');
@@ -139,6 +139,14 @@ export function MultiChat() {
   }, [serverConnected]);
 
   useEffect(() => {
+    if (!newRequested) return;
+    setNewOpen(true);
+    const next = new URLSearchParams(searchParams);
+    next.delete('new');
+    setSearchParams(next, { replace: true });
+  }, [newRequested, searchParams, setSearchParams]);
+
+  useEffect(() => {
     if (!serverConnected) return;
     void refreshList();
   }, [refreshList, serverConnected]);
@@ -154,6 +162,7 @@ export function MultiChat() {
   }, [denseMode]);
 
   useEffect(() => {
+    if (window.matchMedia('(max-width: 1040px)').matches) return;
     if (!selectedId && !loadingList && conversations[0]) {
       setSearchParams({ c: conversations[0].id }, { replace: true });
     }
@@ -480,11 +489,13 @@ export function MultiChat() {
   if (!serverConnected) {
     return (
       <>
-        <PageHead
-          eyebrow="2.1 · Multi-chat"
-          title="Independent model conversations"
-          description="Chat with real models once a server is connected."
-        />
+        <header className="page-head page-head-compact">
+          <div>
+            <div className="eyebrow">Workspace · Chat</div>
+            <h1>Chat</h1>
+            <p>Chat with real models once a server is connected.</p>
+          </div>
+        </header>
         <ServerRequired
           page="Multi-chat"
           description="Conversations, streaming and provider calls run on a HacingHub server. The dashboard demo still works in your browser."
@@ -495,88 +506,76 @@ export function MultiChat() {
 
   return (
     <>
-      <PageHead
-        eyebrow="2.1 · Multi-chat"
-        title="Independent model conversations"
-        description="Each thread keeps its own model, system prompt, parameters and history. Switch models per conversation without losing context."
-      />
-
       {error && (
         <div style={{ marginBottom: 14 }}>
           <ErrorBanner error={error} onRetry={() => (selectedId ? loadConversation(selectedId) : refreshList())} />
         </div>
       )}
 
-      <div className={`chat-layout ${denseMode ? '' : 'simple'} ${detail ? 'has-detail' : 'no-detail'}`}>
+      <div className={`chat-studio ${detail ? 'has-detail' : 'no-detail'} ${denseMode ? 'with-inspector' : ''}`}>
         <aside className="chat-list">
           <div className="chat-list-head">
-            <div className="row" style={{ gap: 7 }}>
-              <MessagesSquare size={14} style={{ color: 'var(--accent)' }} />
-              <span className="small" style={{ fontWeight: 650 }}>
-                Threads
-              </span>
+            <div>
+              <span className="section-kicker">Threads</span>
+              <strong>
+                {conversations.length} {conversations.length === 1 ? 'conversation' : 'conversations'}
+              </strong>
             </div>
-            <div className="row" style={{ gap: 5 }}>
-              <Badge>{conversations.length}</Badge>
-              <button
-                className="icon-btn"
-                title={showArchived ? 'Show active conversations' : 'Show archived conversations'}
-                onClick={() => {
-                  setShowArchived((value) => !value);
-                  setSearchParams({});
-                  setDetail(null);
-                }}
-              >
-                {showArchived ? <MessagesSquare /> : <Archive />}
-              </button>
-            </div>
-          </div>
-          <div style={{ padding: '8px 10px 4px' }}>
-            <button className="btn btn-primary btn-sm" style={{ width: '100%', justifyContent: 'center' }} onClick={() => setNewOpen(true)}>
-              <MessageSquarePlus size={13} /> New chat
+            <button
+              className="icon-btn"
+              title={showArchived ? 'Show active conversations' : 'Show archived conversations'}
+              aria-label={showArchived ? 'Show active conversations' : 'Show archived conversations'}
+              onClick={() => {
+                setShowArchived((value) => !value);
+                setSearchParams({});
+                setDetail(null);
+              }}
+            >
+              {showArchived ? <MessagesSquare /> : <Archive />}
             </button>
-            {!promoDismissed && (
-              <div className="chat-promo">
-                <strong>Get more done with agents</strong>
-                <p>
-                  Bind a project folder, then let the workspace panel, IDE and terminal work
-                  on the same files.
-                </p>
-                <div className="row" style={{ gap: 6 }}>
-                  <button className="btn btn-sm btn-primary" onClick={() => setNewOpen(true)}>
-                    Try it now
-                  </button>
-                  <button
-                    className="btn btn-sm btn-ghost"
-                    onClick={() => {
-                      localStorage.setItem(PROMO_DISMISSED_KEY, '1');
-                      setPromoDismissed(true);
-                    }}
-                  >
-                    Hide this
-                  </button>
-                </div>
-              </div>
-            )}
-            <div style={{ position: 'relative', marginTop: 8 }}>
-              <Search
-                size={13}
-                style={{ position: 'absolute', left: 9, top: 10, color: 'var(--dim)' }}
-              />
+          </div>
+          <div className="chat-list-tools">
+            <button className="btn btn-primary btn-sm new-thread-btn" onClick={() => setNewOpen(true)}>
+              <MessageSquarePlus size={14} /> New conversation
+            </button>
+            <label className="chat-search">
+              <Search size={13} />
               <input
-                className="input"
-                style={{ paddingLeft: 28, height: 32, fontSize: 12 }}
-                placeholder="Search conversations"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
+                placeholder="Search threads"
+                aria-label="Search conversations"
               />
-            </div>
+            </label>
           </div>
+          {!promoDismissed && (
+            <div className="chat-promo">
+              <strong>Get more done with agents</strong>
+              <p>
+                Bind a project folder, then let the workspace panel, IDE and terminal work on
+                the same files.
+              </p>
+              <div className="row" style={{ gap: 6 }}>
+                <button className="btn btn-sm btn-primary" onClick={() => setNewOpen(true)}>
+                  Try it now
+                </button>
+                <button
+                  className="btn btn-sm btn-ghost"
+                  onClick={() => {
+                    localStorage.setItem(PROMO_DISMISSED_KEY, '1');
+                    setPromoDismissed(true);
+                  }}
+                >
+                  Hide this
+                </button>
+              </div>
+            </div>
+          )}
           <div className="chat-list-body">
             {loadingList ? (
               <div className="col" style={{ padding: 8 }}>
                 {Array.from({ length: 4 }).map((_, index) => (
-                  <div key={index} className="skeleton" style={{ height: 42 }} />
+                  <div key={index} className="skeleton" style={{ height: 46 }} />
                 ))}
               </div>
             ) : filtered.length ? (
@@ -589,8 +588,12 @@ export function MultiChat() {
             ) : (
               <EmptyState
                 icon={<MessagesSquare />}
-                title={showArchived ? 'No archived conversations' : 'No conversations'}
-                description={showArchived ? 'Archived threads stay available here.' : 'Create a thread and pick a model to begin.'}
+                title={showArchived ? 'No archived threads' : 'No conversations yet'}
+                description={
+                  showArchived
+                    ? 'Archived threads stay available here.'
+                    : 'Start a thread and pick the model that should answer.'
+                }
                 action={
                   showArchived ? undefined : (
                     <button className="btn btn-sm" onClick={() => setNewOpen(true)}>
@@ -601,76 +604,54 @@ export function MultiChat() {
               />
             )}
           </div>
-          {user && (
-            <div className="chat-account">
-              <span className="chat-avatar">{initials(user.name || user.email)}</span>
-              <div className="grow" style={{ minWidth: 0 }}>
-                <div className="small truncate" style={{ fontWeight: 620 }}>{user.name}</div>
-                <div className="tiny dim truncate">{user.email}</div>
-              </div>
-              <Link className="icon-btn" to="/settings" title="Settings" aria-label="Settings">
-                <User />
-              </Link>
-            </div>
-          )}
+          <div className="chat-list-foot">
+            <span>{showArchived ? 'Archived' : 'Active'}</span>
+            <Link to="/providers">Providers &amp; models</Link>
+          </div>
         </aside>
 
         <section className="chat-main">
           {detail ? (
             <>
-              <div className="chat-main-head">
-                <div className="grow" style={{ minWidth: 0 }}>
-                  <div className="row" style={{ gap: 7 }}>
-                    {detail.model && (
-                      <ProviderLogo
-                        kind={detail.model.providerKind}
-                        modelId={detail.model.modelId}
-                        displayName={detail.model.displayName}
-                        size={18}
-                      />
-                    )}
-                    <span className="small truncate" style={{ fontWeight: 660 }}>
-                      {detail.title}
-                    </span>
-                    {detail.pinned && <Pin size={11} style={{ color: 'var(--accent)' }} />}
-                    {detail.project && <Badge tone="neutral">{detail.project}</Badge>}
-                  </div>
-                  <div className="tiny dim truncate">
-                    {detail.model ? `${detail.model.providerName} · ${detail.model.displayName}` : 'No model selected'} ·{' '}
-                    {detail.messageCount} messages
+              <header className="chat-head">
+                <div className="chat-head-title">
+                  <button
+                    className="icon-btn chat-back mobile-only"
+                    onClick={() => setSearchParams({})}
+                    aria-label="Back to threads"
+                  >
+                    <ArrowLeft />
+                  </button>
+                  {detail.model && (
+                    <ProviderLogo
+                      kind={detail.model.providerKind}
+                      modelId={detail.model.modelId}
+                      displayName={detail.model.displayName}
+                      size={30}
+                    />
+                  )}
+                  <div className="chat-title-copy">
+                    <div className="row" style={{ gap: 7, minWidth: 0 }}>
+                      <h1>{detail.title}</h1>
+                      {detail.pinned && <Pin size={12} style={{ color: 'var(--accent)' }} />}
+                      {detail.project && <Badge tone="neutral">{detail.project}</Badge>}
+                    </div>
+                    <p>
+                      {detail.model ? `${detail.model.providerName} · ${detail.model.displayName}` : 'No model selected'}
+                      <span> / </span>
+                      {detail.messageCount} messages
+                    </p>
                   </div>
                 </div>
-                <div className="row" style={{ gap: 3 }}>
+                <div className="chat-head-actions">
                   <button
                     className="icon-btn"
-                    title={denseMode ? 'Show inspector and workspace' : 'Hide inspector for a simpler chat'}
+                    title={denseMode ? 'Hide inspector and workspace' : 'Show inspector and workspace'}
+                    aria-label={denseMode ? 'Hide inspector' : 'Show inspector'}
                     onClick={() => setDenseMode((value) => !value)}
                   >
                     <SlidersHorizontal />
                   </button>
-                  <span className="ws-model-pill" title={detail.model ? `${detail.model.providerName} · ${detail.model.displayName}` : 'No model selected'}>
-                    {detail.model && (
-                      <ProviderLogo
-                        kind={detail.model.providerKind}
-                        modelId={detail.model.modelId}
-                        displayName={detail.model.displayName}
-                        size={16}
-                      />
-                    )}
-                    <select
-                      className="select"
-                      value={detail.modelRecordId ?? ''}
-                      onChange={(event) => void patchConversation({ modelRecordId: event.target.value })}
-                      aria-label="Conversation model"
-                    >
-                      {!detail.modelRecordId && <option value="">Select model</option>}
-                      {enabledModels.map((model) => (
-                        <option key={model.id} value={model.id}>
-                          {model.providerName} / {model.displayName}
-                        </option>
-                      ))}
-                    </select>
-                  </span>
                   <button
                     className="icon-btn"
                     title={detail.pinned ? 'Unpin' : 'Pin'}
@@ -695,20 +676,23 @@ export function MultiChat() {
                   >
                     {showArchived ? <ArchiveRestore /> : <Archive />}
                   </button>
-                  <button className="icon-btn" title="Delete" onClick={() => void removeConversation()}>
+                  <button className="icon-btn danger-icon" title="Delete" onClick={() => void removeConversation()}>
                     <Trash2 />
                   </button>
                 </div>
-              </div>
+              </header>
 
               <div className="chat-scroll" ref={scrollRef}>
                 {detail.messages.length === 0 && !streaming && (
-                  <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <EmptyState
-                      icon={<Bot size={34} />}
-                      title="Start the conversation"
-                      description={`This thread is bound to ${detail.model?.displayName ?? 'no model yet'}. Ask a question, paste a document, or give it a task.`}
-                    />
+                  <div className="chat-empty-thread">
+                    <span className="section-kicker">Ready</span>
+                    <h2>Ask {detail.model?.displayName ?? 'the model'} anything.</h2>
+                    <p>This thread keeps its own model, prompt and history. Try a task, paste a document, or start with a prompt.</p>
+                    <div className="chat-starters">
+                      <button onClick={() => setComposer('Summarize the key points of this topic: ')}>Summarize a topic</button>
+                      <button onClick={() => setComposer('Review this code and list the risks: ')}>Review code</button>
+                      <button onClick={() => setComposer('Draft a plan for: ')}>Draft a plan</button>
+                    </div>
                   </div>
                 )}
                 {detail.messages.map((message) => {
@@ -815,28 +799,6 @@ export function MultiChat() {
 
               <div className="chat-composer">
                 <div className="composer-box">
-                  {/* 0.6.0: Compare and Collaborate are modes of this
-                      composer, not top-level tabs — a picker, so the chat
-                      stays the one clear action here. */}
-                  <div className="ws-mode-picker">
-                    <label className="tiny dim" htmlFor="chat-mode">
-                      Mode
-                    </label>
-                    <select
-                      id="chat-mode"
-                      className="select"
-                      value="chat"
-                      onChange={(event) => {
-                        if (event.target.value === 'compare') navigate('/compare');
-                        else if (event.target.value === 'orchestrate') navigate('/orchestrate');
-                      }}
-                      aria-label="Workspace mode"
-                    >
-                      <option value="chat">Chat — one model, one thread</option>
-                      <option value="compare">Compare — one prompt, many models</option>
-                      <option value="orchestrate">Collaborate — a team of agents</option>
-                    </select>
-                  </div>
                   <textarea
                     ref={composerRef}
                     value={composer}
@@ -844,22 +806,37 @@ export function MultiChat() {
                     onKeyDown={onComposerKey}
                     placeholder={
                       enabledModels.length
-                        ? `Message ${detail.model?.displayName ?? 'model'} — Enter to send, Shift+Enter for newline`
+                        ? `Message ${detail.model?.displayName ?? 'model'}…`
                         : 'Add a provider and model first'
                     }
                     disabled={!detail.modelRecordId || streaming}
                     rows={1}
                   />
                   <div className="composer-foot">
-                    <div className="row" style={{ gap: 6 }}>
-                      <span className="tiny dim">
-                        {detail.model ? `${detail.model.providerName} · ${detail.model.displayName}` : 'No model'}
-                      </span>
-                      {detail.model && detail.model.capabilities.includes('streaming') && (
-                        <Badge tone="accent">streaming</Badge>
+                    <div className="composer-model">
+                      {detail.model && (
+                        <ProviderLogo
+                          kind={detail.model.providerKind}
+                          modelId={detail.model.modelId}
+                          displayName={detail.model.displayName}
+                          size={18}
+                        />
                       )}
+                      <select
+                        className="select"
+                        value={detail.modelRecordId ?? ''}
+                        onChange={(event) => void patchConversation({ modelRecordId: event.target.value })}
+                        aria-label="Conversation model"
+                      >
+                        {!detail.modelRecordId && <option value="">Select model</option>}
+                        {enabledModels.map((model) => (
+                          <option key={model.id} value={model.id}>
+                            {model.providerName} / {model.displayName}
+                          </option>
+                        ))}
+                      </select>
                     </div>
-                    <div className="row" style={{ gap: 5 }}>
+                    <div className="composer-actions">
                       {detail.messages.some((message) => message.role === 'assistant') && !streaming && (
                         <button className="icon-btn" title="Regenerate last response" onClick={regenerate}>
                           <RefreshCw />
@@ -880,21 +857,14 @@ export function MultiChat() {
                       )}
                     </div>
                   </div>
-                  {detail.model && (
-                    <div className="ws-cap-chips" aria-label="Model capabilities">
-                      {detail.model.capabilities.map((capability) => (
-                        <Badge key={capability} tone="blue">
-                          {capability}
-                        </Badge>
-                      ))}
-                      {detail.model.contextWindow > 0 && (
-                        <Badge tone="neutral">{formatNumber(detail.model.contextWindow)} context</Badge>
-                      )}
-                      {detail.model.maxOutputTokens > 0 && (
-                        <Badge tone="neutral">{formatNumber(detail.model.maxOutputTokens)} max out</Badge>
-                      )}
-                    </div>
-                  )}
+                </div>
+                <div className="composer-note">
+                  <span>
+                    {detail.model
+                      ? `${detail.model.providerName} · ${formatNumber(detail.model.contextWindow)} context`
+                      : 'No model selected'}
+                  </span>
+                  <span className="mono">Enter to send · Shift+Enter for newline</span>
                 </div>
               </div>
             </>
@@ -903,16 +873,31 @@ export function MultiChat() {
               <Spinner label="Loading conversation" />
             </div>
           ) : (
-            <EmptyState
-              icon={<MessagesSquare />}
-              title="Select or create a conversation"
-              description="Independent threads let you keep separate contexts for different models, projects and tasks."
-              action={
-                <button className="btn" onClick={() => setNewOpen(true)}>
-                  <MessageSquarePlus /> New conversation
-                </button>
-              }
-            />
+            <div className="chat-welcome">
+              <span className="section-kicker">New thread</span>
+              <h1>Start a conversation.</h1>
+              <p>
+                Each thread keeps its own model, system prompt and history. Pick a model and ask
+                a question, or hand over a task.
+              </p>
+              <button className="btn btn-primary" onClick={() => setNewOpen(true)}>
+                <MessageSquarePlus size={14} /> New conversation
+              </button>
+              <div className="chat-welcome-grid">
+                <div>
+                  <strong>Independent context</strong>
+                  <span>Switch models without losing the thread.</span>
+                </div>
+                <div>
+                  <strong>Project folder</strong>
+                  <span>Give agents a workspace when you need one.</span>
+                </div>
+                <div>
+                  <strong>Measured usage</strong>
+                  <span>Tokens, cost and latency stay visible.</span>
+                </div>
+              </div>
+            </div>
           )}
         </section>
 

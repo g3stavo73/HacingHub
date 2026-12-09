@@ -416,7 +416,7 @@ export function AgentSystemEditor() {
     return (
       <>
         <PageHead
-          eyebrow="2.5 · Agent systems"
+          eyebrow="Build · Agent systems"
           title="Agent system"
           description="Agent systems are stored and executed on a HacingHub server."
         />

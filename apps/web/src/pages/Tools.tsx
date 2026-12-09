@@ -659,13 +659,13 @@ export function Tools() {
   const head =
     section === 'integrations'
       ? {
-          eyebrow: 'Infrastructure · Agent tools · Integrations',
+          eyebrow: 'Build · Integrations',
           title: 'External capability layer',
           description:
             'Providers supply models. Integrations connect everything else — MCP servers, external agents, model gateways, HTTP services and host CLIs. Agents only reach integrations you authorize, and only through their configured operations.',
         }
       : {
-          eyebrow: 'Infrastructure · Agent tools',
+          eyebrow: 'Build · Tools & integrations',
           title: 'Tool ecosystem',
           description:
             'Tools are capabilities agents can invoke under explicit permission modes. Every call is policy-checked, approval-gated when sensitive, budgeted and recorded.',
@@ -675,7 +675,7 @@ export function Tools() {
     return (
       <>
         <PageHead
-          eyebrow="Infrastructure · Agent tools"
+          eyebrow="Build · Tools & integrations"
           title="Tool ecosystem"
           description="Tools, MCP servers and integrations run on a HacingHub server."
         />

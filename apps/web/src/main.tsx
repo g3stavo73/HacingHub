@@ -5,6 +5,7 @@ import './styles.css';
 import './redesign.css';
 import './pages-infra.css';
 import './pages-workspace.css';
+import './studio.css';
 
 const container = document.getElementById('root');
 if (!container) throw new Error('Root element not found');

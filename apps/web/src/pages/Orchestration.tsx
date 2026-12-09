@@ -299,7 +299,7 @@ export function Orchestration() {
     return (
       <>
         <PageHead
-          eyebrow="2.3 · Orchestration"
+          eyebrow="Workspace · Orchestra"
           title="Multi-agent collaboration"
           description="Launch a team of agents once a server is connected."
         />
@@ -314,7 +314,7 @@ export function Orchestration() {
   return (
     <>
       <PageHead
-        eyebrow="2.3 · Orchestration"
+        eyebrow="Workspace · Orchestra"
         title="Multi-agent collaboration"
         description="Give HacingHub an objective and a collaboration strategy. The runtime assigns tasks, shares context, records every agent message and consolidates the result."
         actions={

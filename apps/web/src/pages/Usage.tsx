@@ -120,7 +120,7 @@ export function Usage() {
     return (
       <>
         <PageHead
-          eyebrow="Observability · Usage"
+          eyebrow="System · Usage"
           title="Usage and cost"
           description="Token and cost accounting is recorded by a HacingHub server."
         />
@@ -135,7 +135,7 @@ export function Usage() {
   return (
     <>
       <PageHead
-        eyebrow="Management · Usage"
+        eyebrow="System · Usage"
         title="Usage and cost"
         description="Token counts and cost come from provider usage when available and are marked estimated when the provider does not report them. Execution records are linked to their source: chat, comparison, orchestration, custom run or tool."
         actions={

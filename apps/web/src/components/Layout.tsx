@@ -30,7 +30,7 @@ import {
 import { useAuth, usePlatform, useToast } from '../store';
 import type { PlatformServices } from '../store';
 import { applyThemeChoice, getStoredAccent, getStoredTheme, resolveTheme } from '../lib/theme';
-import { initials, timeAgo } from '../lib/format';
+import { initials } from '../lib/format';
 import { CommandPalette } from './CommandPalette';
 import { KeyboardShortcuts } from './KeyboardShortcuts';
 import { Dropdown, UserAvatar } from './ui';
@@ -46,48 +46,54 @@ interface NavItemDef {
     destinations live in the "More" menu next to the profile picture. */
 const NAV_GROUPS: Array<{ label: string; items: NavItemDef[] }> = [
   {
-    label: 'Create',
+    label: 'Workspace',
     items: [
-      { to: '/', label: 'Overview', icon: LayoutDashboard },
-      { to: '/chat', label: 'Multi-chat', icon: MessagesSquare },
+      { to: '/', label: 'Home', icon: LayoutDashboard },
+      { to: '/chat', label: 'Chat', icon: MessagesSquare },
       { to: '/compare', label: 'Arena', icon: Swords },
-      { to: '/orchestrate', label: 'Orchestration', icon: Workflow },
-      { to: '/systems', label: 'Agent Systems', icon: Boxes },
+      { to: '/orchestrate', label: 'Orchestra', icon: Workflow },
     ],
   },
   {
-    label: 'Operate',
+    label: 'Build',
     items: [
-      { to: '/providers', label: 'Providers', icon: Plug },
-      { to: '/tools', label: 'Agent Tools', icon: Wrench },
-      { to: '/settings', label: 'Settings', icon: Settings },
+      { to: '/systems', label: 'Agent systems', icon: Boxes },
+      { to: '/tools', label: 'Tools & integrations', icon: Wrench },
+      { to: '/providers', label: 'Providers & models', icon: Plug },
+    ],
+  },
+  {
+    label: 'System',
+    items: [
+      { to: '/usage', label: 'Usage', icon: BarChart3 },
+      { to: '/settings', label: 'Customize', icon: Settings },
     ],
   },
 ];
 
 const SECTION_LABELS: Array<[RegExp, string, string]> = [
-  [/^\/$/, 'Create', 'Overview'],
-  [/^\/chat/, 'Create', 'Multi-chat'],
-  [/^\/compare/, 'Create', 'Arena'],
-  [/^\/orchestrate/, 'Create', 'Orchestration'],
-  [/^\/systems/, 'Create', 'Agent Systems'],
-  [/^\/providers/, 'Operate', 'Providers'],
-  [/^\/tools/, 'Operate', 'Agent Tools'],
-  [/^\/terminal/, 'Operate', 'Terminal'],
-  [/^\/ide/, 'Operate', 'IDE'],
-  [/^\/usage/, 'Operate', 'Usage'],
-  [/^\/settings/, 'Operate', 'Settings'],
+  [/^\/$/, 'Workspace', 'Home'],
+  [/^\/chat/, 'Workspace', 'Chat'],
+  [/^\/compare/, 'Workspace', 'Arena'],
+  [/^\/orchestrate/, 'Workspace', 'Orchestra'],
+  [/^\/systems/, 'Build', 'Agent systems'],
+  [/^\/providers/, 'Build', 'Providers & models'],
+  [/^\/tools/, 'Build', 'Tools & integrations'],
+  [/^\/terminal/, 'Build', 'Terminal'],
+  [/^\/ide/, 'Build', 'IDE'],
+  [/^\/usage/, 'System', 'Usage'],
+  [/^\/settings/, 'System', 'Customize'],
 ];
 
 function sectionFor(pathname: string, hash: string): { group: string; section: string } {
   if (pathname.startsWith('/settings')) {
-    if (hash === '#account') return { group: 'Operate', section: 'Account' };
-    if (hash === '#workspace') return { group: 'Operate', section: 'Workspace' };
+    if (hash === '#account') return { group: 'System', section: 'Account' };
+    if (hash === '#workspace') return { group: 'System', section: 'Workspace' };
   }
   for (const [pattern, group, section] of SECTION_LABELS) {
     if (pattern.test(pathname)) return { group, section };
   }
-  return { group: 'Workspace', section: 'Overview' };
+  return { group: 'Workspace', section: 'Home' };
 }
 
 function isNavActive(item: NavItemDef, pathname: string, hash: string): boolean {
@@ -178,7 +184,6 @@ function isEditableTarget(target: EventTarget | null): boolean {
 
 const SIDEBAR_COLLAPSED_KEY = 'hh-sidebar-collapsed';
 /** Conversations newer than this count as "Recent"; older ones go under "Older". */
-const RECENT_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
 export function Layout() {
   const [open, setOpen] = useState(false);
@@ -215,27 +220,15 @@ export function Layout() {
     setResolvedTheme(next);
   };
   const { user, socialProfile, logout } = useAuth();
-  const { services, stats } = usePlatform();
+  const { services } = usePlatform();
   const { toasts, dismiss } = useToast();
   const location = useLocation();
   const navigate = useNavigate();
   // Social-only session (no server yet): fall back to the Firebase account.
   const displayName = user?.name ?? socialProfile?.displayName ?? 'Operator';
   const displayEmail = user?.email ?? socialProfile?.email ?? '';
-  const allRecent = stats?.recentConversations ?? [];
-  const cutoff = Date.now() - RECENT_WINDOW_MS;
-  const fresh = allRecent.filter((conversation) => {
-    const updated = Date.parse(conversation.updated_at);
-    return Number.isNaN(updated) || updated >= cutoff;
-  });
-  const stale = allRecent.filter((conversation) => {
-    const updated = Date.parse(conversation.updated_at);
-    return !Number.isNaN(updated) && updated < cutoff;
-  });
-  const recent = fresh.slice(0, 3);
-  const older = [...fresh.slice(3), ...stale].slice(0, 5);
   const { group: crumbGroup, section: crumbSection } = sectionFor(location.pathname, location.hash);
-  const moreActive = ['/ide', '/terminal', '/usage'].some((path) => location.pathname.startsWith(path));
+  const moreActive = ['/ide', '/terminal'].some((path) => location.pathname.startsWith(path));
 
   const toggleCollapsed = () => {
     setCollapsed((current) => {
@@ -260,18 +253,6 @@ export function Layout() {
       </NavLink>
     );
   };
-
-  const renderRecentItem = (conversation: { id: string; title: string; updated_at: string }) => (
-    <NavLink
-      key={conversation.id}
-      to={`/chat?c=${conversation.id}`}
-      className="nav-item nav-recent-item"
-      title={`${conversation.title} · ${timeAgo(conversation.updated_at)}`}
-    >
-      <MessagesSquare />
-      <span className="truncate">{conversation.title}</span>
-    </NavLink>
-  );
 
   useEffect(() => {
     setOpen(false);
@@ -298,7 +279,6 @@ export function Layout() {
       <div className={`sidebar-scrim ${open ? 'open' : ''}`} onClick={() => setOpen(false)} />
       <aside className={`sidebar ${open ? 'open' : ''}`} aria-label="Primary">
         <div className="brand">
-          {/* 0.6.0: home lives on the logo — there is no Overview nav item. */}
           <NavLink to="/" style={{ display: 'contents' }} title="Home" aria-label="HacingHub home">
             <img
               className="brand-mark brand-logo"
@@ -307,6 +287,7 @@ export function Layout() {
             />
             <div className="grow">
               <div className="brand-name">HacingHub</div>
+              <div className="brand-sub">Agent workspace</div>
             </div>
           </NavLink>
           <button className="icon-btn mobile-only" onClick={() => setOpen(false)} aria-label="Close navigation">
@@ -320,7 +301,13 @@ export function Layout() {
             <span className="workspace-name">Personal workspace</span>
             <span className="workspace-sub">Models · agents · tools</span>
           </span>
-          <Command size={14} />
+          <Command size={13} />
+        </button>
+
+        <button className="side-command" onClick={() => setPaletteOpen(true)}>
+          <Search size={14} />
+          <span className="grow">Search commands</span>
+          <kbd>⌘K</kbd>
         </button>
 
         <NavLink to="/chat?new=1" className="btn btn-primary new-chat-btn" title="Start a new conversation">
@@ -335,57 +322,29 @@ export function Layout() {
               {group.items.map((item) => renderNavItem(item))}
             </div>
           ))}
-          {recent.length > 0 && (
-            <div className="nav-group">
-              <div className="nav-label">Recent</div>
-              {recent.map(renderRecentItem)}
-            </div>
-          )}
-          {older.length > 0 && (
-            <div className="nav-group">
-              <div className="nav-label">Older</div>
-              {older.map(renderRecentItem)}
-            </div>
-          )}
         </nav>
 
         <div className="sidebar-foot">
-          <button
-            type="button"
-            className="theme-toggle"
-            onClick={toggleTheme}
-            title="Alternar entre tema claro e escuro"
-            aria-label={`Tema atual: ${resolvedTheme === 'dark' ? 'escuro' : 'claro'}. Ativar tema ${resolvedTheme === 'dark' ? 'claro' : 'escuro'}.`}
-          >
-            {resolvedTheme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
-            <span>Tema: {resolvedTheme === 'dark' ? 'Escuro' : 'Claro'}</span>
-          </button>
-          {/* Version only: live service status lives in the topbar
-              (compact dots, every page) and in detail on Settings →
-              Runtime services. Duplicating the service list here made
-              three status surfaces saying the same thing. */}
-          <div className="runtime-card">
-            <div className="row-between">
-              <span className="runtime-title">Runtime</span>
-              <a
-                className="tiny mono accent-text"
-                href="https://github.com/g3stavo73/HacingHub/releases"
-                target="_blank"
-                rel="noreferrer noopener"
-                title="Open HacingHub releases"
-              >
-                v{services?.version ?? __HACINGHUB_VERSION__}
-              </a>
-            </div>
+          <div className="sidebar-runtime">
+            <span className={`runtime-led ${services ? 'live' : ''}`} aria-hidden="true" />
+            <span className="grow">Runtime</span>
+            <a
+              className="tiny mono"
+              href="https://github.com/g3stavo73/HacingHub/releases"
+              target="_blank"
+              rel="noreferrer noopener"
+              title="Open HacingHub releases"
+            >
+              v{services?.version ?? __HACINGHUB_VERSION__}
+            </a>
           </div>
-          <div className="divider" style={{ margin: '2px 0' }} />
-          <div className="row sidebar-user" style={{ gap: 9 }}>
+          <div className="sidebar-user">
             <NavLink
               to={{ pathname: '/settings', hash: '#account' }}
               className="sidebar-user-link"
               title="Account settings"
             >
-              <UserAvatar name={displayName} photoUrl={socialProfile?.photoUrl} size={28} />
+              <UserAvatar name={displayName} photoUrl={socialProfile?.photoUrl} size={30} />
               <div className="grow sidebar-user-meta" style={{ minWidth: 0 }}>
                 <div className="small truncate strong">{displayName}</div>
                 <div className="tiny dim truncate">{displayEmail}</div>
@@ -408,9 +367,8 @@ export function Layout() {
             href="https://github.com/g3stavo73/HacingHub"
             target="_blank"
             rel="noreferrer noopener"
-            title="HacingHub on GitHub"
           >
-            HacingHub on GitHub
+            Source on GitHub
           </a>
         </div>
       </aside>
@@ -431,21 +389,25 @@ export function Layout() {
               <PanelLeft />
             </button>
             <nav className="crumbs" aria-label="Breadcrumb">
-              <span>HacingHub</span>
-              <ChevronRight size={12} className="crumb-sep" aria-hidden="true" />
               <span className="crumb-group">{crumbGroup}</span>
               <ChevronRight size={12} className="crumb-sep" aria-hidden="true" />
               <strong>{crumbSection}</strong>
             </nav>
           </div>
           <div className="topbar-actions">
-            <button className="command-trigger" onClick={() => setPaletteOpen(true)}>
-              <Search size={14} />
-              <span>Search or run a command</span>
-              <kbd>⌘K</kbd>
+            <button className="icon-btn mobile-only" onClick={() => setPaletteOpen(true)} aria-label="Search commands">
+              <Search />
             </button>
             <ServiceCluster />
             <ServiceStatusBadge />
+            <button
+              className="icon-btn theme-toggle-top"
+              onClick={toggleTheme}
+              title={resolvedTheme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+              aria-label={resolvedTheme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+            >
+              {resolvedTheme === 'dark' ? <Sun /> : <Moon />}
+            </button>
             <Dropdown
               align="right"
               label="More options"
@@ -457,15 +419,13 @@ export function Layout() {
                   title="More options"
                   aria-current={moreActive ? 'page' : undefined}
                 >
-                  <UserAvatar name={displayName} photoUrl={socialProfile?.photoUrl} size={28} />
-                  <span className="profile-more-label">More</span>
+                  <UserAvatar name={displayName} photoUrl={socialProfile?.photoUrl} size={30} />
                   <Ellipsis size={15} />
                 </button>
               }
               items={[
                 { label: 'IDE', icon: <Code2 />, onSelect: () => navigate('/ide') },
                 { label: 'Terminal', icon: <TerminalSquare />, onSelect: () => navigate('/terminal') },
-                { label: 'Usage', icon: <BarChart3 />, onSelect: () => navigate('/usage') },
                 {
                   label: 'Account settings',
                   icon: <UserRound />,
@@ -502,6 +462,29 @@ export function Layout() {
           <Outlet />
         </main>
       </div>
+
+      <nav className="mobile-dock" aria-label="Quick navigation">
+        <NavLink to="/" end className={({ isActive }) => `dock-item ${isActive ? 'active' : ''}`}>
+          <LayoutDashboard />
+          <span>Home</span>
+        </NavLink>
+        <NavLink to="/chat" className={({ isActive }) => `dock-item ${isActive ? 'active' : ''}`}>
+          <MessagesSquare />
+          <span>Chat</span>
+        </NavLink>
+        <NavLink to="/compare" className={({ isActive }) => `dock-item ${isActive ? 'active' : ''}`}>
+          <Swords />
+          <span>Arena</span>
+        </NavLink>
+        <NavLink to="/orchestrate" className={({ isActive }) => `dock-item ${isActive ? 'active' : ''}`}>
+          <Workflow />
+          <span>Orchestra</span>
+        </NavLink>
+        <button className="dock-item" onClick={() => setOpen(true)}>
+          <Menu />
+          <span>More</span>
+        </button>
+      </nav>
 
       <CommandPalette
         open={paletteOpen}

@@ -577,8 +577,8 @@ export function Settings() {
     return (
       <>
         <PageHead
-          eyebrow="Management · Settings"
-          title="Workspace settings"
+          eyebrow="System · Customize"
+          title="Customize your workspace"
           description="Appearance, language and notifications are saved on this device. Connect a server below to change the server settings."
         />
         <LocalPreferences />
@@ -803,7 +803,7 @@ export function Settings() {
     return (
       <>
         <PageHead
-          eyebrow="Management · Account"
+          eyebrow="System · Account"
           title="Your account"
           description="Profile, sign-in state and linked accounts. Account security follows the server: sessions are signed bearer tokens and provider credentials are never returned to the browser."
         />
@@ -893,7 +893,7 @@ export function Settings() {
     return (
       <>
         <PageHead
-          eyebrow="Management · Workspace"
+          eyebrow="System · Workspace"
           title="Workspace management"
           description="Identity, preferences and runtime of this HacingHub installation. The workspace is per server: changing the server below points this browser at a different installation."
           actions={saveButton}
@@ -983,8 +983,8 @@ export function Settings() {
   return (
     <>
       <PageHead
-        eyebrow="Management · Settings"
-        title="Workspace settings"
+        eyebrow="System · Customize"
+        title="Customize"
         description="Appearance, language, notifications, default model, web search integration, retention and API access. Provider credentials are encrypted with the instance key and never returned to the browser."
         actions={saveButton}
       />

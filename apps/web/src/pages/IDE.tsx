@@ -201,7 +201,7 @@ export function IDE() {
     return (
       <>
         <PageHead
-          eyebrow="Infrastructure · Agent tools · IDE"
+          eyebrow="Build · IDE"
           title="IDE"
           description="The workspace editor needs a HacingHub server."
         />
@@ -216,7 +216,7 @@ export function IDE() {
   return (
     <>
       <PageHead
-        eyebrow="Infrastructure · Agent tools · IDE"
+        eyebrow="Build · IDE"
         title="IDE"
         description="Edit the agent workspace — the same private files the file tools read and write. Your edits here are your own action; agent edits always go through the approval-gated file_write tool."
         actions={

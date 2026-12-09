@@ -2,6 +2,8 @@
 
 ## Highlights
 
+**One workspace shell.** The web app now shares a single navigation shell, a launchpad home, a thread rail with an inspector, and a mobile dock. The visual system uses editorial serif headings, mono operational labels, a warm-paper light theme, an ink dark theme and an acid-lime signal accent. Existing chat, arena, orchestration, agent systems, tools, usage, settings and authentication flows are preserved.
+
 **No more 404 on the static site.** The GitHub Pages build used to call `/api` on the Pages host, where no API exists, and every page showed `Request failed with HTTP 404`. Chat, Arena, Orchestration, Agent Systems, Terminal, IDE, Usage and Agent Tools now check for a connected server first and show a plain "server required" state instead of making the request. Providers also stopped firing a silent capabilities request on every visit.
 
 **Reasoning you can read.** When a model emits reasoning before its answer, the chat shows it in a collapsible Thinking block — streamed live and kept with the message. If the model emits none, there is no block. The text is never invented.
@@ -41,6 +43,7 @@
 
 - Removed the "HacingHub Cloud" claims from the app and landing page. There is no public hosted API, so the copy now says browser demo plus an optional self-hosted server.
 - Version bumped to 0.6.5 across the API, CLI, web, shared, desktop, Python worker, PHP gateway, .NET policy engine and documentation.
+- Redesigned the web workspace and login around the same shell and copy language. Login keeps social sign-in, email/password, Hugging Face and the optional self-hosted server field.
 
 ## Downloads
 

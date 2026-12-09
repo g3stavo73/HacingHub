@@ -109,7 +109,7 @@ export function AgentSystems() {
     return (
       <>
         <PageHead
-          eyebrow="2.5 · Agent systems"
+          eyebrow="Build · Agent systems"
           title="Agent systems"
           description="Build and run custom agent systems once a server is connected."
         />
@@ -124,7 +124,7 @@ export function AgentSystems() {
   return (
     <>
       <PageHead
-        eyebrow="2.5 · Agent systems"
+        eyebrow="Build · Agent systems"
         title="Your agent architectures"
         description="Build systems that do not have to look like anyone else's: arbitrary agents, edges, tools, review loops, failure policies and budgets. Save, duplicate, export and re-run them."
         actions={
