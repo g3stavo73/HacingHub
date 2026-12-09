@@ -139,8 +139,8 @@ The [latest release](https://github.com/g3stavo73/HacingHub/releases/latest) pub
 | Linux x64 | `HacingHub-linux-x64.zip` | Portable; bundles the API and web client |
 | macOS Apple silicon | `HacingHub-darwin-arm64.zip` | Unsigned |
 | macOS Intel | `HacingHub-darwin-x64.zip` | Unsigned |
-| Android | `HacingHub-android-0.6.5-debug.apk` | Debug-signed; sideload only |
-| Web / Pages | `hacinghub-pages-0.6.5.zip` | Static client; works as a labeled in-browser demo without a server, needs a HacingHub server for real models |
+| Android | `HacingHub-android-0.7.0-debug.apk` | Debug-signed; sideload only |
+| Web / Pages | `hacinghub-pages-0.7.0.zip` | Static client; works as a labeled in-browser demo without a server, needs a HacingHub server for real models |
 
 The [GitHub Pages site](https://g3stavo73.github.io/HacingHub/) hosts the project overview and the same static client under `/app/`. The desktop packages start their own local server and work without external infrastructure. The Android and static web builds ask for a HacingHub server origin at sign-in; start one locally or deploy the API, then allow the client origins through `HACINGHUB_CORS_ORIGINS`.
 
@@ -167,7 +167,7 @@ The suite runs the real components and fails on syntax-only assumptions.
 | Suite | Checks |
 | --- | --- |
 | TypeScript | Typecheck + production build for shared, API, web and CLI |
-| Vitest | 215 tests: 158 API tests including hosted provider presets, provider OAuth, Firebase, GitHub and Hugging Face AI-account sign-in, GitHub App JWT/installation-token flows, OpenAI-compatible adapters over HTTP, MCP, terminal execution, SSRF address guards and workspace symlink boundaries, agent behavior settings, per-conversation context stores and chat mirroring, project-folder chat context and IDE routes; 47 frontend tests including the client-side demo mode, API origin resolution, server-origin validation and Firebase guards; 10 CLI tests |
+| Vitest | 217 tests: 160 API tests including hosted provider presets, provider OAuth, Firebase, GitHub and Hugging Face AI-account sign-in, GitHub App JWT/installation-token flows, OpenAI-compatible adapters over HTTP, MCP, terminal execution, SSRF address guards and workspace symlink boundaries, agent behavior settings, per-conversation context stores and chat mirroring, project-folder chat context and IDE routes; 47 frontend tests including the client-side demo mode, API origin resolution, server-origin validation and Firebase guards; 10 CLI tests |
 | ASP.NET host | 25 checks: static delivery, caching, SPA fallback, proxy bodies and headers, status propagation, SSE, health, 502 outage |
 | PHP gateway | 32 checks: adapters, SSRF guard, local upstream HTTP, proxy and SSE |
 | .NET policy | 24 tests: tool policy, quotas, graph validation, HTTP surface |

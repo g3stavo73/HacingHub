@@ -5,6 +5,7 @@ import {
   Boxes,
   Code2,
   Columns3,
+  Download,
   Command,
   Keyboard,
   LayoutDashboard,
@@ -32,17 +33,18 @@ interface PaletteAction {
 }
 
 const ACTIONS: PaletteAction[] = [
-  { label: 'Overview', hint: 'Workspace command center', to: '/', icon: LayoutDashboard, group: 'Go to' },
-  { label: 'Multi-chat', hint: 'Independent model conversations', to: '/chat', icon: MessagesSquare, group: 'Go to' },
+  { label: 'Home', hint: 'Workspace command center', to: '/', icon: LayoutDashboard, group: 'Go to' },
+  { label: 'Chat', hint: 'Independent model conversations', to: '/chat', icon: MessagesSquare, group: 'Go to' },
   { label: 'Arena', hint: 'One prompt, many models', to: '/compare', icon: Swords, group: 'Go to' },
-  { label: 'Orchestration', hint: 'Coordinate a multi-agent run', to: '/orchestrate', icon: Workflow, group: 'Go to' },
-  { label: 'Agent Systems', hint: 'Design agent architectures', to: '/systems', icon: Boxes, group: 'Go to' },
-  { label: 'Agent Tools', hint: 'Catalog, approvals and execution', to: '/tools', icon: Wrench, group: 'Go to' },
+  { label: 'Orchestra', hint: 'Coordinate a multi-agent run', to: '/orchestrate', icon: Workflow, group: 'Go to' },
+  { label: 'Agent systems', hint: 'Design agent architectures', to: '/systems', icon: Boxes, group: 'Go to' },
+  { label: 'Tools & integrations', hint: 'Catalog, approvals and execution', to: '/tools', icon: Wrench, group: 'Go to' },
   { label: 'IDE', hint: 'Code with agents in the built-in editor', to: '/ide', icon: Code2, group: 'Go to' },
-  { label: 'Providers', hint: 'Models and connection methods', to: '/providers', icon: Plug, group: 'Go to' },
+  { label: 'Providers & models', hint: 'Models and connection methods', to: '/providers', icon: Plug, group: 'Go to' },
   { label: 'Terminal', hint: 'Real workspace command execution', to: '/terminal', icon: TerminalSquare, group: 'Go to' },
   { label: 'Usage', hint: 'Tokens, requests and spend', to: '/usage', icon: LayoutDashboard, group: 'Go to' },
-  { label: 'Settings', hint: 'Account, theme and search', to: '/settings', icon: Settings, group: 'Go to' },
+  { label: 'Customize', hint: 'Account, theme and search', to: '/settings', icon: Settings, group: 'Go to' },
+  { label: 'Get HacingHub', hint: 'CLI, desktop, Android and web', to: '/download/app', icon: Download, group: 'Go to' },
   {
     label: 'New conversation',
     hint: 'Start a chat with any model',

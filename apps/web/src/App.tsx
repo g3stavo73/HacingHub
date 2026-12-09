@@ -18,6 +18,8 @@ import { Terminal } from './pages/Terminal';
 import { Tools } from './pages/Tools';
 import { Usage } from './pages/Usage';
 import { Settings } from './pages/Settings';
+import { DownloadApp } from './pages/DownloadApp';
+import { DownloadCli } from './pages/DownloadCli';
 
 function Splash() {
   return (
@@ -188,6 +190,9 @@ export function App() {
                   <Route path="terminal" element={<Terminal />} />
                   <Route path="tools" element={<Tools />} />
                   <Route path="usage" element={<Usage />} />
+                  <Route path="download" element={<Navigate to="/download/app" replace />} />
+                  <Route path="download/app" element={<DownloadApp />} />
+                  <Route path="download/cli" element={<DownloadCli />} />
                   <Route path="settings" element={<Settings />} />
                 </Route>
                 <Route path="*" element={<Navigate to="/" replace />} />

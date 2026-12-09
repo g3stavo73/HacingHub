@@ -114,20 +114,22 @@ afterAll(async () => {
 });
 
 describe('default no-key providers', () => {
-  it('seeds Demo + Ollama providers and nine models at registration, with demo-general as default', async () => {
+  it('seeds Demo + Ollama providers and eleven models at registration, with demo-general as default', async () => {
     const providers = await request('GET', '/api/providers', undefined, owner.token);
     expect(providers.statusCode).toBe(200);
     const list = providers.json() as ProviderView[];
     const demo = list.find((entry) => entry.name === 'HacingHub Demo');
     const ollama = list.find((entry) => entry.name === 'Local Ollama');
     expect(demo).toMatchObject({ kind: 'mock', authMethod: 'none', modelCount: 2 });
-    expect(ollama).toMatchObject({ kind: 'ollama', authMethod: 'none', modelCount: 7 });
+    expect(ollama).toMatchObject({ kind: 'ollama', authMethod: 'none', modelCount: 9 });
     expect(ollama?.baseUrl).toBe('http://127.0.0.1:11434/v1');
 
     const models = await request('GET', '/api/models', undefined, owner.token);
     expect(models.statusCode).toBe(200);
     const modelIds = (models.json() as ModelView[]).map((model) => model.modelId).sort();
     expect(modelIds).toEqual([
+      'deepseek-coder:1.3b',
+      'deepseek-r1:1.5b',
       'demo-coder',
       'demo-general',
       'gemma2:2b',
@@ -177,6 +179,8 @@ describe('default no-key providers', () => {
     }
     const models = await request('GET', '/api/models', undefined, owner.token);
     expect((models.json() as ModelView[]).map((model) => model.modelId).sort()).toEqual([
+      'deepseek-coder:1.3b',
+      'deepseek-r1:1.5b',
       'demo-coder',
       'demo-general',
       'gemma2:2b',
@@ -195,7 +199,7 @@ describe('default no-key providers', () => {
     const names = (providers.json() as ProviderView[]).map((entry) => entry.name).sort();
     expect(names).toEqual(['HacingHub Demo', 'Local Ollama']);
     const models = await request('GET', '/api/models', undefined, outsider.token);
-    expect((models.json() as ModelView[])).toHaveLength(9);
+    expect((models.json() as ModelView[])).toHaveLength(11);
   });
 
   it('discovers the fixed demo catalog from the mock provider', async () => {

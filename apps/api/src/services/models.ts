@@ -140,7 +140,9 @@ export const DEFAULT_OLLAMA_PROVIDER_NAME = 'Local Ollama';
 /**
  * Suggested Ollama models. `contextWindow` values are the models' real
  * published context sizes (llama3.2: 128k, qwen2.5-coder: 32k); prices are
- * zero because local inference has no per-token vendor charge.
+ * zero because local inference has no per-token vendor charge. The default
+ * list is intentionally small-model only (Qwen, DeepSeek, Llama, Gemma,
+ * TinyLlama); large models are not seeded or downloaded automatically.
  */
 export const OLLAMA_SUGGESTED_MODELS: Array<{
   modelId: string;
@@ -155,6 +157,8 @@ export const OLLAMA_SUGGESTED_MODELS: Array<{
   { modelId: 'llama3.2:1b', displayName: 'Llama 3.2 1B (Ollama)', contextWindow: 131072, purpose: 'general' },
   { modelId: 'qwen2.5:1.5b', displayName: 'Qwen2.5 1.5B (Ollama)', contextWindow: 32768, purpose: 'general' },
   { modelId: 'qwen2.5-coder:0.5b', displayName: 'Qwen2.5 Coder 0.5B (Ollama)', contextWindow: 32768, purpose: 'coding' },
+  { modelId: 'deepseek-r1:1.5b', displayName: 'DeepSeek R1 1.5B (Ollama)', contextWindow: 65536, purpose: 'general' },
+  { modelId: 'deepseek-coder:1.3b', displayName: 'DeepSeek Coder 1.3B (Ollama)', contextWindow: 16384, purpose: 'coding' },
   { modelId: 'gemma2:2b', displayName: 'Gemma 2 2B (Ollama)', contextWindow: 8192, purpose: 'general' },
   { modelId: 'tinyllama:1.1b', displayName: 'TinyLlama 1.1B (Ollama)', contextWindow: 2048, purpose: 'general' },
 ];

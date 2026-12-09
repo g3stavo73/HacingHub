@@ -7,6 +7,7 @@ import {
   ChevronRight,
   Code2,
   Command,
+  Download,
   Ellipsis,
   HelpCircle,
   LayoutDashboard,
@@ -66,6 +67,7 @@ const NAV_GROUPS: Array<{ label: string; items: NavItemDef[] }> = [
     label: 'System',
     items: [
       { to: '/usage', label: 'Usage', icon: BarChart3 },
+      { to: '/download', label: 'Get HacingHub', icon: Download },
       { to: '/settings', label: 'Customize', icon: Settings },
     ],
   },
@@ -82,6 +84,7 @@ const SECTION_LABELS: Array<[RegExp, string, string]> = [
   [/^\/terminal/, 'Build', 'Terminal'],
   [/^\/ide/, 'Build', 'IDE'],
   [/^\/usage/, 'System', 'Usage'],
+  [/^\/download/, 'System', 'Get HacingHub'],
   [/^\/settings/, 'System', 'Customize'],
 ];
 

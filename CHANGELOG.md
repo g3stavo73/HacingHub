@@ -4,6 +4,27 @@ All notable changes to HacingHub are recorded here. The format follows [Keep a C
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-09
+
+The setup release: HacingHub now asks how you want to run it before dropping you into the workspace, the CLI and app downloads are real, and the default model list is limited to free small Qwen and DeepSeek builds.
+
+### Added
+
+- First-run platform chooser on Home: **CLI**, **App** and **Web (Cloud)**. The choice is stored in `localStorage` and can be changed from the Home kicker.
+- `/download/app`: Android, Linux, Windows and macOS cards. Each selection starts the matching executable or archive download from the latest GitHub release.
+- `/download/cli`: a step-by-step source install with copyable commands, requirements, server note and links to the CLI guide and releases.
+- Direct release asset links on the landing page for Windows, Linux and Android; macOS keeps the releases page because it has two architectures.
+- `HacingHub Free · Ollama` starter models, including small Qwen 2.5, DeepSeek R1 1.5B and DeepSeek Coder 1.3B entries. Large models are not seeded.
+- "Get HacingHub" navigation entry and command-palette action.
+- `docs/release-notes-0.7.0.md`.
+
+### Changed
+
+- Navigation labels are consistent across the sidebar and command palette: Home, Chat, Arena, Orchestra, Agent systems, Tools & integrations, Providers & models, Usage, Get HacingHub and Customize.
+- The Home starter-model strip explains that free small models are pulled through Ollama on the server; no API key is required and large models are not included by default.
+- Landing download cards now point at the latest release assets instead of the generic releases page where a direct asset exists.
+- Version bumped to 0.7.0 across the API, CLI, web, shared, desktop, Python worker, PHP gateway, .NET policy engine and documentation.
+
 ## [0.6.5] - 2026-12-08
 
 The no-server release: every page stops calling an API that is not there, the chat gains visible reasoning, a project folder and an inline workspace panel, and the server address moves out of the main path.

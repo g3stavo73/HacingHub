@@ -25,7 +25,7 @@ try {
         send_json(200, [
             'ok' => true,
             'service' => 'hacinghub-provider-gateway',
-            'version' => '0.6.5',
+            'version' => '0.7.0',
             'php' => PHP_VERSION,
             'adapters' => ['ollama', 'openai-compatible'],
         ]);

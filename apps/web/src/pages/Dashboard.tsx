@@ -33,7 +33,16 @@ import { useAuth, usePlatform } from '../store';
 import { Badge, ErrorBanner, Spinner } from '../components/ui';
 import { ProviderLogo } from '../components/ProviderLogo';
 import { ServerConnect } from '../components/ServerConnect';
+import { RunModeChooser } from '../components/RunModeChooser';
 import { formatNumber, timeAgo } from '../lib/format';
+import { getRunMode, RUN_MODE_LABEL, type RunMode } from '../lib/runMode';
+
+const STARTER_MODELS = [
+  { name: 'Qwen2.5 1.5B', tag: 'qwen2.5:1.5b' },
+  { name: 'Qwen2.5 Coder 0.5B', tag: 'qwen2.5-coder:0.5b' },
+  { name: 'DeepSeek R1 1.5B', tag: 'deepseek-r1:1.5b' },
+  { name: 'DeepSeek Coder 1.3B', tag: 'deepseek-coder:1.3b' },
+];
 
 const QUICK_LINKS = [
   {
@@ -83,6 +92,8 @@ export function Dashboard() {
   const [heroBusy, setHeroBusy] = useState(false);
   const [heroError, setHeroError] = useState<unknown>(null);
   const [demoThread, setDemoThread] = useState<DemoMessage[]>(() => loadDemoThread());
+  const [runMode, setRunModeState] = useState<RunMode | null>(() => getRunMode());
+  const [showRunChooser, setShowRunChooser] = useState(() => !getRunMode());
 
   const enabledModels = models.filter((model) => model.enabled);
   const heroModel = heroModelId || enabledModels[0]?.id || '';
@@ -194,6 +205,15 @@ export function Dashboard() {
 
   return (
     <div className="home-studio">
+      {showRunChooser && (
+        <RunModeChooser
+          onDismiss={() => {
+            setRunModeState(getRunMode());
+            setShowRunChooser(false);
+          }}
+        />
+      )}
+
       <header className="home-intro">
         <div className="home-intro-copy">
           <div className="home-kicker">
@@ -201,6 +221,18 @@ export function Dashboard() {
             {serverConnected ? 'Workspace online' : 'Browser demo'}
             <span className="home-kicker-sep">/</span>
             {displayName}
+            {runMode && (
+              <>
+                <span className="home-kicker-sep">/</span>
+                <button
+                  type="button"
+                  className="home-run-mode"
+                  onClick={() => setShowRunChooser(true)}
+                >
+                  {RUN_MODE_LABEL[runMode]} · change
+                </button>
+              </>
+            )}
           </div>
           <h1>
             One room for <em>every model</em>
@@ -308,6 +340,28 @@ export function Dashboard() {
         </div>
 
         {heroError ? <ErrorBanner error={heroError} /> : null}
+      </section>
+
+      <section className="starter-models" aria-label="HacingHub Free starter models">
+        <div className="starter-models-copy">
+          <span className="section-kicker">HacingHub Free · starter models</span>
+          <h2>Small Qwen and DeepSeek models, no API key.</h2>
+          <p>
+            On a connected server, HacingHub seeds small local models through Ollama. Pull only
+            what your machine can run; large models are not included by default.
+          </p>
+        </div>
+        <div className="starter-model-list">
+          {STARTER_MODELS.map((model) => (
+            <span className="starter-model" key={model.tag}>
+              <strong>{model.name}</strong>
+              <code>{model.tag}</code>
+            </span>
+          ))}
+        </div>
+        <Link className="btn" to="/providers">
+          Open providers <ArrowRight size={14} />
+        </Link>
       </section>
 
       {demoThread.length > 0 && demoMode && (

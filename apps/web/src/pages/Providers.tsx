@@ -205,13 +205,13 @@ const KINDS: Array<{
   },
   {
     kind: 'ollama',
-    label: 'Ollama',
-    description: 'Local Ollama runtime through its OpenAI-compatible endpoint',
+    label: 'HacingHub Free · Ollama',
+    description: 'Free small Qwen and DeepSeek models through local Ollama',
     baseUrl: 'http://127.0.0.1:11434/v1',
     needsKey: false,
     needs: 'Local Ollama server',
     setupHint:
-      'Ollama must run on the same computer as the HacingHub server — no account or key needed. On the hosted site that is the server’s computer, not yours, so your own Ollama is only reachable when you run HacingHub locally (or the desktop build) on that same computer. Install Ollama, start it, pull the models you want, then test the connection.',
+      'HacingHub Free uses small local models through Ollama — no account, key or payment. Install Ollama, start it, pull a small model such as qwen2.5:1.5b or deepseek-r1:1.5b, then test the connection. Large models are not included by default. Ollama must run on the same computer as the HacingHub server; on the hosted site that is the server’s computer, not yours, so use HacingHub locally or the desktop build to reach your own Ollama.',
   },
   {
     kind: 'compatible',
