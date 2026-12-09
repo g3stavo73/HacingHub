@@ -54,7 +54,7 @@ import { Badge, EmptyState, ErrorBanner, Field, Modal, PageHead, Spinner, Status
 import { ServerRequired } from '../components/ServerRequired';
 import { clockTime, formatMs, sentenceCase, timeAgo } from '../lib/format';
 
-type Section = 'skills' | 'mcp' | 'integrations';
+type Section = 'tools' | 'integrations';
 
 const EXAMPLES: Record<string, Record<string, unknown>> = {
   calculator: { expression: '(12 + 8) * 3' },
@@ -179,22 +179,36 @@ export function Tools() {
   const { push } = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
 
-  // --- Sections: Skills (Habilidades) | MCP | Integrations -----------------
-  // Deep-linkable via ?section=skills|mcp|integrations (default: skills).
-  // The standalone /integrations page no longer exists; its content lives
-  // in the Integrations section below.
+  // --- Sections: Tools | Integrations -------------------------------------
+  // Deep-linkable via ?section=tools|integrations (default: tools). MCP
+  // servers are integrations of kind "mcp", so old ?section=mcp links open
+  // Integrations with that kind selected instead of a duplicate tab.
   const sectionParam = searchParams.get('section');
   const section: Section =
-    sectionParam === 'mcp' || sectionParam === 'integrations' ? sectionParam : 'skills';
+    sectionParam === 'integrations' || sectionParam === 'mcp' ? 'integrations' : 'tools';
   const setSection = (next: Section) => {
     const params = new URLSearchParams(searchParams);
-    if (next === 'skills') params.delete('section');
-    else params.set('section', next);
+    if (next === 'tools') {
+      params.delete('section');
+      setKindFilter('all');
+    } else {
+      params.set('section', 'integrations');
+    }
+    params.delete('kind');
     setSearchParams(params, { replace: true });
   };
 
-  // --- Skills (tool catalog) state ----------------------------------------
+  // --- Tool catalog state -------------------------------------------------
   const [tab, setTab] = useState<'catalog' | 'invocations' | 'approvals'>('catalog');
+  const activeView = section === 'integrations' ? 'integrations' : tab;
+  const selectView = (view: 'catalog' | 'invocations' | 'approvals' | 'integrations') => {
+    if (view === 'integrations') {
+      setSection('integrations');
+      return;
+    }
+    setSection('tools');
+    setTab(view);
+  };
   const [invocations, setInvocations] = useState<ToolInvocationView[]>([]);
   const [approvals, setApprovals] = useState<ApprovalView[]>([]);
   const [error, setError] = useState<unknown>(null);
@@ -224,7 +238,9 @@ export function Tools() {
   const [executeArgs, setExecuteArgs] = useState('{}');
   const [executeResult, setExecuteResult] = useState<IntegrationRunView | null>(null);
   const [executing, setExecuting] = useState(false);
-  const [kindFilter, setKindFilter] = useState<KindFilter>('all');
+  const [kindFilter, setKindFilter] = useState<KindFilter>(() =>
+    sectionParam === 'mcp' ? 'mcp' : 'all',
+  );
   const [integrationQuery, setIntegrationQuery] = useState('');
 
   // --- Platform GitHub App state -------------------------------------------
@@ -278,7 +294,7 @@ export function Tools() {
 
   useEffect(() => {
     if (!serverConnected) return;
-    if (section === 'mcp' || section === 'integrations') void loadIntegrations();
+    if (section === 'integrations') void loadIntegrations();
   }, [section, loadIntegrations, serverConnected]);
 
   const loadGitHubStatus = useCallback(async () => {
@@ -457,11 +473,6 @@ export function Tools() {
   const enabledCount = tools.filter((tool) => tool.enabled).length;
 
   // --- Integrations derived state -------------------------------------------
-  const mcpIntegrations = useMemo(
-    () => integrations.filter((integration) => integration.kind === 'mcp'),
-    [integrations],
-  );
-
   const integrationStats = useMemo(() => {
     const enabled = integrations.filter((integration) => integration.enabled).length;
     const available = cliTools.filter((tool) => tool.available).length;
@@ -646,26 +657,19 @@ export function Tools() {
   };
 
   const head =
-    section === 'mcp'
+    section === 'integrations'
       ? {
-          eyebrow: 'Infrastructure · Agent tools · MCP',
-          title: 'MCP servers',
+          eyebrow: 'Infrastructure · Agent tools · Integrations',
+          title: 'External capability layer',
           description:
-            'Model Context Protocol servers expose tools to agents over Streamable HTTP. MCP servers are integrations of kind “mcp” — add one, test it, and agents can call its tools through the configured operations.',
+            'Providers supply models. Integrations connect everything else — MCP servers, external agents, model gateways, HTTP services and host CLIs. Agents only reach integrations you authorize, and only through their configured operations.',
         }
-      : section === 'integrations'
-        ? {
-            eyebrow: 'Infrastructure · Agent tools · Integrations',
-            title: 'External capability layer',
-            description:
-              'Providers supply models. Integrations connect everything else — MCP servers, external agents, model gateways, HTTP services and host CLIs. Agents only reach integrations you authorize, and only through their configured operations.',
-          }
-        : {
-            eyebrow: 'Infrastructure · Agent tools',
-            title: 'Tool ecosystem',
-            description:
-              'Tools are capabilities agents can invoke under explicit permission modes. Every call is policy-checked, approval-gated when sensitive, budgeted and recorded.',
-          };
+      : {
+          eyebrow: 'Infrastructure · Agent tools',
+          title: 'Tool ecosystem',
+          description:
+            'Tools are capabilities agents can invoke under explicit permission modes. Every call is policy-checked, approval-gated when sensitive, budgeted and recorded.',
+        };
 
   if (!serverConnected) {
     return (
@@ -699,15 +703,6 @@ export function Tools() {
                 <Plus size={14} /> Add integration
               </button>
             </>
-          ) : section === 'mcp' ? (
-            <>
-              <button className="btn" onClick={() => void loadIntegrations()}>
-                <RefreshCw size={14} /> Refresh
-              </button>
-              <button className="btn btn-primary" onClick={() => openCreate('mcp')}>
-                <Plus size={14} /> Add MCP server
-              </button>
-            </>
           ) : (
             <>
               <button className="btn" onClick={() => void loadHistory()}>
@@ -716,7 +711,7 @@ export function Tools() {
               <button
                 className="btn btn-primary"
                 onClick={() => {
-                  setSection('skills');
+                  setSection('tools');
                   setTab('approvals');
                 }}
               >
@@ -731,27 +726,47 @@ export function Tools() {
         <div style={{ marginBottom: 14 }}>
           <ErrorBanner
             error={error}
-            onRetry={() => void (section === 'skills' ? loadHistory() : loadIntegrations())}
+            onRetry={() => void (section === 'tools' ? loadHistory() : loadIntegrations())}
           />
         </div>
       )}
 
-      <div className="tabs" style={{ marginBottom: 18 }}>
-        <button className={`tab ${section === 'skills' ? 'active' : ''}`} onClick={() => setSection('skills')}>
-          Skills
-        </button>
-        <button className={`tab ${section === 'mcp' ? 'active' : ''}`} onClick={() => setSection('mcp')}>
-          MCP
+      <div className="tabs" role="tablist" aria-label="Tool views" style={{ marginBottom: 18 }}>
+        <button
+          role="tab"
+          aria-selected={activeView === 'catalog'}
+          className={`tab ${activeView === 'catalog' ? 'active' : ''}`}
+          onClick={() => selectView('catalog')}
+        >
+          Catalog
         </button>
         <button
-          className={`tab ${section === 'integrations' ? 'active' : ''}`}
-          onClick={() => setSection('integrations')}
+          role="tab"
+          aria-selected={activeView === 'invocations'}
+          className={`tab ${activeView === 'invocations' ? 'active' : ''}`}
+          onClick={() => selectView('invocations')}
+        >
+          Invocations
+        </button>
+        <button
+          role="tab"
+          aria-selected={activeView === 'approvals'}
+          className={`tab ${activeView === 'approvals' ? 'active' : ''}`}
+          onClick={() => selectView('approvals')}
+        >
+          Approvals {approvals.length > 0 ? `(${approvals.length})` : ''}
+        </button>
+        <button
+          role="tab"
+          aria-selected={activeView === 'integrations'}
+          className={`tab ${activeView === 'integrations' ? 'active' : ''}`}
+          onClick={() => selectView('integrations')}
         >
           Integrations
         </button>
       </div>
 
-      {section === 'skills' && (
+      {section === 'tools' && (
         <>
           <div className="grid grid-4" style={{ marginBottom: 18 }}>
             <div className="stat">
@@ -804,22 +819,10 @@ export function Tools() {
               </div>
             </div>
             <div className="infra-note">
-              Permission modes are set per agent in Orchestration and Customized agent systems. An agent can{' '}
+              Permission modes are set per agent in Orchestration and Agent Systems. An agent can{' '}
               <strong>never grant itself new permissions</strong> or bypass your restrictions, and sensitive
               calls wait for a human decision in the Approvals tab below.
             </div>
-          </div>
-
-          <div className="tabs">
-            <button className={`tab ${tab === 'catalog' ? 'active' : ''}`} onClick={() => setTab('catalog')}>
-              Catalog
-            </button>
-            <button className={`tab ${tab === 'invocations' ? 'active' : ''}`} onClick={() => setTab('invocations')}>
-              Invocations
-            </button>
-            <button className={`tab ${tab === 'approvals' ? 'active' : ''}`} onClick={() => setTab('approvals')}>
-              Approvals {approvals.length > 0 ? `(${approvals.length})` : ''}
-            </button>
           </div>
 
           {tab === 'catalog' && (
@@ -1021,132 +1024,6 @@ export function Tools() {
                   />
                 </div>
               )}
-            </div>
-          )}
-        </>
-      )}
-
-      {section === 'mcp' && (
-        <>
-          <div className="metric-strip">
-            <div className="metric-strip-item">
-              <span className="metric-label">MCP servers</span>
-              <span className="metric-value">{mcpIntegrations.length}</span>
-              <span className="metric-hint">{mcpIntegrations.filter((i) => i.enabled).length} enabled</span>
-            </div>
-            <div className="metric-strip-item">
-              <span className="metric-label">Tested OK</span>
-              <span className="metric-value">{mcpIntegrations.filter((i) => i.lastStatus === 'ok').length}</span>
-              <span className="metric-hint">passed a connection test</span>
-            </div>
-            <div className="metric-strip-item">
-              <span className="metric-label">Never tested</span>
-              <span className="metric-value">{mcpIntegrations.filter((i) => !i.lastCheckedAt).length}</span>
-              <span className="metric-hint">status unknown until tested</span>
-            </div>
-          </div>
-
-          <div className="infra-note" style={{ marginBottom: 16 }}>
-            There is no separate MCP configuration store: an MCP server is an
-            integration of kind <strong>mcp</strong> with a Streamable HTTP base URL and
-            operations such as <span className="mono">tools/list</span> or a named tool
-            call. MCP operations run <span className="mono">initialize</span>, then{' '}
-            <span className="mono">tools/list</span> or <span className="mono">tools/call</span> —
-            there is no LLM loop behind them, and the caller supplies the operation
-            and arguments. An MCP server is only operational after a successful
-            connection test; a registered server that was never tested, or whose
-            last test failed, must not be treated as working.
-          </div>
-
-          {loadingIntegrations ? (
-            <div className="grid grid-2">
-              {Array.from({ length: 2 }).map((_, index) => (
-                <div key={index} className="skeleton" style={{ height: 170 }} />
-              ))}
-            </div>
-          ) : mcpIntegrations.length ? (
-            <div className="grid grid-2">
-              {mcpIntegrations.map((integration) => {
-                const meta = KIND_META.mcp;
-                const operational =
-                  integration.lastStatus === 'ok' ? 'ok' : integration.lastStatus ? 'failed' : 'untested';
-                return (
-                  <article className="integration-card" key={integration.id}>
-                    <div className="row-between" style={{ alignItems: 'flex-start' }}>
-                      <div className="row" style={{ gap: 10 }}>
-                        <div className={`integration-icon tone-${meta.tone}`}>
-                          <ServerCog size={17} />
-                        </div>
-                        <div>
-                          <div className="strong">{integration.name}</div>
-                          <div className="tiny dim mono">{integration.baseUrl ?? 'no base URL'}</div>
-                        </div>
-                      </div>
-                      <Badge tone={integration.enabled ? 'ok' : 'neutral'} dot>
-                        {integration.enabled ? 'enabled' : 'off'}
-                      </Badge>
-                    </div>
-                    <p className="tiny muted integration-desc">{integration.description || meta.hint}</p>
-                    <div className="chip-list">
-                      <Badge tone="blue">{integration.operations.length} operations</Badge>
-                      <Badge tone={operational === 'ok' ? 'ok' : operational === 'failed' ? 'danger' : 'warn'}>
-                        {operational === 'ok'
-                          ? 'test passed'
-                          : operational === 'failed'
-                            ? `last test: ${integration.lastStatus}`
-                            : 'never tested'}
-                      </Badge>
-                    </div>
-                    {integration.operations.length > 0 && (
-                      <div className="infra-ops" aria-label="Operations">
-                        {integration.operations.slice(0, 5).map((operation) => (
-                          <span className="infra-op-chip" key={operation.name} title={operation.description || operation.path}>
-                            {operation.name}
-                          </span>
-                        ))}
-                        {integration.operations.length > 5 && (
-                          <span className="infra-op-chip">+{integration.operations.length - 5} more</span>
-                        )}
-                      </div>
-                    )}
-                    <div className="row-between integration-foot">
-                      <span className="tiny dim">
-                        {integration.lastCheckedAt ? `checked ${timeAgo(integration.lastCheckedAt)}` : 'never checked — run Test before relying on it'}
-                      </span>
-                      <div className="row" style={{ gap: 4 }}>
-                        <button className="btn btn-sm" onClick={() => void testIntegration(integration)} disabled={testingId === integration.id}>
-                          {testingId === integration.id ? <Loader2 size={12} className="spin" /> : <Activity size={12} />} Test
-                        </button>
-                        <button className="btn btn-sm" onClick={() => openExecute(integration)} disabled={!integration.enabled || runningId === integration.id}>
-                          <Play size={12} /> Run
-                        </button>
-                        <button className="icon-btn" title="Edit" onClick={() => openEdit(integration)}>
-                          <Pencil />
-                        </button>
-                        <button className="icon-btn" title="Enable or disable" onClick={() => void toggleIntegration(integration)}>
-                          {integration.enabled ? <CheckCircle2 /> : <XCircle />}
-                        </button>
-                        <button className="icon-btn" title="Delete" onClick={() => void removeIntegration(integration)}>
-                          <Trash2 />
-                        </button>
-                      </div>
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
-          ) : (
-            <div className="card">
-              <EmptyState
-                icon={<ServerCog />}
-                title="No MCP servers configured"
-                description="Add an MCP server as an integration of kind “mcp”: give it a Streamable HTTP base URL (for example http://127.0.0.1:8000/mcp) and operations such as tools/list. It stays “never tested” — and must not be treated as working — until a connection test passes."
-                action={
-                  <button className="btn btn-sm" onClick={() => openCreate('mcp')}>
-                    <Plus size={12} /> Add MCP server
-                  </button>
-                }
-              />
             </div>
           )}
         </>

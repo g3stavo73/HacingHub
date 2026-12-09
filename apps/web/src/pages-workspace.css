@@ -1,7 +1,7 @@
 /* ------------------------------------------------------------------ */
 /* Workspace pages — HacingHub redesign (spec sections 6.1–6.5)        */
 /* Page-specific styles for Dashboard, Multi-chat, Arena,             */
-/* Orchestration and Customized. Tokens come from styles.css /         */
+/* Orchestration and Agent Systems. Tokens come from styles.css /         */
 /* redesign.css: --bg, --panel, --line, --text, --muted, --dim,        */
 /* --accent, --radius. Pure black/white content area (0.6.0) with the  */
 /* mint/teal accent as small highlights only; every color below comes  */
@@ -512,7 +512,7 @@
   letter-spacing: 0.04em;
 }
 
-/* --- Customized: system cards, builder ------------------------------ */
+/* --- Agent Systems: system cards, builder ------------------------------ */
 
 .ws-sys-agents {
   display: flex;
@@ -846,8 +846,8 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .ws-overview .metric-strip-item:nth-child(3) {
-    border-right: 0;
+  .ws-overview .metric-strip > .stat:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
   }
 }
 
@@ -882,12 +882,6 @@
   }
 }
 
-@media (max-width: 620px) {
-  .ws-overview .metric-strip {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
 /* Wide screens: the hero composer was capped for ~1440px widths; at
    ≥1600px let it breathe a little instead of leaving wide gutters.
    (No ≥1600px rule existed before — this is the first one.) */
@@ -906,5 +900,394 @@
 
   .ws-hero-error {
     max-width: 880px;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* 0.6.5 layout pass: shared desktop defaults + mobile master-detail   */
+/* ------------------------------------------------------------------ */
+
+.ide-layout {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.ide-editor {
+  min-height: 480px;
+}
+
+.ide-editor-title {
+  font-size: 13px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Desktop shows every settings category in one scroll; ≤960px a native
+   picker replaces the sidebar and only the selected pane is rendered. */
+.settings-pane {
+  display: contents;
+}
+
+.settings-mobile-picker {
+  display: none;
+}
+
+/* Grid/flex children default to min-width:auto, which lets wide tables
+   push the whole page sideways instead of scrolling inside .table-wrap. */
+.infra-split > *,
+.settings-pane > * {
+  min-width: 0;
+}
+
+.table-wrap {
+  max-width: 100%;
+}
+
+@media (max-width: 960px) {
+  .settings-pane {
+    display: none;
+  }
+
+  .settings-pane.is-active {
+    display: block;
+  }
+
+  .infra-settings-nav {
+    display: none;
+  }
+
+  .settings-mobile-picker {
+    display: block;
+    width: 100%;
+    margin-bottom: 12px;
+  }
+
+  .infra-split {
+    gap: 12px;
+  }
+
+  /* Provider selection becomes a compact horizontal strip so the detail
+     card is not pushed far down the page. */
+  .infra-list {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    gap: 8px;
+    padding: 2px 2px 6px;
+    scroll-snap-type: x proximity;
+  }
+
+  .infra-group {
+    display: contents;
+  }
+
+  .infra-group-head {
+    display: none;
+  }
+
+  .infra-list-item {
+    min-width: 240px;
+    max-width: 280px;
+    scroll-snap-align: start;
+    padding: 10px;
+  }
+
+  .infra-list-item .infra-needs-line,
+  .infra-list-item .infra-status-reason,
+  .infra-list-item .infra-test-line,
+  .infra-list-item .infra-default-tag,
+  .infra-list-item .infra-card-actions {
+    display: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .ide-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .ide-editor {
+    min-height: 320px;
+  }
+
+  .ide-editor-card .card-head {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .ide-editor-title {
+    max-width: 100%;
+  }
+
+  .terminal-layout {
+    min-height: 0;
+  }
+
+  .terminal-sessions {
+    max-height: none;
+    overflow: visible;
+  }
+
+  .terminal-sessions .session-list {
+    flex: none;
+    overflow: visible;
+  }
+
+  .terminal-output {
+    min-height: 180px;
+    max-height: 320px;
+  }
+
+  .terminal-placeholder {
+    min-height: 140px;
+  }
+
+  .terminal-banner {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .terminal-input-row {
+    flex-wrap: wrap;
+  }
+
+  .terminal-input-row input {
+    flex: 1 1 160px;
+    min-width: 0;
+  }
+
+  .terminal-foot-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 760px) {
+  .chat-layout {
+    gap: 12px;
+  }
+
+  /* No thread selected: the thread list is the page. Avoid a second giant
+     empty state below it. */
+  .chat-layout.no-detail .chat-main {
+    display: none;
+  }
+
+  .chat-list {
+    max-height: none;
+  }
+
+  .chat-list-body {
+    max-height: 340px;
+  }
+
+  .chat-layout.has-detail .chat-list-body {
+    max-height: 180px;
+  }
+
+  .chat-main {
+    min-height: 360px;
+  }
+
+  .chat-promo {
+    display: none;
+  }
+}
+
+@media (max-width: 620px) {
+  .content {
+    padding-bottom: 40px;
+  }
+
+  .page-head {
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+
+  .page-head p {
+    font-size: 12px;
+  }
+
+  /* Keep only the current page in the topbar on narrow phones. */
+  .crumbs > span:nth-child(1),
+  .crumbs > span:nth-child(2) {
+    display: none;
+  }
+
+  .tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 2px;
+  }
+
+  .tab {
+    white-space: nowrap;
+  }
+
+  /* Two columns read better than four full-width metric cards. The last
+     card spans the row when the count is odd. */
+  .metric-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ws-overview .metric-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .metric-strip-item {
+    border-right: 1px solid var(--line-soft);
+    border-bottom: 1px solid var(--line-soft);
+  }
+
+  .metric-strip-item:nth-child(2n) {
+    border-right: 0;
+  }
+
+  .metric-strip-item:last-child {
+    border-right: 0;
+    border-bottom: 0;
+  }
+
+  .metric-strip-item:nth-last-child(2):nth-child(odd) {
+    border-bottom: 0;
+  }
+
+  .metric-strip-item:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+
+  .grid.grid-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .grid.grid-4 > .stat:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+
+  .empty {
+    padding: 24px 12px;
+  }
+
+  /* Provider models become cards instead of a sideways-scrolling table. */
+  .provider-models-table {
+    min-width: 0;
+  }
+
+  .provider-models-table thead {
+    display: none;
+  }
+
+  .provider-models-table,
+  .provider-models-table tbody,
+  .provider-models-table tr,
+  .provider-models-table td {
+    display: block;
+    width: 100%;
+  }
+
+  .provider-models-table tr {
+    border: 1px solid var(--line-soft);
+    border-radius: 12px;
+    background: var(--bg-soft);
+    padding: 10px;
+    margin-bottom: 10px;
+  }
+
+  .provider-models-table td {
+    border: 0;
+    padding: 4px 0;
+  }
+
+  .provider-models-table td[data-label] {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .provider-models-table td[data-label]::before {
+    content: attr(data-label);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--dim);
+  }
+
+  .provider-models-table td:first-child {
+    padding-bottom: 8px;
+  }
+
+  .provider-models-table td:last-child {
+    text-align: right;
+  }
+
+  /* Login: reserve room for the theme switch above the brand row. */
+  .login-theme-toggle {
+    top: 10px;
+    right: 10px;
+    min-height: 32px;
+    padding: 0 10px;
+    font-size: 11.5px;
+  }
+
+  .login-art {
+    padding-top: 58px;
+    padding-left: 16px;
+    padding-right: 16px;
+    gap: 14px;
+  }
+
+  .login-art .row {
+    flex-wrap: wrap;
+  }
+
+  .login-art .brand-name {
+    font-size: 17px;
+  }
+
+  .login-art .brand-sub {
+    font-size: 8px;
+    letter-spacing: 0.1em;
+  }
+
+  .login-art h1 {
+    font-size: 27px;
+    line-height: 1.12;
+  }
+
+  .login-art p {
+    font-size: 13px;
+    line-height: 1.5;
+  }
+}
+
+/* Mobile drawer: tighten the nav so all destinations fit above the footer
+   on a 390×844 phone without an invisible inner scrollbar. */
+@media (max-width: 900px) {
+  .sidebar {
+    padding: 12px 10px;
+    gap: 10px;
+  }
+
+  .side-nav {
+    gap: 8px;
+  }
+
+  .nav-group {
+    gap: 2px;
+  }
+
+  .nav-item {
+    padding: 6px 8px;
+    font-size: 12px;
+  }
+
+  .nav-label {
+    padding-bottom: 3px;
   }
 }

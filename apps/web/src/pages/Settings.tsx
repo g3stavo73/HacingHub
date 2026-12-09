@@ -442,7 +442,9 @@ export function Settings() {
     if (loading || !form) return;
     if (location.hash !== '#runtime') return;
     setActiveCategory('runtime');
-    document.getElementById('settings-runtime')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    window.requestAnimationFrame(() => {
+      document.getElementById('settings-runtime')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
   }, [loading, form, location.hash]);
 
   useEffect(() => {
@@ -564,7 +566,9 @@ export function Settings() {
 
   const scrollToCategory = (id: string) => {
     setActiveCategory(id);
-    document.getElementById(`settings-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    window.requestAnimationFrame(() => {
+      document.getElementById(`settings-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
   };
 
   // Without a server there is no settings API to load, but appearance,
@@ -1013,136 +1017,177 @@ export function Settings() {
           </button>
         </nav>
 
+        <select
+          className="select settings-mobile-picker"
+          aria-label="Settings category"
+          value={activeCategory}
+          onChange={(event) => {
+            const value = event.target.value;
+            if (value === 'account' || value === 'workspace') navigate(`/settings#${value}`);
+            else scrollToCategory(value);
+          }}
+        >
+          <optgroup label="Settings">
+            {CATEGORIES.map(({ id, label }) => (
+              <option key={id} value={id}>
+                {label}
+              </option>
+            ))}
+          </optgroup>
+          <optgroup label="Management">
+            <option value="account">Account</option>
+            <option value="workspace">Workspace</option>
+          </optgroup>
+        </select>
+
         <div className="col" style={{ gap: 16 }}>
-          <div className="card" id="settings-general">
-            <div className="card-head">
-              <h3>
-                <SlidersHorizontal size={14} style={{ verticalAlign: -2, marginRight: 6 }} /> General
-              </h3>
-            </div>
-            <div className="card-body col" style={{ gap: 13 }}>
-              <Field label="Default model" hint="used for new conversations without an explicit model">
-                <select
-                  className="select"
-                  value={form.defaultModelRecordId}
-                  onChange={(event) => setForm({ ...form, defaultModelRecordId: event.target.value })}
-                >
-                  <option value="">First enabled model</option>
-                  {models.map((model) => (
-                    <option key={model.id} value={model.id}>
-                      {model.providerName} / {model.displayName}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              <Field label="Retention (days)" hint="1 – 3650">
-                <input
-                  className="input"
-                  type="number"
-                  min={1}
-                  max={3650}
-                  value={form.retentionDays}
-                  onChange={(event) => setForm({ ...form, retentionDays: event.target.value })}
-                />
-              </Field>
-            </div>
-          </div>
-
-          <AppearanceCard
-            theme={form.theme}
-            accent={form.accent}
-            onTheme={(next) => {
-              setForm({ ...form, theme: next });
-              applyThemeChoice(next, form.accent);
-            }}
-            onAccent={(next) => {
-              setForm({ ...form, accent: next });
-              storeAccent(next);
-            }}
-          />
-
-          <LanguageCard
-            language={form.language}
-            onLanguage={(next) => {
-              setForm({ ...form, language: next });
-              storeLanguage(next);
-            }}
-          />
-
-          <NotificationsCard
-            prefs={form.notifications}
-            onChange={(next) => {
-              setForm({ ...form, notifications: next });
-              storeNotifications(next);
-            }}
-          />
-
-          <AgentBehaviorCard
-            teamInstructions={form.teamInstructions}
-            terminalThinkingEnabled={form.terminalThinkingEnabled}
-            terminalThinkingRequireInvestigation={form.terminalThinkingRequireInvestigation}
-            onTeamInstructions={(value) => setForm({ ...form, teamInstructions: value })}
-            onTerminalThinkingEnabled={(value) =>
-              setForm({ ...form, terminalThinkingEnabled: value })
-            }
-            onTerminalThinkingRequireInvestigation={(value) =>
-              setForm({ ...form, terminalThinkingRequireInvestigation: value })
-            }
-          />
-
-          <div className="card" id="settings-websearch">
-            <div className="card-head">
-              <h3>
-                <Globe size={14} style={{ verticalAlign: -2, marginRight: 6 }} /> Web search
-              </h3>
-              <Badge tone={form.webSearchKind === 'none' ? 'neutral' : 'accent'}>{form.webSearchKind}</Badge>
-            </div>
-            <div className="card-body col" style={{ gap: 13 }}>
-              <Field label="Provider">
-                <select
-                  className="select"
-                  value={form.webSearchKind}
-                  onChange={(event) =>
-                    setForm({ ...form, webSearchKind: event.target.value as SettingsForm['webSearchKind'] })
-                  }
-                >
-                  <option value="none">Disabled</option>
-                  <option value="tavily">Tavily</option>
-                  <option value="searxng">SearXNG</option>
-                </select>
-              </Field>
-              {form.webSearchKind !== 'none' && (
-                <>
-                  <Field label="Endpoint URL" hint={form.webSearchKind === 'searxng' ? 'your SearXNG instance' : 'optional override'}>
-                    <input
-                      className="input mono"
-                      value={form.webSearchUrl}
-                      onChange={(event) => setForm({ ...form, webSearchUrl: event.target.value })}
-                      placeholder={form.webSearchKind === 'searxng' ? 'http://127.0.0.1:8080' : 'https://api.tavily.com'}
-                    />
-                  </Field>
-                  <Field label="API key" hint="leave blank to keep existing">
-                    <input
-                      className="input"
-                      type="password"
-                      value={form.webSearchKey}
-                      onChange={(event) => setForm({ ...form, webSearchKey: event.target.value })}
-                      placeholder="••••••••"
-                      autoComplete="off"
-                    />
-                  </Field>
-                </>
-              )}
-              <p className="tiny dim">
-                The web_search tool uses this configuration. Without a key, it falls back to public search
-                when the selected provider supports it, or reports that search is unavailable.
-              </p>
+          <div className={`settings-pane ${activeCategory === 'general' ? 'is-active' : ''}`}>
+            <div className="card" id="settings-general">
+              <div className="card-head">
+                <h3>
+                  <SlidersHorizontal size={14} style={{ verticalAlign: -2, marginRight: 6 }} /> General
+                </h3>
+              </div>
+              <div className="card-body col" style={{ gap: 13 }}>
+                <Field label="Default model" hint="used for new conversations without an explicit model">
+                  <select
+                    className="select"
+                    value={form.defaultModelRecordId}
+                    onChange={(event) => setForm({ ...form, defaultModelRecordId: event.target.value })}
+                  >
+                    <option value="">First enabled model</option>
+                    {models.map((model) => (
+                      <option key={model.id} value={model.id}>
+                        {model.providerName} / {model.displayName}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="Retention (days)" hint="1 – 3650">
+                  <input
+                    className="input"
+                    type="number"
+                    min={1}
+                    max={3650}
+                    value={form.retentionDays}
+                    onChange={(event) => setForm({ ...form, retentionDays: event.target.value })}
+                  />
+                </Field>
+              </div>
             </div>
           </div>
 
-          {runtimeCard}
-          {apiKeysCard}
-          {architectureCard}
+          <div className={`settings-pane ${activeCategory === 'theme' ? 'is-active' : ''}`}>
+            <AppearanceCard
+              theme={form.theme}
+              accent={form.accent}
+              onTheme={(next) => {
+                setForm({ ...form, theme: next });
+                applyThemeChoice(next, form.accent);
+              }}
+              onAccent={(next) => {
+                setForm({ ...form, accent: next });
+                storeAccent(next);
+              }}
+            />
+          </div>
+
+          <div className={`settings-pane ${activeCategory === 'language' ? 'is-active' : ''}`}>
+            <LanguageCard
+              language={form.language}
+              onLanguage={(next) => {
+                setForm({ ...form, language: next });
+                storeLanguage(next);
+              }}
+            />
+          </div>
+
+          <div className={`settings-pane ${activeCategory === 'notifications' ? 'is-active' : ''}`}>
+            <NotificationsCard
+              prefs={form.notifications}
+              onChange={(next) => {
+                setForm({ ...form, notifications: next });
+                storeNotifications(next);
+              }}
+            />
+          </div>
+
+          <div className={`settings-pane ${activeCategory === 'agents' ? 'is-active' : ''}`}>
+            <AgentBehaviorCard
+              teamInstructions={form.teamInstructions}
+              terminalThinkingEnabled={form.terminalThinkingEnabled}
+              terminalThinkingRequireInvestigation={form.terminalThinkingRequireInvestigation}
+              onTeamInstructions={(value) => setForm({ ...form, teamInstructions: value })}
+              onTerminalThinkingEnabled={(value) =>
+                setForm({ ...form, terminalThinkingEnabled: value })
+              }
+              onTerminalThinkingRequireInvestigation={(value) =>
+                setForm({ ...form, terminalThinkingRequireInvestigation: value })
+              }
+            />
+          </div>
+
+          <div className={`settings-pane ${activeCategory === 'websearch' ? 'is-active' : ''}`}>
+            <div className="card" id="settings-websearch">
+              <div className="card-head">
+                <h3>
+                  <Globe size={14} style={{ verticalAlign: -2, marginRight: 6 }} /> Web search
+                </h3>
+                <Badge tone={form.webSearchKind === 'none' ? 'neutral' : 'accent'}>{form.webSearchKind}</Badge>
+              </div>
+              <div className="card-body col" style={{ gap: 13 }}>
+                <Field label="Provider">
+                  <select
+                    className="select"
+                    value={form.webSearchKind}
+                    onChange={(event) =>
+                      setForm({ ...form, webSearchKind: event.target.value as SettingsForm['webSearchKind'] })
+                    }
+                  >
+                    <option value="none">Disabled</option>
+                    <option value="tavily">Tavily</option>
+                    <option value="searxng">SearXNG</option>
+                  </select>
+                </Field>
+                {form.webSearchKind !== 'none' && (
+                  <>
+                    <Field label="Endpoint URL" hint={form.webSearchKind === 'searxng' ? 'your SearXNG instance' : 'optional override'}>
+                      <input
+                        className="input mono"
+                        value={form.webSearchUrl}
+                        onChange={(event) => setForm({ ...form, webSearchUrl: event.target.value })}
+                        placeholder={form.webSearchKind === 'searxng' ? 'http://127.0.0.1:8080' : 'https://api.tavily.com'}
+                      />
+                    </Field>
+                    <Field label="API key" hint="leave blank to keep existing">
+                      <input
+                        className="input"
+                        type="password"
+                        value={form.webSearchKey}
+                        onChange={(event) => setForm({ ...form, webSearchKey: event.target.value })}
+                        placeholder="••••••••"
+                        autoComplete="off"
+                      />
+                    </Field>
+                  </>
+                )}
+                <p className="tiny dim">
+                  The web_search tool uses this configuration. Without a key, it falls back to public search
+                  when the selected provider supports it, or reports that search is unavailable.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className={`settings-pane ${activeCategory === 'runtime' ? 'is-active' : ''}`}>
+            {runtimeCard}
+          </div>
+          <div className={`settings-pane ${activeCategory === 'apikeys' ? 'is-active' : ''}`}>
+            {apiKeysCard}
+          </div>
+          <div className={`settings-pane ${activeCategory === 'security' ? 'is-active' : ''}`}>
+            {architectureCard}
+          </div>
         </div>
       </div>
 

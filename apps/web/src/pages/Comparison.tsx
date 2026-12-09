@@ -588,7 +588,7 @@ export function Comparison() {
                 ))}
               </div>
             </>
-          ) : (
+          ) : !composerOpen ? (
             <div className="card">
               <EmptyState
                 icon={<Columns3 />}
@@ -601,7 +601,7 @@ export function Comparison() {
                 }
               />
             </div>
-          )}
+          ) : null}
         </section>
       </div>
     </>

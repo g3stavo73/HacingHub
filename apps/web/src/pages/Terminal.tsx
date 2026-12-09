@@ -187,7 +187,7 @@ export function Terminal() {
   return (
     <>
       <PageHead
-        eyebrow="Infrastructure · Agent terminal"
+        eyebrow="Infrastructure · Terminal"
         title="A real command environment"
         description="Run commands in a private per-user workspace with output capture, timeouts and resource limits. The same execution surface is available to agents as the terminal_exec tool — under the same approval and isolation rules."
         actions={

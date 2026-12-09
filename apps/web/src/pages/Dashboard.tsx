@@ -59,7 +59,7 @@ const EXPERIENCES = [
   {
     to: '/systems',
     icon: Boxes,
-    title: 'Customized',
+    title: 'Agent Systems',
     description: 'Design arbitrary agent graphs with identities, edges, tools, review and failure policies.',
     tone: 'amber',
     action: 'Build a system',

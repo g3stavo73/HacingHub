@@ -232,7 +232,7 @@ export function IDE() {
         </div>
       )}
 
-      <div style={{ display: 'grid', gridTemplateColumns: '300px minmax(0, 1fr)', gap: 16, alignItems: 'start' }}>
+      <div className="ide-layout">
         <aside className="card">
           <div className="card-head">
             <h3>Workspace files</h3>
@@ -278,9 +278,9 @@ export function IDE() {
           </div>
         </aside>
 
-        <section className="card">
+        <section className="card ide-editor-card">
           <div className="card-head">
-            <h3 className="mono" style={{ fontSize: 13 }}>
+            <h3 className="mono ide-editor-title">
               {selectedPath ?? 'No file open'}
             </h3>
             <div className="row" style={{ gap: 6 }}>
@@ -297,7 +297,7 @@ export function IDE() {
               </div>
             ) : selectedPath ? (
               <textarea
-                className="textarea mono"
+                className="textarea mono ide-editor"
                 value={content}
                 onChange={(event) => setContent(event.target.value)}
                 onKeyDown={(event) => {
@@ -308,7 +308,7 @@ export function IDE() {
                 }}
                 spellCheck={false}
                 aria-label={`Editing ${selectedPath}`}
-                style={{ flex: 1, minHeight: 480, border: 'none', borderRadius: 0, resize: 'vertical', fontSize: 12.5, lineHeight: 1.6 }}
+                style={{ flex: 1, border: 'none', borderRadius: 0, resize: 'vertical', fontSize: 12.5, lineHeight: 1.6 }}
               />
             ) : (
               <div style={{ padding: 18, width: '100%' }}>

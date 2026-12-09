@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react';
+import { Fragment, useEffect, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react';
 import { AlertTriangle, Inbox, X } from 'lucide-react';
 import { initials, statusTone, sentenceCase } from '../lib/format';
 
@@ -499,6 +499,7 @@ export interface DropdownItem {
   icon?: ReactNode;
   danger?: boolean;
   disabled?: boolean;
+  separatorBefore?: boolean;
   onSelect: () => void;
 }
 
@@ -544,20 +545,22 @@ export function Dropdown({
       {open && (
         <div className={`menu menu-${align}`} role="menu" aria-label={label ?? 'Menu'}>
           {items.map((item) => (
-            <button
-              key={item.label}
-              type="button"
-              role="menuitem"
-              className={`menu-item ${item.danger ? 'menu-item-danger' : ''}`}
-              disabled={item.disabled}
-              onClick={() => {
-                setOpen(false);
-                item.onSelect();
-              }}
-            >
-              {item.icon}
-              <span>{item.label}</span>
-            </button>
+            <Fragment key={item.label}>
+              {item.separatorBefore && <div className="menu-separator" role="separator" />}
+              <button
+                type="button"
+                role="menuitem"
+                className={`menu-item ${item.danger ? 'menu-item-danger' : ''}`}
+                disabled={item.disabled}
+                onClick={() => {
+                  setOpen(false);
+                  item.onSelect();
+                }}
+              >
+                {item.icon}
+                <span>{item.label}</span>
+              </button>
+            </Fragment>
           ))}
         </div>
       )}

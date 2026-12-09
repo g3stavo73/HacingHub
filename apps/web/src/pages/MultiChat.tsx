@@ -499,11 +499,6 @@ export function MultiChat() {
         eyebrow="2.1 · Multi-chat"
         title="Independent model conversations"
         description="Each thread keeps its own model, system prompt, parameters and history. Switch models per conversation without losing context."
-        actions={
-          <button className="btn btn-primary" onClick={() => setNewOpen(true)}>
-            <MessageSquarePlus /> New conversation
-          </button>
-        }
       />
 
       {error && (
@@ -512,7 +507,7 @@ export function MultiChat() {
         </div>
       )}
 
-      <div className={`chat-layout ${denseMode ? '' : 'simple'}`}>
+      <div className={`chat-layout ${denseMode ? '' : 'simple'} ${detail ? 'has-detail' : 'no-detail'}`}>
         <aside className="chat-list">
           <div className="chat-list-head">
             <div className="row" style={{ gap: 7 }}>

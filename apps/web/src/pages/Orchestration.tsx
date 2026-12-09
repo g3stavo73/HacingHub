@@ -805,7 +805,7 @@ export function Orchestration() {
                 </div>
               </div>
             </>
-          ) : (
+          ) : !composerOpen ? (
             <div className="card">
               <EmptyState
                 icon={<Workflow />}
@@ -818,7 +818,7 @@ export function Orchestration() {
                 }
               />
             </div>
-          )}
+          ) : null}
         </section>
       </div>
     </>

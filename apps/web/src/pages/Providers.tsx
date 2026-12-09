@@ -1277,7 +1277,7 @@ export function Providers() {
                   </div>
                   <div className="table-wrap">
                     {selectedModels.length ? (
-                      <table className="table">
+                      <table className="table provider-models-table">
                       <thead>
                         <tr>
                           <th>Model</th>
@@ -1308,12 +1308,12 @@ export function Providers() {
                                 </div>
                               </div>
                             </td>
-                            <td className="num">{formatNumber(model.contextWindow)}</td>
-                            <td className="num">{formatNumber(model.maxOutputTokens)}</td>
-                            <td className="num">
+                            <td className="num" data-label="Context">{formatNumber(model.contextWindow)}</td>
+                            <td className="num" data-label="Max out">{formatNumber(model.maxOutputTokens)}</td>
+                            <td className="num" data-label="In / out price">
                               {formatCost(model.inputPricePerMTok)} / {formatCost(model.outputPricePerMTok)}
                             </td>
-                            <td>
+                            <td data-label="Capabilities">
                               <div className="chip-list">
                                 {model.capabilities.map((capability) => (
                                   <Badge key={capability} tone="blue">
@@ -1322,7 +1322,7 @@ export function Providers() {
                                 ))}
                               </div>
                             </td>
-                            <td>
+                            <td data-label="Enabled">
                               <Toggle on={model.enabled} onChange={() => void toggleModel(model)} label="Enable model" />
                             </td>
                             <td>

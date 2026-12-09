@@ -416,7 +416,7 @@ export function AgentSystemEditor() {
     return (
       <>
         <PageHead
-          eyebrow="2.5 · Customized"
+          eyebrow="2.5 · Agent systems"
           title="Agent system"
           description="Agent systems are stored and executed on a HacingHub server."
         />
@@ -441,7 +441,7 @@ export function AgentSystemEditor() {
             <ArrowLeft size={14} /> Systems
           </Link>
           <div className="crumbs">
-            <span>Customized</span>
+            <span>Agent Systems</span>
             <span>/</span>
             <strong>{id === 'new' ? 'New system' : name}</strong>
           </div>
