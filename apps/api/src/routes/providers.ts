@@ -204,6 +204,10 @@ export function registerProviderRoutes(app: FastifyInstance, ctx: AppContext): v
   );
 
   app.get('/models', async (request) => {
+    // Keep the model list consistent when a client loads /models before
+    // /providers: the seed runs here too, so new default models are present
+    // on the first response instead of only after the next refresh.
+    ensureDefaultProviders(ctx.db, request.user!.id);
     const query = request.query as { providerId?: string; capability?: string };
     const params: unknown[] = [request.user!.id];
     let sql = `${MODEL_SELECT} WHERE m.user_id = ?`;

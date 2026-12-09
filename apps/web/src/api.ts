@@ -138,6 +138,13 @@ interface RequestOptions {
 }
 
 async function request(path: string, options: RequestOptions = {}): Promise<Response> {
+  if (!hasServer()) {
+    throw new ApiError(
+      0,
+      'server_unavailable',
+      'No HacingHub server is connected. The demo runs in your browser; connect a server to use this feature.',
+    );
+  }
   const headers: Record<string, string> = {};
   if (options.body !== undefined) headers['content-type'] = 'application/json';
   if (options.auth !== false) {

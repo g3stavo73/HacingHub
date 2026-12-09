@@ -115,7 +115,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let cancelled = false;
     const bootstrap = async () => {
       if (!hasServer()) {
-        setSessionReady(true);
+        // A token belongs to a server. In the standalone demo there is no
+        // server, so a stale token must not trigger /api calls that the
+        // static host answers with its HTML 404 page.
+        if (!cancelled) {
+          setToken(null);
+          setTokenState(null);
+          setUser(null);
+          setSessionReady(true);
+        }
         return;
       }
       const githubCode = new URLSearchParams(window.location.search).get('github_code');
@@ -431,6 +439,10 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
   const [tools, setTools] = useState<ToolView[]>([]);
 
   const refreshServices = useCallback(async () => {
+    if (!hasServer()) {
+      setServices(null);
+      return;
+    }
     try {
       setServices(await api<PlatformServices>('/platform/services'));
     } catch {
@@ -439,6 +451,10 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const refreshStats = useCallback(async () => {
+    if (!hasServer()) {
+      setStats(null);
+      return;
+    }
     try {
       setStats(await api<PlatformStats>('/platform/stats'));
     } catch {
@@ -447,6 +463,11 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const refreshModels = useCallback(async () => {
+    if (!hasServer()) {
+      setModels([]);
+      setProviders([]);
+      return;
+    }
     try {
       const [modelList, providerList] = await Promise.all([
         api<ModelView[]>('/models'),
@@ -461,6 +482,10 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const refreshTools = useCallback(async () => {
+    if (!hasServer()) {
+      setTools([]);
+      return;
+    }
     try {
       setTools(await api<ToolView[]>('/tools'));
     } catch {
@@ -469,7 +494,7 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (!token) {
+    if (!token || !hasServer()) {
       setServices(null);
       setStats(null);
       setModels([]);

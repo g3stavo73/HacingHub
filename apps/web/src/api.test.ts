@@ -1,5 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  api,
   getApiBase,
   hasConfiguredApiBase,
   hasServer,
@@ -146,6 +147,27 @@ describe('hasServer (standalone vs web-host build)', () => {
     (globalThis as unknown as Record<string, unknown>).__HACINGHUB_STANDALONE__ = true;
     setApiBase('https://hub.example.com');
     expect(hasServer()).toBe(true);
+  });
+});
+
+
+describe('api without a server', () => {
+  beforeEach(installLocalStorageStub);
+  afterEach(() => {
+    setApiBase(null);
+    delete (globalThis as unknown as Record<string, unknown>).__HACINGHUB_STANDALONE__;
+    vi.restoreAllMocks();
+  });
+
+  it('rejects before fetching /api on a static host with no server', async () => {
+    (globalThis as unknown as Record<string, unknown>).__HACINGHUB_STANDALONE__ = true;
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    await expect(api('/settings')).rejects.toMatchObject({
+      status: 0,
+      code: 'server_unavailable',
+      message: expect.stringContaining('No HacingHub server is connected'),
+    });
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 });
 

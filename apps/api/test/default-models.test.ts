@@ -114,20 +114,37 @@ afterAll(async () => {
 });
 
 describe('default no-key providers', () => {
-  it('seeds Demo + Ollama providers and four models at registration, with demo-general as default', async () => {
+  it('seeds Demo + Ollama providers and nine models at registration, with demo-general as default', async () => {
     const providers = await request('GET', '/api/providers', undefined, owner.token);
     expect(providers.statusCode).toBe(200);
     const list = providers.json() as ProviderView[];
     const demo = list.find((entry) => entry.name === 'HacingHub Demo');
     const ollama = list.find((entry) => entry.name === 'Local Ollama');
     expect(demo).toMatchObject({ kind: 'mock', authMethod: 'none', modelCount: 2 });
-    expect(ollama).toMatchObject({ kind: 'ollama', authMethod: 'none', modelCount: 2 });
+    expect(ollama).toMatchObject({ kind: 'ollama', authMethod: 'none', modelCount: 7 });
     expect(ollama?.baseUrl).toBe('http://127.0.0.1:11434/v1');
 
     const models = await request('GET', '/api/models', undefined, owner.token);
     expect(models.statusCode).toBe(200);
     const modelIds = (models.json() as ModelView[]).map((model) => model.modelId).sort();
-    expect(modelIds).toEqual(['demo-coder', 'demo-general', 'llama3.2:3b', 'qwen2.5-coder:1.5b']);
+    expect(modelIds).toEqual([
+      'demo-coder',
+      'demo-general',
+      'gemma2:2b',
+      'llama3.2:1b',
+      'llama3.2:3b',
+      'qwen2.5-coder:0.5b',
+      'qwen2.5-coder:1.5b',
+      'qwen2.5:1.5b',
+      'tinyllama:1.1b',
+    ]);
+
+    const small = (models.json() as ModelView[]).find((model) => model.modelId === 'llama3.2:1b');
+    expect(small).toMatchObject({
+      displayName: 'Llama 3.2 1B (Ollama)',
+      contextWindow: 131072,
+      metadata: { suggested: true, purpose: 'general', pullCommand: 'ollama pull llama3.2:1b' },
+    });
 
     const demoGeneral = (models.json() as ModelView[]).find((model) => model.modelId === 'demo-general');
     expect(demoGeneral).toBeTruthy();
@@ -143,6 +160,14 @@ describe('default no-key providers', () => {
     expect((conversation.json() as { modelRecordId: string | null }).modelRecordId).toBe(demoGeneral!.id);
   });
 
+  it('returns a newly added default model on the first /models read, before /providers', async () => {
+    // Simulate an account created before the small models existed.
+    db.run('DELETE FROM models WHERE user_id = ? AND model_id = ?', owner.user.id, 'llama3.2:1b');
+    const models = await request('GET', '/api/models', undefined, owner.token);
+    expect(models.statusCode).toBe(200);
+    expect((models.json() as ModelView[]).map((model) => model.modelId)).toContain('llama3.2:1b');
+  });
+
   it('is idempotent: repeat reads never duplicate the seeded providers or models', async () => {
     for (let attempt = 0; attempt < 3; attempt += 1) {
       const providers = await request('GET', '/api/providers', undefined, owner.token);
@@ -154,8 +179,13 @@ describe('default no-key providers', () => {
     expect((models.json() as ModelView[]).map((model) => model.modelId).sort()).toEqual([
       'demo-coder',
       'demo-general',
+      'gemma2:2b',
+      'llama3.2:1b',
       'llama3.2:3b',
+      'qwen2.5-coder:0.5b',
       'qwen2.5-coder:1.5b',
+      'qwen2.5:1.5b',
+      'tinyllama:1.1b',
     ]);
   });
 
@@ -165,7 +195,7 @@ describe('default no-key providers', () => {
     const names = (providers.json() as ProviderView[]).map((entry) => entry.name).sort();
     expect(names).toEqual(['HacingHub Demo', 'Local Ollama']);
     const models = await request('GET', '/api/models', undefined, outsider.token);
-    expect((models.json() as ModelView[])).toHaveLength(4);
+    expect((models.json() as ModelView[])).toHaveLength(9);
   });
 
   it('discovers the fixed demo catalog from the mock provider', async () => {

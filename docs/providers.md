@@ -29,12 +29,12 @@ Register a provider in **Providers**, add models with their context window, outp
 
 ## Default models (no key needed)
 
-Every account starts with two providers and four models, no API key or sign-in required:
+Every account starts with two providers and nine models, no API key or sign-in required:
 
 | Provider | Models | How it works |
 | --- | --- | --- |
 | **HacingHub Demo** (`mock`) | `demo-general` (general), `demo-coder` (coding) | Deterministic canned responses, never touches the network. Answers state they are not real model output and token counts are estimates (`usageEstimated: true`). `demo-general` is the default model until you pick another. |
-| **Local Ollama** (`ollama`) | `llama3.2:3b` (general), `qwen2.5-coder:1.5b` (coding) | Suggested models only. They work when Ollama runs on the same computer as the HacingHub API server (`http://127.0.0.1:11434/v1` is the server's loopback) with those models pulled (`ollama pull llama3.2:3b`, `ollama pull qwen2.5-coder:1.5b`). No model weights are bundled. On the hosted Pages site the API server is not your computer, so a local Ollama is unreachable there — run HacingHub locally or use the desktop build to reach your own Ollama. |
+| **Local Ollama** (`ollama`) | `llama3.2:3b`, `qwen2.5-coder:1.5b`, plus small defaults `llama3.2:1b`, `qwen2.5:1.5b`, `qwen2.5-coder:0.5b`, `gemma2:2b` and `tinyllama:1.1b` | Suggested models only. They work when Ollama runs on the same computer as the HacingHub API server (`http://127.0.0.1:11434/v1` is the server's loopback) with those models pulled (`ollama pull <model>`). No model weights are bundled. The smaller models use less memory and download faster, with lower output quality. On the hosted Pages site the API server is not your computer, so a local Ollama is unreachable there — run HacingHub locally or use the desktop build to reach your own Ollama. |
 
 Deleting a seeded provider does not resurrect it. Mock model discovery returns the demo catalog, so "Discover models" works for the demo provider.
 

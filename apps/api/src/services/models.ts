@@ -150,6 +150,13 @@ export const OLLAMA_SUGGESTED_MODELS: Array<{
 }> = [
   { modelId: 'llama3.2:3b', displayName: 'Llama 3.2 3B (Ollama)', contextWindow: 131072, purpose: 'general' },
   { modelId: 'qwen2.5-coder:1.5b', displayName: 'Qwen2.5 Coder 1.5B (Ollama)', contextWindow: 32768, purpose: 'coding' },
+  // Smaller defaults for laptops and low-memory machines. They are still
+  // suggestions only: the model must be pulled into the local Ollama.
+  { modelId: 'llama3.2:1b', displayName: 'Llama 3.2 1B (Ollama)', contextWindow: 131072, purpose: 'general' },
+  { modelId: 'qwen2.5:1.5b', displayName: 'Qwen2.5 1.5B (Ollama)', contextWindow: 32768, purpose: 'general' },
+  { modelId: 'qwen2.5-coder:0.5b', displayName: 'Qwen2.5 Coder 0.5B (Ollama)', contextWindow: 32768, purpose: 'coding' },
+  { modelId: 'gemma2:2b', displayName: 'Gemma 2 2B (Ollama)', contextWindow: 8192, purpose: 'general' },
+  { modelId: 'tinyllama:1.1b', displayName: 'TinyLlama 1.1B (Ollama)', contextWindow: 2048, purpose: 'general' },
 ];
 
 export interface DefaultProvidersSeed {
@@ -290,6 +297,18 @@ export function ensureDefaultProviders(db: Database, userId: string): DefaultPro
         pullCommand: `ollama pull ${ollamaCoder!.modelId}`,
       },
     });
+    for (const model of OLLAMA_SUGGESTED_MODELS.slice(2)) {
+      ensureSeededModel(db, userId, ollamaProviderId, {
+        modelId: model.modelId,
+        displayName: model.displayName,
+        contextWindow: model.contextWindow,
+        metadata: {
+          suggested: true,
+          purpose: model.purpose,
+          pullCommand: `ollama pull ${model.modelId}`,
+        },
+      });
+    }
     if (!settings.defaultProvidersSeeded) {
       setDefaultModelIfUnset(db, userId, demoGeneralModelId);
       markDefaultProvidersSeeded(db, userId);
