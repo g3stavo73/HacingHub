@@ -1,0 +1,665 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta id="theme-color-meta" name="theme-color" content="#ffffff" />
+    <title>HacingHub — Multi-model AI control room</title>
+    <meta
+      name="description"
+      content="HacingHub is a multi-model AI control room for independent chats, model comparison, multi-agent orchestration, provider integrations and custom agent systems."
+    />
+    <link rel="icon" type="image/webp" href="./assets/hacinghub-logo.webp" />
+    <link rel="stylesheet" href="./styles.css" />
+    <style>
+      /* 0.6.0 overrides (styles.css itself is owned by another agent, so
+         the landing's new rules live here, after the stylesheet, and win
+         on equal specificity).
+         Theme: pure white background + black text in light, pure black
+         background + white text in dark — no gray-tinted backgrounds. */
+      :root {
+        --bg: #ffffff;
+        --bg-soft: #ffffff;
+        --panel: #ffffff;
+        --line: #e5e5e5;
+        --line-soft: #eeeeee;
+        --line-strong: #cccccc;
+        --text: #000000;
+        --muted: #333333;
+        --dim: #666666;
+      }
+      [data-theme="dark"] {
+        --bg: #000000;
+        --bg-soft: #000000;
+        --panel: #000000;
+        --line: #333333;
+        --line-soft: #222222;
+        --line-strong: #444444;
+        --text: #ffffff;
+        --muted: #dddddd;
+        --dim: #aaaaaa;
+      }
+      /* Download menu in the top nav: a <details> dropdown, no JS needed. */
+      .download-menu {
+        position: relative;
+      }
+      .download-menu summary {
+        cursor: pointer;
+        list-style: none;
+        color: var(--muted);
+      }
+      .download-menu summary::-webkit-details-marker {
+        display: none;
+      }
+      .download-menu summary:hover {
+        color: var(--text);
+      }
+      .download-menu-panel {
+        position: absolute;
+        top: calc(100% + 10px);
+        left: 0;
+        min-width: 260px;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        padding: 8px;
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        box-shadow: var(--shadow);
+        z-index: 20;
+      }
+      .download-menu-panel a {
+        display: block;
+        padding: 8px 10px;
+        border-radius: 8px;
+        font-size: 13px;
+        color: var(--text);
+        white-space: normal;
+      }
+      .download-menu-panel a:hover {
+        text-decoration: underline;
+      }
+      .download-menu-panel a small {
+        display: block;
+        color: var(--dim);
+        font-size: 11px;
+      }
+      /* "Download via terminal" block in the downloads section. */
+      .terminal-download {
+        margin-top: 20px;
+        padding: 20px;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: var(--panel);
+      }
+      .terminal-download h3 {
+        margin: 0 0 6px;
+        font-size: 15px;
+      }
+      .terminal-download p {
+        margin: 0;
+        color: var(--muted);
+        font-size: 13px;
+      }
+      .terminal-download pre {
+        margin: 12px 0 0;
+        padding: 12px 14px;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: var(--bg);
+        overflow-x: auto;
+        font-size: 13px;
+      }
+      .terminal-download code {
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      }
+      .terminal-download a {
+        text-decoration: underline;
+      }
+      /* Mobile nav: hamburger instead of the overflowing link row. */
+      .nav-menu-btn {
+        display: none;
+      }
+      @media (max-width: 900px) {
+        .nav-menu-btn {
+          display: grid;
+          place-items: center;
+          width: 38px;
+          height: 38px;
+          flex: none;
+          border-radius: 10px;
+          border: 1px solid var(--line-strong);
+          background: var(--panel);
+          color: var(--text);
+          font-size: 17px;
+          line-height: 1;
+          cursor: pointer;
+        }
+        header.nav nav {
+          display: none;
+          order: 3;
+          width: 100%;
+          overflow: visible;
+          padding-bottom: 0;
+          flex-direction: column;
+          align-items: flex-start;
+          gap: 4px;
+        }
+        header.nav nav.open {
+          display: flex;
+        }
+        header.nav nav a,
+        header.nav nav .download-menu {
+          padding: 8px 2px;
+        }
+        .download-menu-panel {
+          position: static;
+          box-shadow: none;
+          border: 0;
+          padding: 2px 0 2px 12px;
+          min-width: 0;
+        }
+      }
+      @media (max-width: 600px) {
+        .brand small {
+          display: none;
+        }
+        .auth-actions .btn {
+          padding: 0 10px;
+          min-height: 36px;
+        }
+      }
+    </style>
+    <script>
+      /* Apply the landing theme before first paint: a stored choice wins,
+         otherwise follow the OS preference; light is the fallback. The
+         nav toggle (bottom of the page) stores the choice in localStorage
+         under `hacinghub-landing-theme`. */
+      (function () {
+        try {
+          var stored = localStorage.getItem('hacinghub-landing-theme');
+          var theme =
+            stored === 'dark' || stored === 'light'
+              ? stored
+              : window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+                ? 'dark'
+                : 'light';
+          document.documentElement.setAttribute('data-theme', theme);
+          var meta = document.getElementById('theme-color-meta');
+          if (meta) meta.setAttribute('content', theme === 'dark' ? '#000000' : '#ffffff');
+        } catch (e) {
+          /* Storage or matchMedia unavailable: stay on the light default. */
+        }
+      })();
+    </script>
+  </head>
+  <body>
+    <div class="orb orb-a"></div>
+    <div class="orb orb-b"></div>
+    <header class="nav">
+      <a class="brand" href="./">
+        <img class="brand-icon" src="./assets/hacinghub-logo.webp" alt="HacingHub logo" width="38" height="38" />
+        <span>HacingHub<small>Multi-model AI control room</small></span>
+      </a>
+      <button
+        id="nav-menu-btn"
+        class="nav-menu-btn"
+        type="button"
+        aria-expanded="false"
+        aria-controls="site-nav"
+        aria-label="Open menu"
+      >
+        ☰
+      </button>
+      <nav id="site-nav">
+        <a href="#features">Features</a>
+        <a href="#compare">Compare models</a>
+        <a href="#automations">Automations</a>
+        <a href="#integrations">Integrations</a>
+        <details class="download-menu">
+          <summary>Download</summary>
+          <div class="download-menu-panel">
+            <a href="./app/">
+              Try it now
+              <small>Browser demo — nothing to install; connect a self-hosted server for real models</small>
+            </a>
+            <a href="#downloads">
+              Download the desktop app
+              <small>Windows, Linux and macOS packages</small>
+            </a>
+            <a href="#downloads">
+              Android app
+              <small>Debug-signed APK for sideloading</small>
+            </a>
+            <a href="#downloads-terminal">
+              Build from source
+              <small>Clone the repository, npm install, npm run dev</small>
+            </a>
+            <a href="#install-options">
+              All installation options
+              <small>Desktop, mobile and source</small>
+            </a>
+          </div>
+        </details>
+        <a href="#resources">Resources</a>
+        <a href="#pricing">Pricing</a>
+      </nav>
+      <div class="auth-actions">
+        <button
+          id="theme-toggle"
+          class="theme-toggle"
+          type="button"
+          aria-label="Switch to dark theme"
+          aria-pressed="false"
+          title="Switch theme"
+        >
+          <span id="theme-toggle-glyph" aria-hidden="true">☾</span>
+        </button>
+        <a class="btn btn-ghost" href="./app/#/login">Sign in</a>
+        <a class="btn btn-primary" href="./app/#/login?mode=register">Sign up</a>
+      </div>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div class="eyebrow">Connect · Compare · Coordinate · Compose</div>
+        <h1>
+          Every model.<br />
+          Every provider.<br />
+          <span>Every agent.</span>
+        </h1>
+        <p class="lede">
+          Your agents. Your models. Your runtime. One operating surface for
+          independent conversations, side-by-side model evaluation, multi-agent
+          orchestration, provider integrations and fully custom agent architectures.
+        </p>
+
+        <!-- Static visual of the in-app composer: tabs, model pill, chips. -->
+        <div class="composer" role="img" aria-label="HacingHub composer with Chat, Compare and Collaborate tabs and a model selector">
+          <div class="composer-tabs">
+            <span class="composer-tab active">Chat</span>
+            <span class="composer-tab">Compare</span>
+            <span class="composer-tab">Collaborate</span>
+          </div>
+          <div class="composer-input">Ask anything — or send one prompt to many models at once…</div>
+          <div class="composer-foot">
+            <span class="composer-plus" aria-hidden="true">+</span>
+            <span class="composer-model" aria-hidden="true">
+              <span class="composer-model-dot"></span>
+              Choose a model
+              <span class="composer-caret">⌄</span>
+            </span>
+            <span class="composer-spacer"></span>
+            <span class="composer-mic" aria-hidden="true"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M12 17v4"/></svg></span>
+            <span class="composer-send" aria-hidden="true">↑</span>
+          </div>
+        </div>
+
+        <div class="actions">
+          <a class="btn btn-primary" href="./app/">Open the control room →</a>
+          <a class="btn" href="#downloads">Download apps</a>
+          <a class="btn btn-ghost" href="https://github.com/g3stavo73/HacingHub">View source</a>
+        </div>
+
+        <div class="chips">
+          <a class="chip" href="./app/#/chat">Multi-chat</a>
+          <a class="chip" href="./app/#/compare">Model comparison</a>
+          <a class="chip" href="./app/#/orchestrate">Orchestration</a>
+          <a class="chip" href="./app/#/systems">Agent graphs</a>
+          <a class="chip" href="./app/#/providers">Providers</a>
+          <a class="chip" href="./app/#/tools">Tools</a>
+        </div>
+
+        <div class="status">
+          <span class="dot"></span>
+          Browser demo · runs in your browser — connect a self-hosted server for real models
+        </div>
+      </section>
+
+      <section id="features" class="section">
+        <div class="section-head">
+          <div>
+            <div class="eyebrow">Five product experiences</div>
+            <h2>One platform, different ways to operate AI.</h2>
+          </div>
+          <p>Shared provider, tool, usage and execution infrastructure. Separate surfaces built for the work.</p>
+        </div>
+        <div class="cards">
+          <article class="card">
+            <div class="icon">◇</div>
+            <h3>Multi-chat</h3>
+            <p>Independent conversations with per-thread model selection, parameters, persistent context, streaming and usage.</p>
+          </article>
+          <article class="card">
+            <div class="icon">▥</div>
+            <h3>Comparison</h3>
+            <p>One request, many models. Measure latency, tokens and cost, inspect errors and rate responses side by side.</p>
+          </article>
+          <article class="card">
+            <div class="icon">⌘</div>
+            <h3>Orchestration</h3>
+            <p>Sequential, parallel, coordinator, collaborative and review strategies with a per-run team board, isolated per-agent terminal sessions and live task telemetry.</p>
+          </article>
+          <article class="card">
+            <div class="icon">↗</div>
+            <h3>Providers</h3>
+            <p>OpenAI, Anthropic, Gemini, Groq, Mistral, DeepSeek, Qwen, OpenRouter, Hugging Face, Ollama and external adapters behind one normalized contract.</p>
+          </article>
+          <article class="card">
+            <div class="icon">◎</div>
+            <h3>Customized</h3>
+            <p>Design arbitrary agent graphs with identities, roles, edges, delegation, tools, permissions and completion rules.</p>
+          </article>
+          <article class="card">
+            <div class="icon">⌁</div>
+            <h3>Tool ecosystem</h3>
+            <p>Research, code, files, HTTP, data and MCP-style integrations with explicit permission modes and approval gates.</p>
+          </article>
+        </div>
+      </section>
+
+      <section id="automations" class="section">
+        <div class="section-head">
+          <div>
+            <div class="eyebrow">Automation templates</div>
+            <h2>Build it once. Let agents keep it running.</h2>
+          </div>
+          <p>
+            Start from a ready template and run it when you need it. Automatic
+            event triggers (GitHub, Slack, schedules) are the next step; today
+            you launch each template from the app.
+          </p>
+        </div>
+        <div class="cards">
+          <article class="card">
+            <div class="icon">⌥</div>
+            <h3>Review pull requests</h3>
+            <p>Read a diff, check tests and leave a review with the risks and the exact files involved.</p>
+            <a class="btn btn-sm" href="./app/#/systems">Open agent systems →</a>
+          </article>
+          <article class="card">
+            <div class="icon">⚑</div>
+            <h3>Triage an incident</h3>
+            <p>Collect the timeline, separate symptoms from causes and draft the first response.</p>
+            <a class="btn btn-sm" href="./app/#/orchestrate">Open orchestration →</a>
+          </article>
+          <article class="card">
+            <div class="icon">☷</div>
+            <h3>Summarize a channel</h3>
+            <p>Turn a day of messages into decisions, open questions and a short action list.</p>
+            <a class="btn btn-sm" href="./app/#/chat">Open chat →</a>
+          </article>
+          <article class="card">
+            <div class="icon">◷</div>
+            <h3>Weekly research brief</h3>
+            <p>Gather sources, compare what changed and publish a brief with links and caveats.</p>
+            <a class="btn btn-sm" href="./app/#/orchestrate">Open orchestration →</a>
+          </article>
+        </div>
+      </section>
+
+      <section id="integrations" class="section">
+        <div class="section-head">
+          <div>
+            <div class="eyebrow">Integrations</div>
+            <h2>Integrate with the apps you rely upon.</h2>
+          </div>
+          <p>
+            GitHub, Slack, Jira, Linear and other tools reach agents through MCP
+            servers or HTTP integrations. Agents only use the operations you
+            authorize.
+          </p>
+        </div>
+        <div class="cards">
+          <article class="card">
+            <div class="icon">◈</div>
+            <h3>GitHub</h3>
+            <p>Issues, pull requests, repositories and reviews through the platform GitHub App or an MCP server.</p>
+          </article>
+          <article class="card">
+            <div class="icon">#</div>
+            <h3>Slack</h3>
+            <p>Read channel context, summarize threads and draft replies through an MCP integration.</p>
+          </article>
+          <article class="card">
+            <div class="icon">◆</div>
+            <h3>Jira</h3>
+            <p>Search tickets, update status and pull acceptance criteria into the agent context.</p>
+          </article>
+          <article class="card">
+            <div class="icon">▲</div>
+            <h3>Linear</h3>
+            <p>Query issues, move work between states and link results back to the ticket.</p>
+          </article>
+          <article class="card">
+            <div class="icon">▤</div>
+            <h3>Notion</h3>
+            <p>Read pages and databases, then publish summaries and runbooks with sources.</p>
+          </article>
+          <article class="card">
+            <div class="icon">⌁</div>
+            <h3>Custom MCP</h3>
+            <p>Any Streamable HTTP MCP server: add the endpoint, test it, then allow specific tools.</p>
+            <a class="btn btn-sm" href="./app/#/tools?section=mcp">Configure MCP →</a>
+          </article>
+        </div>
+      </section>
+
+      <section id="compare" class="section split">
+        <div>
+          <div class="eyebrow">Compare models</div>
+          <h2>One prompt, every answer side by side.</h2>
+          <p>
+            Send a single request to several models at once and compare what actually
+            comes back: measured latency, tokens and cost, errors, and your own ratings
+            — no claimed scores, only what the run produced.
+          </p>
+          <div class="actions">
+            <a class="btn btn-primary" href="./app/#/compare">Open comparison →</a>
+          </div>
+        </div>
+      </section>
+
+      <section id="platform" class="section split">
+        <div>
+          <div class="eyebrow">Polyglot runtime</div>
+          <h2>Built as a platform, not an API wrapper.</h2>
+          <p>
+            A React 19.3.1 control room runs behind an ASP.NET Core web host. A Fastify API
+            owns auth, persistence and agent execution. A Python worker evaluates responses,
+            a PHP gateway hosts external provider adapters and a .NET policy engine enforces
+            tool permissions and budgets.
+          </p>
+          <div class="stats">
+            <div><strong>5</strong><span>experiences</span></div>
+            <div><strong>4</strong><span>languages</span></div>
+            <div><strong>6</strong><span>services</span></div>
+            <div><strong>217</strong><span>automated checks</span></div>
+          </div>
+        </div>
+      </section>
+
+      <section id="pricing" class="section pricing">
+        <div class="eyebrow">Pricing</div>
+        <h2>Free and open source.</h2>
+        <p>
+          HacingHub is released under the Apache-2.0 license. There is no subscription
+          and no hosted plan to buy — download it, run it on hardware you control, and
+          connect your own provider credentials. You pay your AI providers directly for
+          the inference you use, at their prices.
+        </p>
+        <div class="actions">
+          <a class="btn btn-primary" href="https://github.com/g3stavo73/HacingHub/releases/latest">Get the latest release →</a>
+        </div>
+      </section>
+
+      <section id="downloads" class="section downloads">
+        <div class="section-head">
+          <div>
+            <div class="eyebrow">Release 0.7.0</div>
+            <h2>Run it where you work.</h2>
+          </div>
+          <p>The browser app asks one question — CLI, App or Web — then takes you to the matching setup. Desktop packages bundle a local server for self-hosted use; the Android app connects to a server you control. There is no public hosted HacingHub API.</p>
+        </div>
+        <div class="download-grid" id="install-options">
+          <a class="download" href="./app/">
+            <span class="platform">Web</span>
+            <strong>HacingHub in the browser</strong>
+            <span>Demo runs with nothing to install</span>
+          </a>
+          <a class="download" href="https://github.com/g3stavo73/HacingHub/releases/latest/download/HacingHub-win32-x64.zip">
+            <span class="platform">Windows</span>
+            <strong>HacingHub for Windows x64</strong>
+            <span>Portable zip · local server included</span>
+          </a>
+          <a class="download" href="https://github.com/g3stavo73/HacingHub/releases/latest/download/HacingHub-linux-x64.zip">
+            <span class="platform">Linux</span>
+            <strong>HacingHub for Linux x64</strong>
+            <span>Portable zip · local server included</span>
+          </a>
+          <a class="download" href="https://github.com/g3stavo73/HacingHub/releases/latest">
+            <span class="platform">macOS</span>
+            <strong>HacingHub for macOS</strong>
+            <span>Apple silicon and Intel zips · unsigned</span>
+          </a>
+          <a class="download" href="https://github.com/g3stavo73/HacingHub/releases/latest/download/HacingHub-android-0.7.0-debug.apk">
+            <span class="platform">Android</span>
+            <strong>HacingHub for Android</strong>
+            <span>Debug-signed APK · sideload</span>
+          </a>
+        </div>
+        <p class="note">
+          All packages are unsigned development builds. Verify the SHA256SUMS file published
+          with the release. Real model traffic needs provider credentials; the built-in mock
+          provider exercises the full pipeline locally. Desktop builds run their own local
+          server — no separate setup.
+        </p>
+        <div class="terminal-download" id="downloads-terminal">
+          <h3>Prefer the terminal?</h3>
+          <p>Clone the repository and follow the README — same release, same checksums.</p>
+          <pre><code>git clone https://github.com/g3stavo73/HacingHub.git
+cd HacingHub
+npm install
+npm run dev</code></pre>
+          <p class="note">
+            The CLI ships from the same source: <code>npm run cli:link</code> exposes
+            <code>hacinghub</code> locally. There is no published npm package or Docker image
+            yet, so the repository is the supported install path. Desktop, Android and web
+            builds live on the
+            <a href="https://github.com/g3stavo73/HacingHub/releases/latest">releases page</a>.
+          </p>
+        </div>
+      </section>
+
+      <section id="resources" class="section">
+        <div class="section-head">
+          <div>
+            <div class="eyebrow">Resources</div>
+            <h2>Read the docs, check the code.</h2>
+          </div>
+          <p>Everything about the project lives in the public repository.</p>
+        </div>
+        <div class="cards">
+          <a class="card link-card" href="https://github.com/g3stavo73/HacingHub#documentation">
+            <div class="icon">▤</div>
+            <h3>Documentation</h3>
+            <p>Setup, architecture, provider configuration, the GitHub App, themes and settings, and the full feature list in the repository README.</p>
+          </a>
+          <a class="card link-card" href="https://github.com/g3stavo73/HacingHub/blob/main/docs/github-app.md">
+            <div class="icon">⬡</div>
+            <h3>GitHub App</h3>
+            <p>Let agents work with repositories, issues and pull requests through the platform-managed GitHub App — install it, set the server key, and test the connection.</p>
+          </a>
+          <a class="card link-card" href="https://github.com/g3stavo73/HacingHub/blob/main/docs/providers.md">
+            <div class="icon">⌁</div>
+            <h3>Providers</h3>
+            <p>Connect OpenAI, Anthropic, Gemini, Groq, DeepSeek, Ollama and more. Providers are grouped by status, with one clear setup action and plain-language guidance for each.</p>
+          </a>
+          <a class="card link-card" href="https://github.com/g3stavo73/HacingHub/releases">
+            <div class="icon">↓</div>
+            <h3>Releases</h3>
+            <p>Versioned desktop, Android and web builds with release notes and checksums.</p>
+          </a>
+          <a class="card link-card" href="https://github.com/g3stavo73/HacingHub">
+            <div class="icon">&lt;/&gt;</div>
+            <h3>Source code</h3>
+            <p>The whole platform — web client, API, worker, gateway and policy engine — under Apache-2.0.</p>
+          </a>
+        </div>
+      </section>
+
+      <section id="company" class="section company">
+        <div class="eyebrow">Company</div>
+        <h2>Developed in the open.</h2>
+        <p>
+          HacingHub is an open-source project, built and maintained in public on GitHub
+          under the Apache-2.0 license. There is no company storefront and no sales
+          channel — the repository is where the project lives.
+        </p>
+        <div class="actions">
+          <a class="btn" href="https://github.com/g3stavo73/HacingHub">Visit the repository →</a>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <span>HacingHub · Apache-2.0</span>
+      <span>
+        <a href="https://github.com/g3stavo73/HacingHub">Repository</a> ·
+        <a href="https://github.com/g3stavo73/HacingHub#documentation">Documentation</a> ·
+        <a href="https://github.com/g3stavo73/HacingHub/releases">Releases</a>
+      </span>
+    </footer>
+    <script>
+      /* Landing theme toggle: light/dark, persisted in localStorage. The
+         initial theme was already applied in <head> to avoid a flash. */
+      (function () {
+        var toggle = document.getElementById('theme-toggle');
+        var glyph = document.getElementById('theme-toggle-glyph');
+        var meta = document.getElementById('theme-color-meta');
+        if (!toggle || !glyph) return;
+        function render(theme) {
+          var dark = theme === 'dark';
+          document.documentElement.setAttribute('data-theme', theme);
+          glyph.textContent = dark ? '☀' : '☾';
+          toggle.setAttribute('aria-label', dark ? 'Switch to light theme' : 'Switch to dark theme');
+          toggle.setAttribute('aria-pressed', dark ? 'true' : 'false');
+          if (meta) meta.setAttribute('content', dark ? '#000000' : '#ffffff');
+        }
+        render(document.documentElement.getAttribute('data-theme') || 'light');
+        toggle.addEventListener('click', function () {
+          var next =
+            document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+          try {
+            localStorage.setItem('hacinghub-landing-theme', next);
+          } catch (e) {
+            /* Private mode or blocked storage: theme still switches for this visit. */
+          }
+          render(next);
+        });
+      })();
+
+      /* Mobile nav (≤900px): hamburger toggles the link list instead of
+         letting it overflow off-screen. Tapping a link closes it again. */
+      (function () {
+        var btn = document.getElementById('nav-menu-btn');
+        var nav = document.getElementById('site-nav');
+        if (!btn || !nav) return;
+        btn.addEventListener('click', function () {
+          var open = nav.classList.toggle('open');
+          btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+          btn.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
+        });
+        nav.addEventListener('click', function (event) {
+          if (event.target.closest('a')) {
+            nav.classList.remove('open');
+            btn.setAttribute('aria-expanded', 'false');
+            btn.setAttribute('aria-label', 'Open menu');
+          }
+        });
+      })();
+    </script>
+  </body>
+</html>
